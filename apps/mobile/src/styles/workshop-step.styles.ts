@@ -1,6 +1,6 @@
 import { StyleSheet } from "react-native";
 
-import { colors } from "@/styles/theme";
+import { colors, rtl } from "@/styles/theme";
 
 const ui = {
   surface: "#ffffff",
@@ -23,7 +23,7 @@ export const styles = StyleSheet.create({
     gap: 12,
   },
   summaryTop: {
-    flexDirection: "row",
+    flexDirection: rtl.row,
     alignItems: "center",
     gap: 10,
   },
@@ -36,7 +36,7 @@ export const styles = StyleSheet.create({
     justifyContent: "center",
   },
   summaryText: { flexShrink: 1, fontSize: 13, color: ui.sub },
-  statsRow: { flexDirection: "row", gap: 8 },
+  statsRow: { flexDirection: rtl.row, gap: 8 },
   statBox: {
     flex: 1,
     borderRadius: 10,
@@ -62,14 +62,14 @@ export const styles = StyleSheet.create({
     gap: 10,
   },
   cardHeader: {
-    flexDirection: "row",
+    flexDirection: rtl.row,
     justifyContent: "space-between",
     alignItems: "center",
     gap: 8,
   },
   cardTitle: { fontSize: 14, fontWeight: "700", color: ui.text },
   subRow: {
-    flexDirection: "row",
+    flexDirection: rtl.row,
     alignItems: "center",
     gap: 6,
     marginTop: 3,
@@ -82,7 +82,7 @@ export const styles = StyleSheet.create({
     borderColor: ui.line,
   },
   sub: { fontSize: 12, color: ui.sub },
-  headerActions: { flexDirection: "row", alignItems: "center", gap: 8 },
+  headerActions: { flexDirection: rtl.row, alignItems: "center", gap: 8 },
   availPill: {
     backgroundColor: ui.tint,
     borderRadius: 999,
@@ -110,7 +110,7 @@ export const styles = StyleSheet.create({
     borderColor: ui.line,
   },
   label: { fontSize: 12, fontWeight: "700", color: ui.text },
-  chipWrap: { flexDirection: "row", flexWrap: "wrap", gap: 6 },
+  chipWrap: { flexDirection: rtl.row, flexWrap: "wrap", gap: 6 },
   chip: {
     borderWidth: 1,
     borderColor: ui.line,
@@ -122,7 +122,7 @@ export const styles = StyleSheet.create({
   chipActive: { backgroundColor: colors.primary, borderColor: colors.primary },
   chipText: { fontSize: 12, color: ui.text },
   chipTextActive: { color: "#fff", fontWeight: "700" },
-  fieldRow: { flexDirection: "row", gap: 8 },
+  fieldRow: { flexDirection: rtl.row, gap: 8 },
   field: { flex: 1, gap: 4 },
   input: {
     borderWidth: 1,
@@ -134,7 +134,7 @@ export const styles = StyleSheet.create({
     color: ui.text,
   },
   saveBtn: {
-    flexDirection: "row",
+    flexDirection: rtl.row,
     justifyContent: "center",
     alignItems: "center",
     gap: 6,
@@ -147,7 +147,7 @@ export const styles = StyleSheet.create({
   // Batch stats
   divider: { height: 1, backgroundColor: ui.tintStrong },
   batchStats: {
-    flexDirection: "row",
+    flexDirection: rtl.row,
     backgroundColor: ui.tint,
     borderRadius: 10,
     borderWidth: 1,
@@ -180,7 +180,7 @@ export const styles = StyleSheet.create({
   },
 
   receiveBtn: {
-    flexDirection: "row",
+    flexDirection: rtl.row,
     justifyContent: "center",
     alignItems: "center",
     gap: 6,
@@ -203,7 +203,7 @@ export const styles = StyleSheet.create({
     borderColor: ui.line,
   },
   receiptTop: {
-    flexDirection: "row",
+    flexDirection: rtl.row,
     justifyContent: "space-between",
     alignItems: "center",
   },

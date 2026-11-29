@@ -16,6 +16,7 @@ import { StepHeader } from "@/components/step-header";
 import { PhotoGallery } from "@/components/photo-gallery";
 import { OrderDetail } from "@/lib/api";
 import { ApiError, apiFetch } from "@/lib/api-client";
+import { rtl } from "@/styles/theme";
 
 export default function PatternScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -107,7 +108,7 @@ const styles = StyleSheet.create({
     gap: 10,
   },
   sectionTitle: { fontSize: 16, fontWeight: "700" },
-  inlineRow: { flexDirection: "row", gap: 8, alignItems: "center" },
+  inlineRow: { flexDirection: rtl.row, gap: 8, alignItems: "center" },
   input: {
     borderWidth: 1,
     borderColor: "#d1d5db",

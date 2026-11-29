@@ -14,6 +14,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { StepHeader } from "@/components/step-header";
 import { OrderDetail } from "@/lib/api";
 import { ApiError, apiFetch } from "@/lib/api-client";
+import { rtl } from "@/styles/theme";
 
 const SAMPLE_STATUS_LABELS = {
   PENDING: "قيد الانتظار",
@@ -266,7 +267,7 @@ const styles = StyleSheet.create({
     gap: 10,
   },
   sectionTitle: { fontSize: 16, fontWeight: "700" },
-  inlineRow: { flexDirection: "row", gap: 8, alignItems: "center" },
+  inlineRow: { flexDirection: rtl.row, gap: 8, alignItems: "center" },
   input: {
     borderWidth: 1,
     borderColor: "#d1d5db",
@@ -291,7 +292,7 @@ const styles = StyleSheet.create({
     gap: 6,
   },
   rowBetween: {
-    flexDirection: "row",
+    flexDirection: rtl.row,
     justifyContent: "space-between",
     alignItems: "center",
   },
@@ -301,7 +302,7 @@ const styles = StyleSheet.create({
   badge: { paddingHorizontal: 10, paddingVertical: 4, borderRadius: 14 },
   badgeText: { color: "#fff", fontSize: 12, fontWeight: "700" },
   decisionBox: { gap: 8, marginTop: 6 },
-  decisionBtns: { flexDirection: "row", gap: 8 },
+  decisionBtns: { flexDirection: rtl.row, gap: 8 },
   decisionBtn: {
     flex: 1,
     borderRadius: 8,

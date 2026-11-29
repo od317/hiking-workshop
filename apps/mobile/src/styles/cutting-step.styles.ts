@@ -1,6 +1,6 @@
 import { StyleSheet } from "react-native";
 
-import { colors } from "@/styles/theme";
+import { colors, rtl } from "@/styles/theme";
 
 const ui = {
   surface: "#ffffff",
@@ -25,13 +25,13 @@ export const styles = StyleSheet.create({
     gap: 12,
   },
   summaryTop: {
-    flexDirection: "row",
+    flexDirection: rtl.row,
     justifyContent: "space-between",
     alignItems: "center",
     gap: 8,
   },
   summaryTitleRow: {
-    flexDirection: "row",
+    flexDirection: rtl.row,
     alignItems: "center",
     gap: 10,
     flexShrink: 1,
@@ -57,7 +57,7 @@ export const styles = StyleSheet.create({
   percentText: { fontSize: 15, fontWeight: "800", color: colors.primary },
   percentLabel: { fontSize: 11, fontWeight: "600", color: ui.sub },
 
-  statsRow: { flexDirection: "row", gap: 8 },
+  statsRow: { flexDirection: rtl.row, gap: 8 },
   statBox: {
     flex: 1,
     borderRadius: 10,
@@ -90,14 +90,14 @@ export const styles = StyleSheet.create({
     gap: 10,
   },
   lineHeader: {
-    flexDirection: "row",
+    flexDirection: rtl.row,
     justifyContent: "space-between",
     alignItems: "center",
     gap: 8,
   },
   lineTitle: { fontSize: 14, fontWeight: "700", color: ui.text },
   lineSubRow: {
-    flexDirection: "row",
+    flexDirection: rtl.row,
     alignItems: "center",
     gap: 6,
     marginTop: 3,
@@ -122,7 +122,7 @@ export const styles = StyleSheet.create({
   lineDivider: { height: 1, backgroundColor: ui.tintStrong },
 
   lineStats: {
-    flexDirection: "row",
+    flexDirection: rtl.row,
     backgroundColor: ui.tint,
     borderRadius: 10,
     borderWidth: 1,
@@ -136,7 +136,7 @@ export const styles = StyleSheet.create({
   lineStatValueCut: { fontSize: 14, fontWeight: "800", color: colors.primary },
 
   metaRow: {
-    flexDirection: "row",
+    flexDirection: rtl.row,
     justifyContent: "space-between",
     alignItems: "center",
     gap: 8,
@@ -160,7 +160,7 @@ export const styles = StyleSheet.create({
   },
 
   // Inline forms
-  row: { flexDirection: "row", gap: 8, alignItems: "center" },
+  row: { flexDirection: rtl.row, gap: 8, alignItems: "center" },
   input: {
     borderWidth: 1,
     borderColor: ui.line,
@@ -196,7 +196,7 @@ export const styles = StyleSheet.create({
     gap: 8,
   },
   holdTop: {
-    flexDirection: "row",
+    flexDirection: rtl.row,
     justifyContent: "space-between",
     alignItems: "center",
   },

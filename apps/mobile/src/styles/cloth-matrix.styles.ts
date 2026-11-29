@@ -1,6 +1,6 @@
 import { StyleSheet } from "react-native";
 
-import { colors } from "@/styles/theme";
+import { colors, rtl } from "@/styles/theme";
 
 const ui = {
   surface: "#ffffff",
@@ -16,15 +16,15 @@ export const styles = StyleSheet.create({
   wrap: { gap: 12 },
 
   headerRow: {
-    flexDirection: "row",
+    flexDirection: rtl.row,
     justifyContent: "space-between",
     alignItems: "center",
   },
   sectionTitle: { fontSize: 15, fontWeight: "700", color: ui.text },
 
-  row: { flexDirection: "row", gap: 8, alignItems: "center" },
+  row: { flexDirection: rtl.row, gap: 8, alignItems: "center" },
   rowBetween: {
-    flexDirection: "row",
+    flexDirection: rtl.row,
     justifyContent: "space-between",
     alignItems: "center",
   },
@@ -76,12 +76,12 @@ export const styles = StyleSheet.create({
     gap: 10,
   },
   colorHeader: {
-    flexDirection: "row",
+    flexDirection: rtl.row,
     justifyContent: "space-between",
     alignItems: "center",
   },
   colorName: { fontSize: 15, fontWeight: "700", color: ui.text },
-  colorActions: { flexDirection: "row", alignItems: "center", gap: 10 },
+  colorActions: { flexDirection: rtl.row, alignItems: "center", gap: 10 },
   colorTotalPill: {
     backgroundColor: ui.surface,
     borderWidth: 1,
@@ -100,7 +100,7 @@ export const styles = StyleSheet.create({
     paddingVertical: 4,
   },
   sizeRow: {
-    flexDirection: "row",
+    flexDirection: rtl.row,
     alignItems: "center",
     gap: 10,
     paddingVertical: 6,
@@ -119,7 +119,7 @@ export const styles = StyleSheet.create({
     minWidth: 60,
   },
 
-  chipWrap: { flexDirection: "row", flexWrap: "wrap", gap: 6 },
+  chipWrap: { flexDirection: rtl.row, flexWrap: "wrap", gap: 6 },
   chip: {
     borderWidth: 1,
     borderColor: ui.line,
@@ -132,14 +132,14 @@ export const styles = StyleSheet.create({
 
   // Footer: total on one side, add-color on the other
   footerRow: {
-    flexDirection: "row",
+    flexDirection: rtl.row,
     justifyContent: "space-between",
     alignItems: "center",
     paddingHorizontal: 4,
   },
   footerTotal: { fontSize: 13, color: ui.sub },
   footerTotalValue: { fontWeight: "800", color: ui.text },
-  addColorLink: { flexDirection: "row", alignItems: "center", gap: 4 },
+  addColorLink: { flexDirection: rtl.row, alignItems: "center", gap: 4 },
   addColorText: { fontSize: 13, fontWeight: "700", color: colors.primary },
 
   // Save bar

@@ -15,6 +15,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { FulfillmentSummary } from "@/lib/api";
 import { ApiError, apiFetch } from "@/lib/api-client";
 import { StepHeader } from "@/components/step-header";
+import { rtl } from "@/styles/theme";
 
 type StageType = "IRONING" | "ACCESSORY_FITTING";
 
@@ -167,7 +168,7 @@ const styles = StyleSheet.create({
   actionChipActive: { backgroundColor: "#111827", borderColor: "#111827" },
   chipText: { fontSize: 13, fontWeight: "600", color: "#111827" },
   chipTextActive: { color: "#fff" },
-  row: { flexDirection: "row", gap: 8 },
+  row: { flexDirection: rtl.row, gap: 8 },
   input: {
     borderWidth: 1,
     borderColor: "#d1d5db",

@@ -1,6 +1,6 @@
 import { StyleSheet } from "react-native";
 
-import { colors } from "@/styles/theme";
+import { colors, rtl } from "@/styles/theme";
 
 const ui = {
   surface: "#ffffff",
@@ -15,7 +15,7 @@ const ui = {
 export const styles = StyleSheet.create({
   // Section header
   sectionRow: {
-    flexDirection: "row",
+    flexDirection: rtl.row,
     alignItems: "center",
     gap: 8,
     paddingBottom: 8,
@@ -34,12 +34,12 @@ export const styles = StyleSheet.create({
     gap: 10,
   },
   colorHeader: {
-    flexDirection: "row",
+    flexDirection: rtl.row,
     justifyContent: "space-between",
     alignItems: "center",
     gap: 8,
   },
-  colorTitleRow: { flexDirection: "row", alignItems: "center", gap: 6 },
+  colorTitleRow: { flexDirection: rtl.row, alignItems: "center", gap: 6 },
   dot: {
     width: 14,
     height: 14,
@@ -59,7 +59,7 @@ export const styles = StyleSheet.create({
   badgeText: { fontSize: 10, fontWeight: "700", color: ui.sub },
 
   // Size cards
-  sizeWrap: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
+  sizeWrap: { flexDirection: rtl.row, flexWrap: "wrap", gap: 8 },
   sizeCard: {
     flexGrow: 1,
     flexBasis: "30%",
@@ -97,7 +97,7 @@ export const styles = StyleSheet.create({
   },
   formTitle: { fontSize: 13, fontWeight: "700", color: ui.text },
   segment: {
-    flexDirection: "row",
+    flexDirection: rtl.row,
     backgroundColor: ui.soft,
     borderRadius: 10,
     padding: 3,
@@ -113,7 +113,7 @@ export const styles = StyleSheet.create({
   segmentItemActive: { backgroundColor: colors.primary },
   segmentText: { fontSize: 13, fontWeight: "600", color: ui.text },
   segmentTextActive: { color: "#fff" },
-  fieldRow: { flexDirection: "row", gap: 8 },
+  fieldRow: { flexDirection: rtl.row, gap: 8 },
   field: { flex: 1, gap: 4 },
   label: { fontSize: 12, fontWeight: "700", color: ui.text },
   input: {
@@ -126,10 +126,10 @@ export const styles = StyleSheet.create({
     color: ui.text,
   },
   hint: { fontSize: 11, color: ui.sub },
-  actionsRow: { flexDirection: "row", gap: 8, alignItems: "center" },
+  actionsRow: { flexDirection: rtl.row, gap: 8, alignItems: "center" },
   saveBtn: {
     flex: 1,
-    flexDirection: "row",
+    flexDirection: rtl.row,
     justifyContent: "center",
     alignItems: "center",
     gap: 6,

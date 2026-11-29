@@ -199,18 +199,20 @@ model OrderStep {
 }
 
 model Pattern {
-  id          String              @id @default(uuid()) @db.Uuid
-  orderId     String              @db.Uuid
-  order       Order               @relation(fields: [orderId], references: [id])
-  versionNum  Int
-  note        String?
-  attachments PatternAttachment[]
-  createdById String              @db.Uuid
-  createdBy   User                @relation("PatternCreatedBy", fields: [createdById], references: [id])
-  createdAt   DateTime            @default(now())
-  updatedAt   DateTime            @updatedAt
-  deletedAt   DateTime?
-  version     Int                 @default(1)
+  id           String              @id @default(uuid()) @db.Uuid
+  orderId      String              @db.Uuid
+  order        Order               @relation(fields: [orderId], references: [id])
+  versionNum   Int
+  designerName String?
+  receivedAt   DateTime?
+  note         String?
+  attachments  PatternAttachment[]
+  createdById  String              @db.Uuid
+  createdBy    User                @relation("PatternCreatedBy", fields: [createdById], references: [id])
+  createdAt    DateTime            @default(now())
+  updatedAt    DateTime            @updatedAt
+  deletedAt    DateTime?
+  version      Int                 @default(1)
 
   @@unique([orderId, versionNum])
 }

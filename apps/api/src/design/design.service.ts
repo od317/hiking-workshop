@@ -9,7 +9,7 @@ import { findUnmetDependencies } from '../orders/order-step-rules';
 import { CreatePatternDto } from './dto/create-pattern.dto';
 import { CreateSampleDto } from './dto/create-sample.dto';
 import { DecideSampleDto } from './dto/decide-sample.dto';
-
+import { UpdatePatternDto } from './dto/update-pattern.dto';
 @Injectable()
 export class DesignService {
   constructor(private readonly prisma: PrismaService) {}
@@ -33,7 +33,9 @@ export class DesignService {
         data: {
           orderId,
           versionNum,
-          note: dto.note?.trim(),
+          designerName: dto.designerName?.trim() || null,
+          receivedAt: dto.receivedAt ? new Date(dto.receivedAt) : null,
+          note: dto.note?.trim() || null,
           createdById: userId,
           ...(dto.attachmentIds?.length
             ? {
@@ -75,7 +77,43 @@ export class DesignService {
       include: { attachments: { include: { attachment: true } } },
     });
   }
+  async updatePattern(id: string, dto: UpdatePatternDto) {
+    const existing = await this.prisma.pattern.findFirst({
+      where: { id, deletedAt: null },
+      select: { id: true },
+    });
+    if (!existing) throw new NotFoundException('Pattern not found');
 
+    return this.prisma.pattern.update({
+      where: { id },
+      data: {
+        ...(dto.designerName !== undefined
+          ? { designerName: dto.designerName?.trim() || null }
+          : {}),
+        ...(dto.receivedAt !== undefined
+          ? { receivedAt: dto.receivedAt ? new Date(dto.receivedAt) : null }
+          : {}),
+        ...(dto.note !== undefined ? { note: dto.note?.trim() || null } : {}),
+        version: { increment: 1 },
+      },
+      include: { attachments: { include: { attachment: true } } },
+    });
+  }
+
+  async deletePattern(id: string) {
+    const existing = await this.prisma.pattern.findFirst({
+      where: { id, deletedAt: null },
+      select: { id: true },
+    });
+    if (!existing) throw new NotFoundException('Pattern not found');
+
+    await this.prisma.pattern.update({
+      where: { id },
+      data: { deletedAt: new Date(), version: { increment: 1 } },
+    });
+    return { deleted: true };
+  }
+  
   async createSample(orderId: string, dto: CreateSampleDto, userId: string) {
     const order = await this.prisma.order.findFirst({
       where: { id: orderId, deletedAt: null },

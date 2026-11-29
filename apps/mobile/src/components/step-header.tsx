@@ -19,6 +19,7 @@ import { StepNote } from "./step-note";
 interface StepHeaderProps {
   orderId: string;
   stepType: OrderStepType;
+  hidePhotos?: boolean;
 }
 
 const STEP_STAGE_INDEX: Record<OrderStepType, number> = {
@@ -34,7 +35,7 @@ const STEP_STAGE_INDEX: Record<OrderStepType, number> = {
   DELIVERY: 10,
 };
 
-export function StepHeader({ orderId, stepType }: StepHeaderProps) {
+export function StepHeader({ orderId, stepType, hidePhotos }: StepHeaderProps) {
   const qc = useQueryClient();
   const stageIdx = STEP_STAGE_INDEX[stepType];
 
@@ -201,13 +202,15 @@ export function StepHeader({ orderId, stepType }: StepHeaderProps) {
             ) : null}
           </View>
 
-          <View style={styles.photosCard}>
-            <PhotoGallery
-              entityType="ORDER_STEP"
-              entityId={currentStep.id}
-              label={`صور ${STEP_LABELS[stepType]}`}
-            />
-          </View>
+          {!hidePhotos ? (
+            <View style={styles.photosCard}>
+              <PhotoGallery
+                entityType="ORDER_STEP"
+                entityId={currentStep.id}
+                label={`صور ${STEP_LABELS[stepType]}`}
+              />
+            </View>
+          ) : null}
 
           <StepNote
             orderId={orderId}

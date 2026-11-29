@@ -10,6 +10,7 @@ import { Collapsible } from '@/components/ui/collapsible';
 import { WebBadge } from '@/components/web-badge';
 import { BottomTabInset, MaxContentWidth, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
+import { rtl } from '@/styles/theme';
 
 export default function TabTwoScreen() {
   const safeAreaInsets = useSafeAreaInsets();
@@ -130,7 +131,7 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   contentContainer: {
-    flexDirection: 'row',
+    flexDirection: rtl.row,
     justifyContent: 'center',
   },
   container: {
@@ -150,7 +151,7 @@ const styles = StyleSheet.create({
     opacity: 0.7,
   },
   linkButton: {
-    flexDirection: 'row',
+    flexDirection: rtl.row,
     paddingHorizontal: Spacing.four,
     paddingVertical: Spacing.two,
     borderRadius: Spacing.five,

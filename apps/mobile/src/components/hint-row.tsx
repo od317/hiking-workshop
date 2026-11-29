@@ -5,6 +5,7 @@ import { ThemedText } from './themed-text';
 import { ThemedView } from './themed-view';
 
 import { Spacing } from '@/constants/theme';
+import { rtl } from '@/styles/theme';
 
 type HintRowProps = {
   title?: string;
@@ -24,7 +25,7 @@ export function HintRow({ title = 'Try editing', hint = 'app/index.tsx' }: HintR
 
 const styles = StyleSheet.create({
   stepRow: {
-    flexDirection: 'row',
+    flexDirection: rtl.row,
     justifyContent: 'space-between',
   },
   codeSnippet: {

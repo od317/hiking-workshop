@@ -1,6 +1,6 @@
 import { StyleSheet } from "react-native";
 
-import { colors } from "@/styles/theme";
+import { colors, rtl } from "@/styles/theme";
 
 const ui = {
   surface: "#ffffff",
@@ -21,7 +21,7 @@ export const styles = StyleSheet.create({
     paddingHorizontal: 14,
     borderWidth: 1,
     borderColor: ui.line,
-    flexDirection: "row",
+    flexDirection: rtl.row,
     justifyContent: "space-between",
     alignItems: "center",
     gap: 8,
@@ -41,14 +41,14 @@ export const styles = StyleSheet.create({
     gap: 10,
   },
   cardHeader: {
-    flexDirection: "row",
+    flexDirection: rtl.row,
     justifyContent: "space-between",
     alignItems: "center",
     gap: 8,
   },
   cardTitle: { fontSize: 14, fontWeight: "700", color: ui.text },
   subRow: {
-    flexDirection: "row",
+    flexDirection: rtl.row,
     alignItems: "center",
     gap: 6,
     marginTop: 3,
@@ -61,7 +61,7 @@ export const styles = StyleSheet.create({
     borderColor: ui.line,
   },
   sub: { fontSize: 12, color: ui.sub },
-  headerActions: { flexDirection: "row", alignItems: "center", gap: 8 },
+  headerActions: { flexDirection: rtl.row, alignItems: "center", gap: 8 },
   progressPill: {
     backgroundColor: ui.tint,
     borderRadius: 999,
@@ -102,7 +102,7 @@ export const styles = StyleSheet.create({
     color: ui.text,
   },
   timeRow: {
-    flexDirection: "row",
+    flexDirection: rtl.row,
     justifyContent: "space-between",
     alignItems: "center",
     backgroundColor: ui.surface,
@@ -112,14 +112,14 @@ export const styles = StyleSheet.create({
     paddingHorizontal: 12,
     paddingVertical: 9,
   },
-  timeLabelRow: { flexDirection: "row", alignItems: "center", gap: 6 },
+  timeLabelRow: { flexDirection: rtl.row, alignItems: "center", gap: 6 },
   timeLabel: { fontSize: 12, color: ui.sub },
   timeValue: { fontSize: 12, fontWeight: "700", color: ui.text },
 
-  actionsRow: { flexDirection: "row", gap: 8, alignItems: "center" },
+  actionsRow: { flexDirection: rtl.row, gap: 8, alignItems: "center" },
   saveBtn: {
     flex: 1,
-    flexDirection: "row",
+    flexDirection: rtl.row,
     justifyContent: "center",
     alignItems: "center",
     gap: 6,

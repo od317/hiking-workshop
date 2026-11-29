@@ -16,6 +16,7 @@ import { ProductionBoard } from "@/lib/api";
 import { STEP_LABELS } from "@/lib/step-labels";
 import { ApiError, apiFetch } from "@/lib/api-client";
 import { StepHeader } from "@/components/step-header";
+import { rtl } from "@/styles/theme";
 
 export default function OrderProductionScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -399,7 +400,7 @@ export default function OrderProductionScreen() {
 
 const styles = StyleSheet.create({
   container: { padding: 14, gap: 12, backgroundColor: "#f9fafb", flexGrow: 1 },
-  totalsRow: { flexDirection: "row", gap: 8 },
+  totalsRow: { flexDirection: rtl.row, gap: 8 },
   statBox: {
     flex: 1,
     backgroundColor: "#fff",
@@ -420,9 +421,9 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   sectionTitle: { fontSize: 16, fontWeight: "700" },
-  row: { flexDirection: "row", gap: 8 },
+  row: { flexDirection: rtl.row, gap: 8 },
   rowBetween: {
-    flexDirection: "row",
+    flexDirection: rtl.row,
     justifyContent: "space-between",
     alignItems: "center",
   },
@@ -456,5 +457,5 @@ const styles = StyleSheet.create({
   lineTitle: { fontSize: 15, fontWeight: "700" },
   lineProgress: { fontSize: 15, fontWeight: "700", color: "#2563eb" },
   meta: { fontSize: 13, color: "#4b5563" },
-  inlineBox: { flexDirection: "row", gap: 8 },
+  inlineBox: { flexDirection: rtl.row, gap: 8 },
 });

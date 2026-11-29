@@ -14,6 +14,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { OrderFinance } from "@/lib/api";
 import { ApiError, apiFetch } from "@/lib/api-client";
+import { rtl } from "@/styles/theme";
 
 export default function OrderFinanceScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -313,9 +314,9 @@ const styles = StyleSheet.create({
     gap: 6,
   },
   sectionTitle: { fontSize: 16, fontWeight: "700" },
-  row: { flexDirection: "row", gap: 8 },
+  row: { flexDirection: rtl.row, gap: 8 },
   rowBetween: {
-    flexDirection: "row",
+    flexDirection: rtl.row,
     justifyContent: "space-between",
     alignItems: "center",
   },

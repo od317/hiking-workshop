@@ -1,12 +1,15 @@
 import {
   Body,
   Controller,
+  Delete,
   Get,
   Param,
   ParseUUIDPipe,
+  Patch,
   Post,
   Req,
 } from '@nestjs/common';
+import { UpdatePatternDto } from './dto/update-pattern.dto';
 import { DesignService } from './design.service';
 import { CreatePatternDto } from './dto/create-pattern.dto';
 import { CreateSampleDto } from './dto/create-sample.dto';
@@ -51,5 +54,18 @@ export class DesignController {
     @Req() req: { user: { id: string } },
   ) {
     return this.design.decideSample(id, dto, req.user.id);
+  }
+
+  @Patch('patterns/:id')
+  updatePattern(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: UpdatePatternDto,
+  ) {
+    return this.design.updatePattern(id, dto);
+  }
+
+  @Delete('patterns/:id')
+  deletePattern(@Param('id', ParseUUIDPipe) id: string) {
+    return this.design.deletePattern(id);
   }
 }

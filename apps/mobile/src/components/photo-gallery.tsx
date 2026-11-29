@@ -16,6 +16,7 @@ import { File } from "expo-file-system";
 
 import { Attachment, AttachmentEntityType } from "@/lib/api";
 import { API_URL, ApiError, apiFetch, apiUpload } from "@/lib/api-client";
+import { rtl } from "@/styles/theme";
 
 interface PhotoGalleryProps {
   entityType: AttachmentEntityType;
@@ -173,7 +174,7 @@ export function PhotoGallery({
 const styles = StyleSheet.create({
   wrap: { gap: 6, marginTop: 4 },
   header: {
-    flexDirection: "row",
+    flexDirection: rtl.row,
     justifyContent: "space-between",
     alignItems: "center",
   },
@@ -185,7 +186,7 @@ const styles = StyleSheet.create({
     borderRadius: 6,
   },
   addBtnText: { color: "#fff", fontSize: 12, fontWeight: "700" },
-  strip: { flexDirection: "row", gap: 8 },
+  strip: { flexDirection: rtl.row, gap: 8 },
   thumb: {
     width: 68,
     height: 68,

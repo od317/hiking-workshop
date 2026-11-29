@@ -14,6 +14,7 @@ import { Colors, MaxContentWidth, Spacing } from '@/constants/theme';
 import { ExternalLink } from './external-link';
 import { ThemedText } from './themed-text';
 import { ThemedView } from './themed-view';
+import { rtl } from '@/styles/theme';
 
 export default function AppTabs() {
   return (
@@ -82,13 +83,13 @@ const styles = StyleSheet.create({
     padding: Spacing.three,
     justifyContent: 'center',
     alignItems: 'center',
-    flexDirection: 'row',
+    flexDirection: rtl.row,
   },
   innerContainer: {
     paddingVertical: Spacing.two,
     paddingHorizontal: Spacing.five,
     borderRadius: Spacing.five,
-    flexDirection: 'row',
+    flexDirection: rtl.row,
     alignItems: 'center',
     flexGrow: 1,
     gap: Spacing.two,
@@ -106,7 +107,7 @@ const styles = StyleSheet.create({
     borderRadius: Spacing.three,
   },
   externalPressable: {
-    flexDirection: 'row',
+    flexDirection: rtl.row,
     justifyContent: 'center',
     alignItems: 'center',
     gap: Spacing.one,

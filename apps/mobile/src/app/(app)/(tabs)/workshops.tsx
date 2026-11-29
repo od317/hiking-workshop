@@ -15,6 +15,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ProductionBoard, Workshop, WorkshopBatch } from "@/lib/api";
 import { ApiError, apiFetch } from "@/lib/api-client";
 import { StepHeader } from "@/components/step-header";
+import { rtl } from "@/styles/theme";
 
 export default function OrderWorkshopsScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -315,7 +316,7 @@ const styles = StyleSheet.create({
   },
   sectionTitle: { fontSize: 16, fontWeight: "700" },
   label: { fontSize: 13, color: "#4b5563" },
-  chipWrap: { flexDirection: "row", flexWrap: "wrap", gap: 6 },
+  chipWrap: { flexDirection: rtl.row, flexWrap: "wrap", gap: 6 },
   chip: {
     borderWidth: 1,
     borderColor: "#d1d5db",
@@ -326,9 +327,9 @@ const styles = StyleSheet.create({
   chipActive: { backgroundColor: "#111827", borderColor: "#111827" },
   chipText: { fontSize: 12, color: "#111827" },
   chipTextActive: { color: "#fff", fontWeight: "700" },
-  row: { flexDirection: "row", gap: 8 },
+  row: { flexDirection: rtl.row, gap: 8 },
   rowBetween: {
-    flexDirection: "row",
+    flexDirection: rtl.row,
     justifyContent: "space-between",
     alignItems: "center",
   },
@@ -363,7 +364,7 @@ const styles = StyleSheet.create({
     borderColor: "#e5e7eb",
   },
   historyTitle: { fontSize: 13, fontWeight: "700", color: "#374151" },
-  historyRow: { flexDirection: "row", gap: 10, alignItems: "flex-start" },
+  historyRow: { flexDirection: rtl.row, gap: 10, alignItems: "flex-start" },
   historyQty: {
     fontSize: 15,
     fontWeight: "800",

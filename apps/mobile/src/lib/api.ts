@@ -41,12 +41,7 @@ export interface OrderSummary {
 
 export interface OrderDetail extends OrderSummary {
   customer: Customer;
-  patterns: Array<{
-    id: string;
-    versionNum: number;
-    note?: string | null;
-    createdAt: string;
-  }>;
+  patterns: Pattern[];
   samples: Array<{
     id: string;
     attemptNum: number;
@@ -231,4 +226,14 @@ export interface OrderTracking {
   hasPendingFromPrevious: boolean;
   pendingCount: number;
   pendingItems: TrackingPendingItem[];
+}
+
+export interface Pattern {
+  id: string;
+  orderId?: string;
+  versionNum: number;
+  designerName?: string | null;
+  receivedAt?: string | null;
+  note?: string | null;
+  createdAt: string;
 }

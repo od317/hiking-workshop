@@ -1,6 +1,6 @@
 import { StyleSheet } from "react-native";
 
-import { colors } from "@/styles/theme";
+import { colors, rtl } from "@/styles/theme";
 
 const ui = {
   page: "#f7f9fc",
@@ -27,12 +27,12 @@ export const styles = StyleSheet.create({
     borderColor: ui.line,
   },
   sectionHeader: {
-    flexDirection: "row",
+    flexDirection: rtl.row,
     justifyContent: "space-between",
     alignItems: "center",
     gap: 8,
   },
-  sectionTitleRow: { flexDirection: "row", alignItems: "center", gap: 8 },
+  sectionTitleRow: { flexDirection: rtl.row, alignItems: "center", gap: 8 },
   sectionTitle: { fontSize: 17, fontWeight: "800", color: ui.text },
   countText: { fontSize: 12, color: ui.sub },
   desc: { fontSize: 13, color: ui.sub },
@@ -47,7 +47,7 @@ export const styles = StyleSheet.create({
   optionalText: { fontSize: 11, color: ui.sub },
 
   // Customers
-  chipWrap: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
+  chipWrap: { flexDirection: rtl.row, flexWrap: "wrap", gap: 8 },
   chip: {
     borderWidth: 1,
     borderColor: ui.line,
@@ -62,7 +62,7 @@ export const styles = StyleSheet.create({
   },
   chipText: { color: ui.text },
   chipTextSelected: { color: "#fff", fontWeight: "700" },
-  inlineRow: { flexDirection: "row", gap: 8, alignItems: "center" },
+  inlineRow: { flexDirection: rtl.row, gap: 8, alignItems: "center" },
   input: {
     borderWidth: 1,
     borderColor: ui.line,
@@ -81,7 +81,7 @@ export const styles = StyleSheet.create({
   smallBtnText: { color: "#fff", fontWeight: "700" },
 
   // Photos
-  photoGrid: { flexDirection: "row", flexWrap: "wrap", gap: 10 },
+  photoGrid: { flexDirection: rtl.row, flexWrap: "wrap", gap: 10 },
   photoImg: { width: "100%", height: "100%", borderRadius: 16 },
   photoWrap: { borderRadius: 16, overflow: "hidden" },
   removeBtn: {
@@ -130,7 +130,7 @@ export const styles = StyleSheet.create({
     color: ui.text,
   },
   notesFooter: {
-    flexDirection: "row",
+    flexDirection: rtl.row,
     justifyContent: "space-between",
     alignItems: "center",
   },
@@ -141,7 +141,7 @@ export const styles = StyleSheet.create({
     backgroundColor: ui.tintStrong,
     borderRadius: 16,
     padding: 14,
-    flexDirection: "row",
+    flexDirection: rtl.row,
     gap: 10,
     alignItems: "flex-start",
   },
@@ -150,7 +150,7 @@ export const styles = StyleSheet.create({
 
   // Bottom bar
   bottomBar: {
-    flexDirection: "row",
+    flexDirection: rtl.row,
     gap: 10,
     paddingHorizontal: 16,
     paddingTop: 12,

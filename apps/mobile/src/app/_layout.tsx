@@ -6,6 +6,10 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { useAuthStore } from "../store/auth.store";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
+import { I18nManager } from "react-native";
+
+I18nManager.allowRTL(true);
+I18nManager.forceRTL(true);
 
 const queryClient = new QueryClient();
 

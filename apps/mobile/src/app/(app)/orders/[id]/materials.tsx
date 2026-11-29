@@ -16,6 +16,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Material, MaterialKind, OrderMaterial } from "@/lib/api";
 import { ApiError, apiFetch } from "@/lib/api-client";
 import { StepHeader } from "@/components/step-header";
+import { rtl } from "@/styles/theme";
 
 export default function OrderMaterialsScreen() {
   const { id, step } = useLocalSearchParams<{
@@ -270,7 +271,7 @@ const styles = StyleSheet.create({
     gap: 10,
   },
   sectionTitle: { fontSize: 16, fontWeight: "700" },
-  row: { flexDirection: "row", gap: 8 },
+  row: { flexDirection: rtl.row, gap: 8 },
   toggleBtn: {
     flex: 1,
     borderWidth: 1,
@@ -282,7 +283,7 @@ const styles = StyleSheet.create({
   toggleActive: { backgroundColor: "#111827", borderColor: "#111827" },
   toggleText: { color: "#111827", fontWeight: "600", fontSize: 13 },
   toggleTextActive: { color: "#fff" },
-  chipWrap: { flexDirection: "row", flexWrap: "wrap", gap: 6 },
+  chipWrap: { flexDirection: rtl.row, flexWrap: "wrap", gap: 6 },
   chip: {
     borderWidth: 1,
     borderColor: "#d1d5db",
@@ -294,7 +295,7 @@ const styles = StyleSheet.create({
   chipText: { fontSize: 13, color: "#111827" },
   chipTextSelected: { color: "#fff", fontWeight: "600" },
   switchRow: {
-    flexDirection: "row",
+    flexDirection: rtl.row,
     justifyContent: "space-between",
     alignItems: "center",
   },

@@ -1,6 +1,6 @@
 import { StyleSheet } from "react-native";
 
-import { colors } from "@/styles/theme";
+import { colors, rtl } from "@/styles/theme";
 
 const ui = {
   surface: "#ffffff",
@@ -16,13 +16,13 @@ export const styles = StyleSheet.create({
   wrap: { gap: 12 },
 
   headerRow: {
-    flexDirection: "row",
+    flexDirection: rtl.row,
     justifyContent: "space-between",
     alignItems: "center",
   },
   sectionTitle: { fontSize: 15, fontWeight: "700", color: ui.text },
   addBtn: {
-    flexDirection: "row",
+    flexDirection: rtl.row,
     alignItems: "center",
     gap: 6,
     backgroundColor: ui.tint,
@@ -40,16 +40,16 @@ export const styles = StyleSheet.create({
     borderColor: ui.line,
     gap: 10,
   },
-  row: { flexDirection: "row", gap: 8 },
+  row: { flexDirection: rtl.row, gap: 8 },
   rowBetween: {
-    flexDirection: "row",
+    flexDirection: rtl.row,
     justifyContent: "space-between",
     alignItems: "center",
   },
   switchLabel: { fontSize: 13, color: ui.text },
 
   segment: {
-    flexDirection: "row",
+    flexDirection: rtl.row,
     backgroundColor: ui.soft,
     borderRadius: 10,
     padding: 3,
@@ -66,7 +66,7 @@ export const styles = StyleSheet.create({
   segmentText: { fontSize: 13, fontWeight: "600", color: ui.text },
   segmentTextActive: { color: "#fff" },
 
-  chipWrap: { flexDirection: "row", flexWrap: "wrap", gap: 6 },
+  chipWrap: { flexDirection: rtl.row, flexWrap: "wrap", gap: 6 },
   chip: {
     borderWidth: 1,
     borderColor: ui.line,
@@ -89,10 +89,10 @@ export const styles = StyleSheet.create({
     color: ui.text,
   },
 
-  photoRow: { flexDirection: "row", alignItems: "center", gap: 10 },
+  photoRow: { flexDirection: rtl.row, alignItems: "center", gap: 10 },
   photoBtn: {
     flex: 1,
-    flexDirection: "row",
+    flexDirection: rtl.row,
     justifyContent: "center",
     alignItems: "center",
     gap: 6,
@@ -138,7 +138,7 @@ export const styles = StyleSheet.create({
     gap: 10,
   },
   itemTop: {
-    flexDirection: "row",
+    flexDirection: rtl.row,
     justifyContent: "space-between",
     alignItems: "center",
     gap: 8,

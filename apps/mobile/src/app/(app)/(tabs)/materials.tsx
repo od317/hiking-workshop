@@ -11,7 +11,7 @@ import {
   View,
 } from "react-native";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-
+import { rtl } from "@/styles/theme";
 import { Material, MaterialKind } from "@/lib/api";
 import { ApiError, apiFetch } from "@/lib/api-client";
 
@@ -269,7 +269,7 @@ export default function MaterialsTab() {
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: "#f9fafb", padding: 12 },
   topRow: {
-    flexDirection: "row",
+    flexDirection: rtl.row,
     gap: 6,
     marginBottom: 12,
     alignItems: "center",
@@ -302,9 +302,9 @@ const styles = StyleSheet.create({
     borderColor: "#e5e7eb",
     gap: 8,
   },
-  row: { flexDirection: "row", gap: 8 },
+  row: { flexDirection: rtl.row, gap: 8 },
   rowBetween: {
-    flexDirection: "row",
+    flexDirection: rtl.row,
     justifyContent: "space-between",
     alignItems: "center",
   },
@@ -347,7 +347,7 @@ const styles = StyleSheet.create({
   itemMeta: { fontSize: 12, color: "#6b7280" },
   stockText: { fontSize: 15, fontWeight: "700", color: "#2563eb" },
   linkText: { fontSize: 12, color: "#111827", textDecorationLine: "underline" },
-  moveRow: { flexDirection: "row", gap: 6, alignItems: "center" },
+  moveRow: { flexDirection: rtl.row, gap: 6, alignItems: "center" },
   moveBtn: { borderRadius: 8, paddingHorizontal: 10, paddingVertical: 10 },
   empty: { textAlign: "center", marginTop: 40, color: "#6b7280" },
 });
