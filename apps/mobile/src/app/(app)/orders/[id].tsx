@@ -265,12 +265,12 @@ export default function OrderDetailScreen() {
   const router = useRouter();
   const qc = useQueryClient();
   const insets = useSafeAreaInsets();
-
+  const stepsListYRef = useRef(0);
   const [localSteps, setLocalSteps] = useState<OrderStep[]>([]);
   const [isDirty, setIsDirty] = useState(false);
   const [draggingIndex, setDraggingIndex] = useState<number | null>(null);
   const [expandedId, setExpandedId] = useState<string | null>(null);
-
+  const [showPending, setShowPending] = useState(false);
   const activeIdx = useSharedValue(-1);
   const targetIdx = useSharedValue(-1);
   const dragY = useSharedValue(0);
@@ -524,6 +524,20 @@ export default function OrderDetailScreen() {
 
   const status = STATUS_META[getOrderStatus(order.steps)];
   const doneCount = order.steps.filter((s) => s.status === "DONE").length;
+  const tracking = order.tracking;
+  const openStepByType = (stepType: OrderStepType) => {
+    const idx = localSteps.findIndex((s) => s.type === stepType);
+    if (idx === -1) return;
+
+    setExpanded(localSteps[idx].id);
+    setTimeout(() => {
+      const targetY = Math.max(
+        0,
+        stepsListYRef.current + idx * ROW_HEIGHT - 12,
+      );
+      scrollRef.current?.scrollTo({ y: targetY, animated: true });
+    }, 60);
+  };
 
   return (
     <View style={styles.container}>
@@ -582,6 +596,145 @@ export default function OrderDetailScreen() {
           </View>
         </View>
 
+        {/* Current Stage & Pending Carry-over */}
+        {tracking ? (
+          <View style={styles.trackingCard}>
+            <Pressable
+              style={styles.trackingHeader}
+              onPress={() => {
+                if (tracking.currentStep) openStepByType(tracking.currentStep);
+              }}
+            >
+              <View style={styles.trackingLeft}>
+                <View
+                  style={[
+                    styles.trackingIconWrap,
+                    tracking.currentStatus === "COMPLETED" && {
+                      backgroundColor: "#dcfce7",
+                    },
+                    tracking.currentStatus === "BLOCKED" && {
+                      backgroundColor: "#fee2e2",
+                    },
+                  ]}
+                >
+                  <Ionicons
+                    name={
+                      tracking.currentStatus === "COMPLETED"
+                        ? "checkmark-circle"
+                        : tracking.currentStatus === "BLOCKED"
+                          ? "alert-circle"
+                          : "location"
+                    }
+                    size={18}
+                    color={
+                      tracking.currentStatus === "COMPLETED"
+                        ? "#16a34a"
+                        : tracking.currentStatus === "BLOCKED"
+                          ? "#dc2626"
+                          : colors.primary
+                    }
+                  />
+                </View>
+
+                <View style={styles.trackingTitleBlock}>
+                  <Text style={styles.trackingLabel}>المرحلة الحالية</Text>
+                  <Text style={styles.trackingStage}>
+                    {tracking.currentStep
+                      ? STEP_LABELS[tracking.currentStep]
+                      : "مكتمل بالكامل"}
+                  </Text>
+                </View>
+              </View>
+
+              {tracking.currentStep ? (
+                <View style={styles.trackingOpenPill}>
+                  <Text style={styles.trackingOpenText}>فتح المرحلة</Text>
+                  <Ionicons
+                    name="chevron-back"
+                    size={14}
+                    color={colors.primary}
+                  />
+                </View>
+              ) : null}
+            </Pressable>
+
+            {/* Connector line from current stage into the progress bar */}
+            <View style={styles.progressSection}>
+              <View style={styles.progressConnector} />
+              <View style={styles.progressTrack}>
+                {localSteps.map((s) => {
+                  const isCurrent = s.type === tracking.currentStep;
+                  const isDone = s.status === "DONE" || s.status === "SKIPPED";
+                  const isBlocked = s.status === "BLOCKED";
+                  return (
+                    <Pressable
+                      key={s.id}
+                      style={[
+                        styles.progressSegment,
+                        isDone && styles.progressSegmentDone,
+                        isCurrent && styles.progressSegmentCurrent,
+                        isBlocked && styles.progressSegmentBlocked,
+                      ]}
+                      onPress={() => openStepByType(s.type)}
+                    />
+                  );
+                })}
+              </View>
+              <View style={styles.progressMetaRow}>
+                <Text style={styles.progressMetaText}>
+                  {doneCount} من {localSteps.length} مراحل مكتملة
+                </Text>
+                <Text style={styles.progressPercent}>
+                  {localSteps.length > 0
+                    ? Math.round((doneCount / localSteps.length) * 100)
+                    : 0}
+                  %
+                </Text>
+              </View>
+            </View>
+
+            {tracking.hasPendingFromPrevious ? (
+              <View style={styles.pendingBox}>
+                <Pressable
+                  style={styles.pendingToggle}
+                  onPress={() => setShowPending((v) => !v)}
+                >
+                  <View style={styles.pendingToggleLeft}>
+                    <Ionicons name="warning" size={16} color="#b45309" />
+                    <Text style={styles.pendingTitle}>
+                      عناصر متبقية من مراحل سابقة ({tracking.pendingCount})
+                    </Text>
+                  </View>
+                  <Ionicons
+                    name={showPending ? "chevron-up" : "chevron-down"}
+                    size={16}
+                    color="#b45309"
+                  />
+                </Pressable>
+
+                {showPending ? (
+                  <View style={styles.pendingList}>
+                    {tracking.pendingItems.map((item, idx) => (
+                      <Pressable
+                        key={`${item.step}-${item.type}-${idx}`}
+                        style={styles.pendingRow}
+                        onPress={() => openStepByType(item.step)}
+                      >
+                        <Text style={styles.pendingMsg}>• {item.message}</Text>
+                        <Ionicons
+                          name="chevron-back"
+                          size={14}
+                          color="#92400e"
+                        />
+                      </Pressable>
+                    ))}
+                  </View>
+                ) : null}
+              </View>
+            ) : null}
+          </View>
+        ) : null}
+
         {/* Notes */}
         {order.note ? (
           <View style={styles.notesCard}>
@@ -609,7 +762,12 @@ export default function OrderDetailScreen() {
           </View>
         </View>
 
-        <View style={styles.stepsList}>
+        <View
+          style={styles.stepsList}
+          onLayout={(e) => {
+            stepsListYRef.current = e.nativeEvent.layout.y;
+          }}
+        >
           {localSteps.map((step, index) => {
             const isExpanded = expandedId === step.id;
             return (

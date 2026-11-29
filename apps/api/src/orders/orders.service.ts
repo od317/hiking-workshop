@@ -9,6 +9,7 @@ import { CreateOrderDto } from './dto/create-order.dto';
 import { UpdateStepDto } from './dto/update-step.dto';
 import { ALL_ORDER_STEPS, findUnmetDependencies } from './order-step-rules';
 import { ReorderStepsDto } from './dto/reorder-steps.dto';
+import { computeOrderTracking } from './order-tracking.helper';
 
 @Injectable()
 export class OrdersService {
@@ -109,10 +110,29 @@ export class OrdersService {
           orderBy: { attemptNum: 'desc' },
           include: { attachments: { include: { attachment: true } } },
         },
+        lines: {
+          include: {
+            cuttingRecords: { select: { quantity: true } },
+            ironingRecords: { select: { quantity: true } },
+            accessoryFittingRecords: { select: { quantity: true } },
+            qualityChecks: { select: { passedQty: true, rejectedQty: true } },
+          },
+        },
+        holds: {
+          where: { status: 'OPEN' },
+          include: { orderLine: { select: { color: true, size: true } } },
+        },
+        workshopBatches: {
+          include: {
+            workshop: { select: { name: true } },
+            orderLine: { select: { color: true, size: true } },
+            receipts: { select: { quantity: true } },
+          },
+        },
       },
     });
     if (!order) throw new NotFoundException('Order not found');
-    return order;
+    return { ...order, tracking: computeOrderTracking(order) };
   }
 
   async updateStep(

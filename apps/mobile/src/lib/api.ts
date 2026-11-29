@@ -55,6 +55,7 @@ export interface OrderDetail extends OrderSummary {
     decisionNote?: string | null;
     createdAt: string;
   }>;
+  tracking?: OrderTracking;
 }
 
 export type MaterialKind = "FABRIC" | "ACCESSORY";
@@ -215,4 +216,19 @@ export interface Attachment {
   url: string; // e.g. "/uploads/<uuid>.jpg"
   mimeType: string;
   createdAt: string;
+}
+
+export interface TrackingPendingItem {
+  step: OrderStepType;
+  type: "STEP_INCOMPLETE" | "HOLD" | "UNCUT" | "AT_WORKSHOP" | "UNINSPECTED";
+  qty?: number;
+  message: string;
+}
+
+export interface OrderTracking {
+  currentStep: OrderStepType | null;
+  currentStatus: "IN_PROGRESS" | "BLOCKED" | "NOT_STARTED" | "COMPLETED";
+  hasPendingFromPrevious: boolean;
+  pendingCount: number;
+  pendingItems: TrackingPendingItem[];
 }
