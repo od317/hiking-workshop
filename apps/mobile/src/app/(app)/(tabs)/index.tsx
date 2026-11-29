@@ -1,23 +1,42 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import {
   ActivityIndicator,
   FlatList,
   Pressable,
   RefreshControl,
-  StyleSheet,
   Text,
   TextInput,
   View,
 } from "react-native";
-import { useRouter } from "expo-router";
+import { Stack, useRouter } from "expo-router";
+import { Ionicons } from "@expo/vector-icons";
 import { useQuery } from "@tanstack/react-query";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { OrderSummary } from "@/lib/api";
 import { apiFetch } from "@/lib/api-client";
+import {
+  getOrderStatus,
+  getOrderThumb,
+  OrderStatus,
+  STATUS_META,
+} from "@/lib/order-status";
+import { styles } from "@/styles/orders-list.styles";
+import { colors, rtl, spacing } from "@/styles/theme";
+
+type FilterKey = "ALL" | OrderStatus;
+
+const FILTERS: { key: Exclude<FilterKey, "ALL">; label: string }[] = [
+  { key: "IN_PROGRESS", label: STATUS_META.IN_PROGRESS.label },
+  { key: "COMPLETED", label: STATUS_META.COMPLETED.label },
+  { key: "STOPPED", label: STATUS_META.STOPPED.label },
+];
 
 export default function OrdersListScreen() {
   const router = useRouter();
+  const insets = useSafeAreaInsets();
   const [search, setSearch] = useState("");
+  const [filter, setFilter] = useState<FilterKey>("ALL");
 
   const { data, isLoading, isRefetching, refetch } = useQuery({
     queryKey: ["orders", search],
@@ -29,99 +48,161 @@ export default function OrdersListScreen() {
       ),
   });
 
+  const orders = data ?? [];
+
+  const visibleOrders = useMemo(
+    () =>
+      filter === "ALL"
+        ? orders
+        : orders.filter((o) => getOrderStatus(o.steps) === filter),
+    [orders, filter],
+  );
+
   return (
     <View style={styles.container}>
-      <View style={styles.topRow}>
+      <Stack.Screen options={{ headerShown: false }} />
+
+      {/* Header */}
+      <View style={[styles.header, { paddingTop: insets.top + spacing.lg }]}>
+        <Pressable
+          hitSlop={12}
+          onPress={() => (router.canGoBack() ? router.back() : undefined)}
+        >
+          <Ionicons name="arrow-forward" size={24} color={colors.textPrimary} />
+        </Pressable>
+        <Text style={styles.headerTitle}>طلباتي</Text>
+      </View>
+
+      {/* Search */}
+      <View style={styles.searchBox}>
+        <Ionicons name="search" size={22} color={colors.textSecondary} />
         <TextInput
-          style={styles.search}
-          placeholder="بحث برقم الطلب أو الزبون..."
+          style={styles.searchInput}
+          placeholder="ابحث برقم الطلب"
+          placeholderTextColor={colors.textMuted}
           value={search}
           onChangeText={setSearch}
           textAlign="right"
+          returnKeyType="search"
         />
-        <Pressable
-          style={styles.addBtn}
-          onPress={() => router.push("/(app)/orders/new")}
-        >
-          <Text style={styles.addBtnText}>+ جديد</Text>
-        </Pressable>
       </View>
 
+      {/* Filters */}
+      <View style={styles.chipsRow}>
+        <Pressable
+          onPress={() => setFilter("ALL")}
+          style={[styles.chip, filter === "ALL" && styles.chipActive]}
+        >
+          <Text
+            style={[styles.chipText, filter === "ALL" && styles.chipTextActive]}
+          >
+            الكل ({orders.length})
+          </Text>
+        </Pressable>
+        {FILTERS.map((f) => (
+          <Pressable
+            key={f.key}
+            onPress={() => setFilter(f.key)}
+            style={[styles.chip, filter === f.key && styles.chipActive]}
+          >
+            <Text
+              style={[
+                styles.chipText,
+                filter === f.key && styles.chipTextActive,
+              ]}
+            >
+              {f.label}
+            </Text>
+          </Pressable>
+        ))}
+      </View>
+
+      {/* List */}
       {isLoading ? (
-        <ActivityIndicator style={{ marginTop: 40 }} size="large" />
+        <ActivityIndicator
+          style={styles.loader}
+          size="large"
+          color={colors.primary}
+        />
       ) : (
         <FlatList
-          data={data ?? []}
+          data={visibleOrders}
           keyExtractor={(item) => item.id}
+          contentContainerStyle={styles.listContent}
           refreshControl={
-            <RefreshControl refreshing={isRefetching} onRefresh={refetch} />
+            <RefreshControl
+              refreshing={isRefetching}
+              onRefresh={refetch}
+              tintColor={colors.primary}
+            />
           }
           ListEmptyComponent={
             <Text style={styles.empty}>لا توجد طلبات بعد</Text>
           }
           renderItem={({ item }) => {
-            const doneCount = item.steps.filter(
-              (s) => s.status === "DONE",
-            ).length;
+            const status = STATUS_META[getOrderStatus(item.steps)];
+            const thumb = getOrderThumb(item.orderNumber);
             return (
               <Pressable
-                style={styles.card}
+                style={({ pressed }) => [
+                  styles.card,
+                  pressed && styles.cardPressed,
+                ]}
                 onPress={() => router.push(`/(app)/orders/${item.id}`)}
               >
-                <View style={styles.cardHeader}>
-                  <Text style={styles.orderNumber}>{item.orderNumber}</Text>
-                  <Text style={styles.progress}>
-                    {doneCount}/{item.steps.length} مكتمل
-                  </Text>
+                <View style={[styles.thumb, { backgroundColor: thumb.bg }]}>
+                  <Text style={styles.thumbEmoji}>{thumb.emoji}</Text>
                 </View>
-                <Text style={styles.title}>{item.title || "بدون عنوان"}</Text>
-                <Text style={styles.customer}>
-                  الزبون: {item.customer.name}
-                </Text>
+
+                <View style={styles.cardBody}>
+                  <Text style={styles.orderNumber} numberOfLines={1}>
+                    {item.orderNumber}
+                  </Text>
+                  <Text style={styles.customer} numberOfLines={1}>
+                    {item.title || item.customer.name}
+                  </Text>
+                  <View
+                    style={[
+                      styles.badge,
+                      {
+                        backgroundColor: status.bg,
+                        borderColor: status.border,
+                      },
+                    ]}
+                  >
+                    <View
+                      style={[styles.badgeDot, { backgroundColor: status.dot }]}
+                    />
+                    <Text style={[styles.badgeText, { color: status.text }]}>
+                      {status.label}
+                    </Text>
+                  </View>
+                </View>
+
+                <View style={styles.chevron}>
+                  <Ionicons
+                    name="chevron-back"
+                    size={18}
+                    color={colors.textPrimary}
+                  />
+                </View>
               </Pressable>
             );
           }}
         />
       )}
+
+      {/* Floating add button (bottom-left, as in the design) */}
+      <Pressable
+        style={[
+          styles.fab,
+          { bottom: insets.bottom + spacing.xxl },
+          rtl.leftEdge(spacing.xl),
+        ]}
+        onPress={() => router.push("/(app)/orders/new")}
+      >
+        <Ionicons name="add" size={30} color={colors.onPrimary} />
+      </Pressable>
     </View>
   );
 }
-
-const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: "#f9fafb", padding: 12 },
-  topRow: { flexDirection: "row", gap: 8, marginBottom: 12 },
-  search: {
-    flex: 1,
-    backgroundColor: "#fff",
-    borderWidth: 1,
-    borderColor: "#d1d5db",
-    borderRadius: 8,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-  },
-  addBtn: {
-    backgroundColor: "#111827",
-    borderRadius: 8,
-    paddingHorizontal: 16,
-    justifyContent: "center",
-  },
-  addBtnText: { color: "#fff", fontWeight: "700" },
-  card: {
-    backgroundColor: "#fff",
-    borderRadius: 10,
-    padding: 14,
-    marginBottom: 10,
-    borderWidth: 1,
-    borderColor: "#e5e7eb",
-  },
-  cardHeader: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    marginBottom: 4,
-  },
-  orderNumber: { fontWeight: "700", fontSize: 15, color: "#111827" },
-  progress: { fontSize: 12, color: "#2563eb", fontWeight: "600" },
-  title: { fontSize: 16, fontWeight: "600", marginBottom: 4 },
-  customer: { fontSize: 13, color: "#4b5563" },
-  empty: { textAlign: "center", marginTop: 40, color: "#6b7280" },
-});

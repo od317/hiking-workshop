@@ -1,0 +1,282 @@
+import { StyleSheet } from "react-native";
+
+import {
+  colors,
+  fonts,
+  radius,
+  rtl,
+  shadows,
+  spacing,
+  typography,
+} from "@/styles/theme";
+
+/**
+ * Height of one step row INCLUDING the gap below it.
+ * The drag-and-drop maths in the screen depends on this value, so the
+ * row wrapper below is sized from it.
+ */
+export const ROW_HEIGHT = 56; // 48px card + 8px gap
+
+export const styles = StyleSheet.create({
+  container: {
+    flex: 1,
+    backgroundColor: colors.background,
+  },
+  content: {
+    padding: spacing.xl,
+    paddingBottom: 120, // clear of the confirm bar
+    gap: spacing.lg,
+  },
+
+  // ── Loading / error ───────────────────────────────────────
+  loader: {
+    marginTop: 40,
+  },
+  errorBox: {
+    padding: spacing.xxl,
+    alignItems: "center",
+    gap: spacing.md,
+  },
+  errorText: {
+    ...typography.body,
+    color: "#B42318",
+    textAlign: "center",
+  },
+
+  // ── Summary card ──────────────────────────────────────────
+  summaryCard: {
+    padding: spacing.lg,
+    gap: spacing.md,
+    backgroundColor: colors.panel,
+    borderWidth: 1,
+    borderColor: colors.panelBorder,
+    borderRadius: radius.lg,
+    ...shadows.card,
+  },
+  summaryTop: {
+    flexDirection: rtl.row,
+    alignItems: "flex-start",
+    justifyContent: "space-between",
+    gap: spacing.md,
+  },
+  summaryInfo: {
+    flex: 1,
+    alignItems: rtl.alignStart,
+    gap: 2,
+  },
+  summaryLabel: {
+    ...typography.caption,
+    color: colors.textSecondary,
+  },
+  orderNumber: {
+    fontFamily: fonts.bold,
+    fontSize: 28,
+    color: colors.textPrimary,
+  },
+  badge: {
+    flexDirection: rtl.row,
+    alignItems: "center",
+    gap: 6,
+    marginTop: 6,
+    paddingHorizontal: 12,
+    paddingVertical: 3,
+    borderRadius: radius.pill,
+    borderWidth: 1,
+  },
+  badgeDot: {
+    width: 7,
+    height: 7,
+    borderRadius: radius.pill,
+  },
+  badgeText: {
+    ...typography.badge,
+  },
+  actionBtn: {
+    paddingHorizontal: spacing.lg,
+    paddingVertical: 8,
+    backgroundColor: colors.surface,
+    borderRadius: radius.sm,
+    ...shadows.card,
+  },
+  actionBtnText: {
+    fontFamily: fonts.bold,
+    fontSize: 13,
+    color: colors.primary,
+  },
+  summaryDivider: {
+    height: 1,
+    backgroundColor: colors.panelBorder,
+  },
+  title: {
+    ...typography.cardTitle,
+    color: colors.textPrimary,
+  },
+  meta: {
+    ...typography.caption,
+    fontSize: 13,
+    color: colors.textSecondary,
+  },
+
+  // ── Notes card ────────────────────────────────────────────
+  notesCard: {
+    padding: spacing.lg,
+    gap: spacing.sm,
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.border,
+    borderRadius: radius.lg,
+    ...shadows.card,
+  },
+  notesHeader: {
+    flexDirection: rtl.row,
+    alignItems: "center",
+    gap: 6,
+  },
+  notesTitle: {
+    fontFamily: fonts.bold,
+    fontSize: 13,
+    color: colors.textPrimary,
+  },
+  notesText: {
+    ...typography.body,
+    fontSize: 14,
+    color: colors.textPrimary,
+  },
+
+  // ── Steps section header ──────────────────────────────────
+  sectionHeader: {
+    flexDirection: rtl.row,
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: spacing.md,
+  },
+  sectionTitleBlock: {
+    flex: 1,
+    alignItems: rtl.alignStart,
+  },
+  sectionTitle: {
+    fontFamily: fonts.bold,
+    fontSize: 20,
+    color: colors.textPrimary,
+  },
+  sectionHint: {
+    ...typography.caption,
+    color: colors.textMuted,
+  },
+  counterPill: {
+    flexDirection: rtl.row,
+    alignItems: "center",
+    gap: 6,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    backgroundColor: colors.step.done.pillBg,
+    borderRadius: radius.pill,
+    borderWidth: 1,
+    borderColor: colors.panelBorder,
+  },
+  counterDot: {
+    width: 6,
+    height: 6,
+    borderRadius: radius.pill,
+    backgroundColor: colors.primary,
+  },
+  counterText: {
+    ...typography.caption,
+    color: colors.textSecondary,
+  },
+
+  // ── Step rows ─────────────────────────────────────────────
+  stepsList: {
+    marginTop: -spacing.xs,
+  },
+  rowWrapper: {
+    height: ROW_HEIGHT,
+    paddingBottom: spacing.sm,
+  },
+  stepRow: {
+    flex: 1,
+    flexDirection: rtl.row,
+    alignItems: "center",
+    gap: spacing.sm,
+    paddingHorizontal: spacing.md,
+    borderRadius: radius.md,
+    borderWidth: 1,
+    borderColor: colors.border,
+    ...shadows.card,
+  },
+  stepRowActive: {
+    borderColor: colors.primary,
+    borderWidth: 2,
+    backgroundColor: colors.panel,
+  },
+  dragHandle: {
+    paddingVertical: 6,
+    borderRadius: 6,
+  },
+  dragHandleActive: {
+    backgroundColor: colors.step.done.pillBg,
+  },
+  stepDot: {
+    width: 10,
+    height: 10,
+    borderRadius: radius.pill,
+  },
+  stepName: {
+    fontFamily: fonts.medium,
+    fontSize: 15,
+    color: colors.textPrimary,
+  },
+  stepNameSkipped: {
+    textDecorationLine: "line-through",
+    color: colors.textMuted,
+  },
+  stepPill: {
+    paddingHorizontal: 10,
+    paddingVertical: 3,
+    borderRadius: radius.pill,
+  },
+  stepPillText: {
+    fontFamily: fonts.bold,
+    fontSize: 11,
+  },
+
+  // ── Confirm bar (shown after reordering) ──────────────────
+  confirmBar: {
+    position: "absolute",
+    bottom: 0,
+    left: 0,
+    right: 0,
+    flexDirection: rtl.row,
+    gap: spacing.md,
+    paddingHorizontal: spacing.xl,
+    paddingTop: spacing.md,
+    backgroundColor: colors.surface,
+    borderTopWidth: 1,
+    borderTopColor: colors.border,
+  },
+  cancelBtn: {
+    alignItems: "center",
+    paddingVertical: 12,
+    paddingHorizontal: 18,
+    borderWidth: 1,
+    borderColor: colors.chipBorder,
+    borderRadius: radius.md,
+    backgroundColor: colors.surface,
+  },
+  cancelText: {
+    fontFamily: fonts.bold,
+    color: colors.textSecondary,
+  },
+  confirmBtn: {
+    flex: 1,
+    alignItems: "center",
+    paddingVertical: 12,
+    backgroundColor: colors.primary,
+    borderRadius: radius.md,
+  },
+  btnText: {
+    fontFamily: fonts.bold,
+    fontSize: 14,
+    color: colors.onPrimary,
+  },
+});

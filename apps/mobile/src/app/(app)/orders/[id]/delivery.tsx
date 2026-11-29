@@ -16,12 +16,12 @@ import { FulfillmentSummary } from "@/lib/api";
 import { ApiError, apiFetch } from "@/lib/api-client";
 import { StepHeader } from "@/components/step-header";
 
-type ActionMode = "FINISH" | "QC" | "DELIVER" | "RETURN";
+type ActionMode = "QC" | "DELIVER" | "RETURN";
 
 export default function OrderDeliveryScreen() {
   const { id, step } = useLocalSearchParams<{
     id: string;
-    step?: "FINISHING" | "FINAL_CHECK" | "DELIVERY";
+    step?: "FINAL_CHECK" | "DELIVERY";
   }>();
   const qc = useQueryClient();
 
@@ -49,12 +49,6 @@ export default function OrderDeliveryScreen() {
   const runAction = useMutation({
     mutationFn: async (vars: { lineId: string; mode: ActionMode }) => {
       const n = Number(qty);
-      if (vars.mode === "FINISH") {
-        return apiFetch(`/orders/${id}/finishing`, {
-          method: "POST",
-          body: { orderLineId: vars.lineId, quantity: n },
-        });
-      }
       if (vars.mode === "QC") {
         return apiFetch(`/orders/${id}/quality-checks`, {
           method: "POST",
@@ -120,8 +114,8 @@ export default function OrderDeliveryScreen() {
                 {line.color} — مقاس {line.size} (مطلوب: {line.orderedQty})
               </Text>
               <Text style={styles.meta}>
-                مكوي: {line.finishedQty} • فحص ناجح: {line.qcPassedQty} • مرفوض:{" "}
-                {line.qcRejectedQty}
+                بانتظار الفحص: {line.readyForQcQty} • فحص ناجح:{" "}
+                {line.qcPassedQty} • مرفوض: {line.qcRejectedQty}
               </Text>
               <Text style={styles.meta}>
                 جاهز للتسليم: {line.readyToDeliverQty} • مسلّم:{" "}
@@ -131,42 +125,47 @@ export default function OrderDeliveryScreen() {
               <View style={styles.btnGrid}>
                 {(
                   [
-                    ["FINISH", "كوي"],
                     ["QC", "فحص"],
                     ["DELIVER", "تسليم"],
                     ["RETURN", "مرتجع"],
                   ] as const
-                ).map(([mode, label]) => (
-                  <Pressable
-                    key={mode}
-                    style={[
-                      styles.actionChip,
-                      isOpen &&
-                        active?.mode === mode &&
-                        styles.actionChipActive,
-                    ]}
-                    onPress={() => {
-                      setQty("");
-                      setRejectedQty("0");
-                      setActive(
-                        isOpen && active?.mode === mode
-                          ? null
-                          : { lineId: line.id, mode },
-                      );
-                    }}
-                  >
-                    <Text
+                )
+                  .filter(([mode]) =>
+                    (step ?? "DELIVERY") === "FINAL_CHECK"
+                      ? mode === "QC"
+                      : mode !== "QC",
+                  )
+                  .map(([mode, label]) => (
+                    <Pressable
+                      key={mode}
                       style={[
-                        styles.chipText,
+                        styles.actionChip,
                         isOpen &&
                           active?.mode === mode &&
-                          styles.chipTextActive,
+                          styles.actionChipActive,
                       ]}
+                      onPress={() => {
+                        setQty("");
+                        setRejectedQty("0");
+                        setActive(
+                          isOpen && active?.mode === mode
+                            ? null
+                            : { lineId: line.id, mode },
+                        );
+                      }}
                     >
-                      {label}
-                    </Text>
-                  </Pressable>
-                ))}
+                      <Text
+                        style={[
+                          styles.chipText,
+                          isOpen &&
+                            active?.mode === mode &&
+                            styles.chipTextActive,
+                        ]}
+                      >
+                        {label}
+                      </Text>
+                    </Pressable>
+                  ))}
               </View>
 
               {isOpen && active ? (

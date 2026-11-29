@@ -5,7 +5,8 @@ export type OrderStepType =
   | "CLOTH"
   | "CUTTING"
   | "WORKSHOP"
-  | "FINISHING"
+  | "IRONING"
+  | "ACCESSORY_FITTING"
   | "FINAL_CHECK"
   | "DELIVERY";
 
@@ -151,7 +152,9 @@ export interface FulfillmentLine {
   color: string;
   size: string;
   orderedQty: number;
-  finishedQty: number;
+  ironedQty: number;
+  fittedQty: number;
+  readyForQcQty: number;
   qcPassedQty: number;
   qcRejectedQty: number;
   readyToDeliverQty: number;
@@ -161,6 +164,7 @@ export interface FulfillmentLine {
 
 export interface FulfillmentSummary {
   orderId: string;
+  steps: Array<{ type: OrderStepType; status: OrderStepStatus }>;
   lines: FulfillmentLine[];
 }
 

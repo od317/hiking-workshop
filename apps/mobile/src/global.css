@@ -1,4 +1,5 @@
 :root {
+  /* existing */
   --font-display:
     Spline Sans, Inter, ui-sans-serif, system-ui, sans-serif, Apple Color Emoji, Segoe UI Emoji,
     Segoe UI Symbol, Noto Color Emoji;
@@ -6,4 +7,51 @@
     ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, Liberation Mono, Courier New, monospace;
   --font-rounded: 'SF Pro Rounded', 'Hiragino Maru Gothic ProN', Meiryo, 'MS PGothic', sans-serif;
   --font-serif: Georgia, 'Times New Roman', serif;
+
+  /* app font (matches src/styles/theme.ts) */
+  --font-app: 'Cairo', ui-sans-serif, system-ui, sans-serif;
+
+  /* surfaces */
+  --color-background: #f7f9fd;
+  --color-surface: #ffffff;
+  --color-header: #f8fafe;
+  --color-border: #e4eaf2;
+  --color-border-strong: #d3e0ee;
+
+  /* brand */
+  --color-primary: #337ab7;
+  --color-on-primary: #ffffff;
+
+  /* text */
+  --color-text-primary: #2a3547;
+  --color-text-secondary: #5f6c7b;
+  --color-text-muted: #7b8794;
+
+  /* inputs / chips */
+  --color-input: #edf4fb;
+  --color-chip: #edf2f8;
+  --color-chip-border: #d5dfea;
+  --color-icon-circle: #eef3fa;
+
+  /* status badges */
+  --status-completed-bg: #e9fbf3;
+  --status-completed-border: #a9ebcf;
+  --status-completed-text: #0b8f5e;
+  --status-in-progress-bg: #fce3b6;
+  --status-in-progress-border: #f0c06a;
+  --status-in-progress-text: #6b4a12;
+  --status-stopped-bg: #eef1f6;
+  --status-stopped-border: #cbd3df;
+  --status-stopped-text: #5e6a7c;
+
+  --radius-sm: 8px;
+  --radius-md: 14px;
+  --radius-lg: 20px;
+}
+
+html,
+body {
+  background: var(--color-background);
+  color: var(--color-text-primary);
+  font-family: var(--font-app);
 }

@@ -40,7 +40,8 @@ model User {
   workshopBatchesCreated WorkshopBatch[]        @relation("WorkshopBatchCreatedBy")
   workshopReceiptsCreated WorkshopBatchReceipt[] @relation("WorkshopReceiptCreatedBy")
   workshopLedgerCreated  WorkshopLedgerEntry[]  @relation("WorkshopLedgerCreatedBy")
-  finishingRecordsCreated FinishingRecord[] @relation("FinishingCreatedBy")
+  ironingRecordsCreated           IroningRecord[]          @relation("IroningCreatedBy")
+  accessoryFittingRecordsCreated  AccessoryFittingRecord[] @relation("AccessoryFittingCreatedBy")
   qualityChecksCreated    QualityCheck[]    @relation("QualityCheckCreatedBy")
   deliveriesCreated       Delivery[]        @relation("DeliveryCreatedBy")
   returnsCreated          Return[]          @relation("ReturnCreatedBy")
@@ -107,7 +108,8 @@ enum OrderStepType {
   CLOTH
   CUTTING
   WORKSHOP
-  FINISHING
+  IRONING
+  ACCESSORY_FITTING
   FINAL_CHECK
   DELIVERY
 }
@@ -348,7 +350,8 @@ model OrderLine {
   updatedAt      DateTime        @updatedAt
   version        Int             @default(1)
   workshopBatches WorkshopBatch[]
-  finishingRecords FinishingRecord[]
+  ironingRecords          IroningRecord[]
+  accessoryFittingRecords AccessoryFittingRecord[]
   qualityChecks    QualityCheck[]
   deliveryItems    DeliveryItem[]
   returnItems      ReturnItem[]
@@ -477,14 +480,29 @@ enum ReturnDisposition {
   WRITE_OFF
 }
 
-model FinishingRecord {
+// Renamed from FinishingRecord. Table name is unchanged via @@map, so existing data is kept.
+model IroningRecord {
   id          String    @id @default(uuid()) @db.Uuid
   orderLineId String    @db.Uuid
   orderLine   OrderLine @relation(fields: [orderLineId], references: [id])
   quantity    Int
   note        String?
   createdById String    @db.Uuid
-  createdBy   User      @relation("FinishingCreatedBy", fields: [createdById], references: [id])
+  createdBy   User      @relation("IroningCreatedBy", fields: [createdById], references: [id])
+  createdAt   DateTime  @default(now())
+
+  @@index([orderLineId])
+  @@map("FinishingRecord")
+}
+
+model AccessoryFittingRecord {
+  id          String    @id @default(uuid()) @db.Uuid
+  orderLineId String    @db.Uuid
+  orderLine   OrderLine @relation(fields: [orderLineId], references: [id])
+  quantity    Int
+  note        String?
+  createdById String    @db.Uuid
+  createdBy   User      @relation("AccessoryFittingCreatedBy", fields: [createdById], references: [id])
   createdAt   DateTime  @default(now())
 
   @@index([orderLineId])

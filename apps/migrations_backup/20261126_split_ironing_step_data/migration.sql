@@ -1,0 +1,30 @@
+-- Keep the existing table/data; only the Prisma model name changes (@@map("FinishingRecord")).
+
+CREATE TABLE "AccessoryFittingRecord" (
+    "id" UUID NOT NULL,
+    "orderLineId" UUID NOT NULL,
+    "quantity" INTEGER NOT NULL,
+    "note" TEXT,
+    "createdById" UUID NOT NULL,
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT "AccessoryFittingRecord_pkey" PRIMARY KEY ("id")
+);
+CREATE INDEX "AccessoryFittingRecord_orderLineId_idx" ON "AccessoryFittingRecord"("orderLineId");
+ALTER TABLE "AccessoryFittingRecord" ADD CONSTRAINT "AccessoryFittingRecord_orderLineId_fkey"
+  FOREIGN KEY ("orderLineId") REFERENCES "OrderLine"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+ALTER TABLE "AccessoryFittingRecord" ADD CONSTRAINT "AccessoryFittingRecord_createdById_fkey"
+  FOREIGN KEY ("createdById") REFERENCES "User"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+
+-- Backfill the new step for existing orders, right after IRONING.
+-- Marked SKIPPED so orders already in progress are not blocked at the final check;
+-- reactivate it from the app if an old order needs it.
+UPDATE "OrderStep" s
+SET "sortOrder" = s."sortOrder" + 1
+FROM "OrderStep" i
+WHERE i."orderId" = s."orderId" AND i."type" = 'IRONING' AND s."sortOrder" > i."sortOrder";
+
+INSERT INTO "OrderStep" ("id","orderId","type","status","sortOrder","updatedAt","version")
+SELECT gen_random_uuid(), i."orderId", 'ACCESSORY_FITTING', 'SKIPPED', i."sortOrder" + 1, NOW(), 1
+FROM "OrderStep" i
+WHERE i."type" = 'IRONING'
+ON CONFLICT ("orderId","type") DO NOTHING;

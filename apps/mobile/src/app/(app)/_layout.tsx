@@ -25,8 +25,12 @@ export default function AppLayout() {
         options={{ title: "المشغل والدفعات" }}
       />
       <Stack.Screen
+        name="orders/[id]/finishing"
+        options={{ title: "الكوي وتركيب الإكسسوارات" }}
+      />
+      <Stack.Screen
         name="orders/[id]/delivery"
-        options={{ title: "الكوي والتسليم" }}
+        options={{ title: "الفحص والتسليم" }}
       />
       <Stack.Screen
         name="orders/[id]/finance"

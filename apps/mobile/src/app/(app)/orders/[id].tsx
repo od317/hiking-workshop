@@ -12,11 +12,11 @@ import {
   Dimensions,
   Pressable,
   ScrollView,
-  StyleSheet,
   Text,
   View,
 } from "react-native";
 import { useLocalSearchParams, useRouter } from "expo-router";
+import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -27,16 +27,18 @@ import Animated, {
   withTiming,
 } from "react-native-reanimated";
 
+import { ScreenHeader } from "@/components/ScreenHeader";
 import { OrderDetail, OrderStep, OrderStepType } from "@/lib/api";
-import {
-  getStepRoute,
-  STATUS_COLORS,
-  STATUS_LABELS,
-  STEP_LABELS,
-} from "@/lib/step-labels";
 import { ApiError, apiFetch } from "@/lib/api-client";
+import {
+  getOrderStatus,
+  STATUS_META,
+  STEP_STATUS_UI,
+} from "@/lib/order-status";
+import { getStepRoute, STATUS_LABELS, STEP_LABELS } from "@/lib/step-labels";
+import { ROW_HEIGHT, styles } from "@/styles/order-detail.styles";
+import { colors } from "@/styles/theme";
 
-const ROW_HEIGHT = 64; // 56px card + 8px paddingBottom
 const AUTO_SCROLL_EDGE = 130;
 const AUTO_SCROLL_STEP = 10;
 
@@ -65,6 +67,8 @@ function DraggableStepRow({
   onDragMove,
   onDragEnd,
 }: DraggableStepRowProps) {
+  const ui = STEP_STATUS_UI[step.status];
+
   const pan = useMemo(
     () =>
       Gesture.Pan()
@@ -118,7 +122,11 @@ function DraggableStepRow({
   return (
     <Animated.View style={[styles.rowWrapper, animatedStyle]}>
       <Pressable
-        style={[styles.stepRow, isBeingDragged && styles.stepRowActive]}
+        style={[
+          styles.stepRow,
+          { backgroundColor: ui.rowBg },
+          isBeingDragged && styles.stepRowActive,
+        ]}
         onPress={onPress}
         disabled={isBeingDragged}
       >
@@ -129,26 +137,35 @@ function DraggableStepRow({
               isBeingDragged && styles.dragHandleActive,
             ]}
           >
-            <Text style={styles.dragIcon}>☰</Text>
+            <MaterialCommunityIcons
+              name="drag-vertical"
+              size={22}
+              color={colors.textMuted}
+            />
           </View>
         </GestureDetector>
 
+        <View style={[styles.stepDot, { backgroundColor: ui.dot }]} />
+
         <View style={{ flex: 1 }}>
-          <Text style={styles.stepName} numberOfLines={1}>
+          <Text
+            style={[
+              styles.stepName,
+              step.status === "SKIPPED" && styles.stepNameSkipped,
+            ]}
+            numberOfLines={1}
+          >
             {index + 1}. {STEP_LABELS[step.type]}
           </Text>
         </View>
 
-        <View
-          style={[
-            styles.statusBadge,
-            { backgroundColor: STATUS_COLORS[step.status] },
-          ]}
-        >
-          <Text style={styles.statusText}>{STATUS_LABELS[step.status]}</Text>
+        <View style={[styles.stepPill, { backgroundColor: ui.pillBg }]}>
+          <Text style={[styles.stepPillText, { color: ui.pillText }]}>
+            {STATUS_LABELS[step.status]}
+          </Text>
         </View>
 
-        <Text style={styles.chevron}>‹</Text>
+        <Ionicons name="chevron-back" size={18} color={ui.chevron} />
       </Pressable>
     </Animated.View>
   );
@@ -361,26 +378,47 @@ export default function OrderDetailScreen() {
   });
 
   if (isLoading) {
-    return <ActivityIndicator style={{ marginTop: 40 }} size="large" />;
-  }
-
-  if (isError || !order) {
     return (
-      <View style={{ padding: 24, alignItems: "center", gap: 12 }}>
-        <Text style={{ color: "#dc2626" }}>
-          {error instanceof ApiError ? error.message : "تعذر تحميل الطلب"}
-        </Text>
-        <Pressable style={styles.confirmBtn} onPress={() => refetch()}>
-          <Text style={styles.btnText}>إعادة المحاولة</Text>
-        </Pressable>
+      <View style={styles.container}>
+        <ScreenHeader title="تفاصيل الطلب" />
+        <ActivityIndicator
+          style={styles.loader}
+          size="large"
+          color={colors.primary}
+        />
       </View>
     );
   }
 
+  if (isError || !order) {
+    return (
+      <View style={styles.container}>
+        <ScreenHeader title="تفاصيل الطلب" />
+        <View style={styles.errorBox}>
+          <Text style={styles.errorText}>
+            {error instanceof ApiError ? error.message : "تعذر تحميل الطلب"}
+          </Text>
+          <Pressable
+            style={[styles.confirmBtn, { flex: 0, paddingHorizontal: 24 }]}
+            onPress={() => refetch()}
+          >
+            <Text style={styles.btnText}>إعادة المحاولة</Text>
+          </Pressable>
+        </View>
+      </View>
+    );
+  }
+
+  const status = STATUS_META[getOrderStatus(order.steps)];
+  const doneCount = order.steps.filter((s) => s.status === "DONE").length;
+
   return (
     <View style={styles.container}>
+      <ScreenHeader title="تفاصيل الطلب" />
+
       <ScrollView
         ref={scrollRef}
+        contentContainerStyle={styles.content}
         scrollEnabled={draggingIndex === null}
         scrollEventThrottle={16}
         onScroll={(e) => {
@@ -393,26 +431,71 @@ export default function OrderDetailScreen() {
           contentHeightRef.current = h;
         }}
       >
-        <View style={styles.headerCard}>
-          <View style={styles.rowBetween}>
-            <Text style={styles.orderNumber}>{order.orderNumber}</Text>
+        {/* Summary */}
+        <View style={styles.summaryCard}>
+          <View style={styles.summaryTop}>
+            <View style={styles.summaryInfo}>
+              <Text style={styles.summaryLabel}>رقم الطلب</Text>
+              <Text style={styles.orderNumber}>{order.orderNumber}</Text>
+              <View
+                style={[
+                  styles.badge,
+                  { backgroundColor: status.bg, borderColor: status.border },
+                ]}
+              >
+                <View
+                  style={[styles.badgeDot, { backgroundColor: status.dot }]}
+                />
+                <Text style={[styles.badgeText, { color: status.text }]}>
+                  {status.label}
+                </Text>
+              </View>
+            </View>
+
             <Pressable
-              style={styles.financeBtn}
+              style={styles.actionBtn}
               onPress={() => router.push(`/(app)/orders/${order.id}/finance`)}
             >
-              <Text style={styles.financeBtnText}>المالية والأرباح</Text>
+              <Text style={styles.actionBtnText}>المالية والأرباح</Text>
             </Pressable>
           </View>
-          <Text style={styles.title}>{order.title || "بدون عنوان"}</Text>
-          <Text style={styles.meta}>الزبون: {order.customer.name}</Text>
-          {order.note ? <Text style={styles.note}>{order.note}</Text> : null}
+
+          <View style={styles.summaryDivider} />
+
+          <View style={{ gap: 2 }}>
+            <Text style={styles.title}>{order.title || "بدون عنوان"}</Text>
+            <Text style={styles.meta}>الزبون: {order.customer.name}</Text>
+          </View>
         </View>
 
-        <Text style={styles.sectionTitle}>
-          مراحل الطلب (اضغط لفتح المرحلة أو اسحب ☰ لإعادة الترتيب)
-        </Text>
+        {/* Notes */}
+        {order.note ? (
+          <View style={styles.notesCard}>
+            <View style={styles.notesHeader}>
+              <Ionicons name="document-text" size={16} color={colors.primary} />
+              <Text style={styles.notesTitle}>ملاحظات الطلب</Text>
+            </View>
+            <Text style={styles.notesText}>{order.note}</Text>
+          </View>
+        ) : null}
 
-        <View>
+        {/* Steps */}
+        <View style={styles.sectionHeader}>
+          <View style={styles.sectionTitleBlock}>
+            <Text style={styles.sectionTitle}>مراحل الطلب</Text>
+            <Text style={styles.sectionHint}>
+              اضغط لفتح المرحلة أو اسحب لإعادة الترتيب
+            </Text>
+          </View>
+          <View style={styles.counterPill}>
+            <View style={styles.counterDot} />
+            <Text style={styles.counterText}>
+              {doneCount}/{order.steps.length} مكتملة
+            </Text>
+          </View>
+        </View>
+
+        <View style={styles.stepsList}>
           {localSteps.map((step, index) => (
             <DraggableStepRow
               key={step.id}
@@ -470,106 +553,3 @@ export default function OrderDetailScreen() {
     </View>
   );
 }
-
-const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: "#f9fafb" },
-  headerCard: {
-    backgroundColor: "#fff",
-    padding: 14,
-    borderRadius: 10,
-    borderWidth: 1,
-    borderColor: "#e5e7eb",
-    gap: 4,
-    marginBottom: 12,
-  },
-  rowBetween: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-  },
-  orderNumber: { fontSize: 14, fontWeight: "700", color: "#2563eb" },
-  financeBtn: {
-    backgroundColor: "#2563eb",
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderRadius: 8,
-  },
-  financeBtnText: { color: "#fff", fontSize: 12, fontWeight: "700" },
-  title: { fontSize: 18, fontWeight: "700" },
-  meta: { fontSize: 14, color: "#4b5563" },
-  note: { fontSize: 13, color: "#6b7280", marginTop: 4 },
-  sectionTitle: {
-    fontSize: 14,
-    fontWeight: "700",
-    color: "#374151",
-    marginBottom: 10,
-  },
-  rowWrapper: {
-    height: ROW_HEIGHT,
-    paddingBottom: 8,
-  },
-  stepRow: {
-    flex: 1,
-    flexDirection: "row",
-    alignItems: "center",
-    backgroundColor: "#fff",
-    paddingHorizontal: 12,
-    borderRadius: 10,
-    borderWidth: 1,
-    borderColor: "#e5e7eb",
-    gap: 10,
-  },
-  stepRowActive: {
-    borderColor: "#2563eb",
-    borderWidth: 2,
-    backgroundColor: "#eff6ff",
-  },
-  dragHandle: {
-    paddingHorizontal: 10,
-    paddingVertical: 8,
-    borderRadius: 6,
-    backgroundColor: "#f3f4f6",
-  },
-  dragHandleActive: {
-    backgroundColor: "#dbeafe",
-  },
-  dragIcon: { fontSize: 18, color: "#374151" },
-  stepName: { fontSize: 15, fontWeight: "600", color: "#111827" },
-  statusBadge: {
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-    borderRadius: 14,
-  },
-  statusText: { color: "#fff", fontSize: 12, fontWeight: "700" },
-  chevron: { fontSize: 20, color: "#9ca3af", fontWeight: "700" },
-  confirmBar: {
-    position: "absolute",
-    bottom: 0,
-    left: 0,
-    right: 0,
-    flexDirection: "row",
-    gap: 10,
-    paddingHorizontal: 12,
-    paddingTop: 12,
-    backgroundColor: "#fff",
-    borderTopWidth: 1,
-    borderTopColor: "#e5e7eb",
-  },
-  cancelBtn: {
-    borderWidth: 1,
-    borderColor: "#d1d5db",
-    borderRadius: 8,
-    paddingVertical: 12,
-    paddingHorizontal: 18,
-    alignItems: "center",
-  },
-  cancelText: { color: "#374151", fontWeight: "700" },
-  confirmBtn: {
-    flex: 1,
-    backgroundColor: "#16a34a",
-    borderRadius: 8,
-    paddingVertical: 12,
-    alignItems: "center",
-  },
-  btnText: { color: "#fff", fontWeight: "700", fontSize: 14 },
-});

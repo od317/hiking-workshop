@@ -4,13 +4,14 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import {
+  Prisma,
   OrderStepStatus,
   OrderStepType,
   ReturnDisposition,
 } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { findUnmetDependencies } from '../orders/order-step-rules';
-import { RecordFinishingDto } from './dto/record-finishing.dto';
+import { RecordStageDto } from './dto/record-stage.dto';
 import { RecordQualityCheckDto } from './dto/record-qc.dto';
 import { CreateDeliveryDto } from './dto/create-delivery.dto';
 import { CreateReturnDto } from './dto/create-return.dto';
@@ -19,9 +20,11 @@ import { CreateReturnDto } from './dto/create-return.dto';
 export class DeliveryService {
   constructor(private readonly prisma: PrismaService) {}
 
-  async recordFinishing(
+  /** Records pieces through كوي (IRONING) or تركيب إكسسوارات (ACCESSORY_FITTING). */
+  async recordStage(
     orderId: string,
-    dto: RecordFinishingDto,
+    stage: 'IRONING' | 'ACCESSORY_FITTING',
+    dto: RecordStageDto,
     userId: string,
   ) {
     const order = await this.prisma.order.findFirst({
@@ -30,14 +33,21 @@ export class DeliveryService {
     });
     if (!order) throw new NotFoundException('Order not found');
 
+    const step = order.steps.find((s) => s.type === stage);
+    if (step?.status === OrderStepStatus.SKIPPED) {
+      throw new BadRequestException(
+        `Cannot record ${stage}; this step is marked as skipped for the order`,
+      );
+    }
+
     const unmet = findUnmetDependencies(
-      OrderStepType.FINISHING,
+      stage,
       OrderStepStatus.IN_PROGRESS,
       order.steps,
     );
     if (unmet.length > 0) {
       throw new BadRequestException(
-        `Cannot record finishing; unmet prerequisites: ${unmet.join(', ')}`,
+        `Cannot record ${stage}; unmet prerequisites: ${unmet.join(', ')}`,
       );
     }
 
@@ -47,45 +57,27 @@ export class DeliveryService {
       });
       if (!line) throw new NotFoundException('Order line not found on order');
 
-      const [receivedAgg, repairAgg, finishedAgg] = await Promise.all([
-        tx.workshopBatchReceipt.aggregate({
-          where: { batch: { orderLineId: dto.orderLineId } },
-          _sum: { quantity: true },
-        }),
-        tx.returnItem.aggregate({
-          where: {
-            orderLineId: dto.orderLineId,
-            disposition: ReturnDisposition.REPAIR,
-          },
-          _sum: { quantity: true },
-        }),
-        tx.finishingRecord.aggregate({
-          where: { orderLineId: dto.orderLineId },
-          _sum: { quantity: true },
-        }),
-      ]);
-
-      const available =
-        (receivedAgg._sum.quantity ?? 0) +
-        (repairAgg._sum.quantity ?? 0) -
-        (finishedAgg._sum.quantity ?? 0);
+      const sourceQty = await this.getWorkshopOutputQty(tx, dto.orderLineId);
+      const doneQty = await this.getStageQty(tx, stage, dto.orderLineId);
+      const available = sourceQty - doneQty;
 
       if (dto.quantity > available) {
         throw new BadRequestException(
-          `Cannot finish ${dto.quantity} pieces. Only ${available} available from workshop/repair.`,
+          `Cannot record ${dto.quantity} pieces. Only ${available} available from workshop/repair.`,
         );
       }
 
-      const record = await tx.finishingRecord.create({
-        data: {
-          orderLineId: dto.orderLineId,
-          quantity: dto.quantity,
-          note: dto.note?.trim(),
-          createdById: userId,
-        },
-      });
+      const data = {
+        orderLineId: dto.orderLineId,
+        quantity: dto.quantity,
+        note: dto.note?.trim(),
+        createdById: userId,
+      };
+      const record =
+        stage === OrderStepType.IRONING
+          ? await tx.ironingRecord.create({ data })
+          : await tx.accessoryFittingRecord.create({ data });
 
-      const step = order.steps.find((s) => s.type === OrderStepType.FINISHING);
       if (step && step.status === OrderStepStatus.NOT_STARTED) {
         await tx.orderStep.update({
           where: { id: step.id },
@@ -99,6 +91,75 @@ export class DeliveryService {
 
       return record;
     });
+  }
+
+  /** Pieces received from workshops, plus pieces sent back for repair. */
+  private async getWorkshopOutputQty(
+    tx: Prisma.TransactionClient | PrismaService,
+    orderLineId: string,
+  ): Promise<number> {
+    const [receivedAgg, repairAgg] = await Promise.all([
+      tx.workshopBatchReceipt.aggregate({
+        where: { batch: { orderLineId } },
+        _sum: { quantity: true },
+      }),
+      tx.returnItem.aggregate({
+        where: { orderLineId, disposition: ReturnDisposition.REPAIR },
+        _sum: { quantity: true },
+      }),
+    ]);
+    return (receivedAgg._sum.quantity ?? 0) + (repairAgg._sum.quantity ?? 0);
+  }
+
+  private async getStageQty(
+    tx: Prisma.TransactionClient | PrismaService,
+    stage: 'IRONING' | 'ACCESSORY_FITTING',
+    orderLineId: string,
+  ): Promise<number> {
+    const agg =
+      stage === OrderStepType.IRONING
+        ? await tx.ironingRecord.aggregate({
+            where: { orderLineId },
+            _sum: { quantity: true },
+          })
+        : await tx.accessoryFittingRecord.aggregate({
+            where: { orderLineId },
+            _sum: { quantity: true },
+          });
+    return agg._sum.quantity ?? 0;
+  }
+
+  /**
+   * Pieces ready for the final check = the minimum across the stages that
+   * apply to this order (a SKIPPED stage doesn't apply). If both are skipped,
+   * pieces go straight from the workshop to QC.
+   */
+  private async getReadyForQcQty(
+    tx: Prisma.TransactionClient | PrismaService,
+    orderLineId: string,
+    steps: Array<{ type: OrderStepType; status: OrderStepStatus }>,
+  ): Promise<number> {
+    const applies = (t: OrderStepType) =>
+      steps.find((s) => s.type === t)?.status !== OrderStepStatus.SKIPPED;
+
+    const quantities: number[] = [];
+    if (applies(OrderStepType.IRONING)) {
+      quantities.push(
+        await this.getStageQty(tx, OrderStepType.IRONING, orderLineId),
+      );
+    }
+    if (applies(OrderStepType.ACCESSORY_FITTING)) {
+      quantities.push(
+        await this.getStageQty(
+          tx,
+          OrderStepType.ACCESSORY_FITTING,
+          orderLineId,
+        ),
+      );
+    }
+    return quantities.length > 0
+      ? Math.min(...quantities)
+      : this.getWorkshopOutputQty(tx, orderLineId);
   }
 
   async recordQualityCheck(
@@ -137,11 +198,8 @@ export class DeliveryService {
       });
       if (!line) throw new NotFoundException('Order line not found on order');
 
-      const [finishedAgg, qcAgg] = await Promise.all([
-        tx.finishingRecord.aggregate({
-          where: { orderLineId: dto.orderLineId },
-          _sum: { quantity: true },
-        }),
+      const [readyQty, qcAgg] = await Promise.all([
+        this.getReadyForQcQty(tx, dto.orderLineId, order.steps),
         tx.qualityCheck.aggregate({
           where: { orderLineId: dto.orderLineId },
           _sum: { passedQty: true, rejectedQty: true },
@@ -150,11 +208,11 @@ export class DeliveryService {
 
       const alreadyChecked =
         (qcAgg._sum.passedQty ?? 0) + (qcAgg._sum.rejectedQty ?? 0);
-      const available = (finishedAgg._sum.quantity ?? 0) - alreadyChecked;
+      const available = readyQty - alreadyChecked;
 
       if (totalChecked > available) {
         throw new BadRequestException(
-          `Cannot check ${totalChecked} pieces. Only ${available} finished pieces awaiting QC.`,
+          `Cannot check ${totalChecked} pieces. Only ${available} pieces ready for QC (after ironing / accessory fitting).`,
         );
       }
 
@@ -339,6 +397,7 @@ export class DeliveryService {
     const order = await this.prisma.order.findFirst({
       where: { id: orderId, deletedAt: null },
       include: {
+        steps: true,
         lines: { orderBy: [{ color: 'asc' }, { size: 'asc' }] },
         deliveries: {
           orderBy: { createdAt: 'desc' },
@@ -357,9 +416,14 @@ export class DeliveryService {
       return { orderId, lines: [], deliveries: [], returns: [] };
     }
 
-    const [finishingSums, qcSums, deliveredSums, returnSums] =
+    const [ironingSums, fittingSums, qcSums, deliveredSums, returnSums] =
       await Promise.all([
-        this.prisma.finishingRecord.groupBy({
+        this.prisma.ironingRecord.groupBy({
+          by: ['orderLineId'],
+          where: { orderLineId: { in: lineIds } },
+          _sum: { quantity: true },
+        }),
+        this.prisma.accessoryFittingRecord.groupBy({
           by: ['orderLineId'],
           where: { orderLineId: { in: lineIds } },
           _sum: { quantity: true },
@@ -381,8 +445,11 @@ export class DeliveryService {
         }),
       ]);
 
-    const finMap = new Map(
-      finishingSums.map((r) => [r.orderLineId, r._sum.quantity ?? 0]),
+    const ironMap = new Map(
+      ironingSums.map((r) => [r.orderLineId, r._sum.quantity ?? 0]),
+    );
+    const fitMap = new Map(
+      fittingSums.map((r) => [r.orderLineId, r._sum.quantity ?? 0]),
     );
     const qcMap = new Map(
       qcSums.map((r) => [
@@ -397,8 +464,17 @@ export class DeliveryService {
       returnSums.map((r) => [r.orderLineId, r._sum.quantity ?? 0]),
     );
 
+    const readyMap = new Map<string, number>();
+    for (const l of order.lines) {
+      readyMap.set(
+        l.id,
+        await this.getReadyForQcQty(this.prisma, l.id, order.steps),
+      );
+    }
+
     return {
       orderId,
+      steps: order.steps.map((st) => ({ type: st.type, status: st.status })),
       lines: order.lines.map((l) => {
         const qc = qcMap.get(l.id) ?? { passed: 0, rejected: 0 };
         const deliveredQty = delMap.get(l.id) ?? 0;
@@ -407,7 +483,12 @@ export class DeliveryService {
           color: l.color,
           size: l.size,
           orderedQty: l.orderedQty,
-          finishedQty: finMap.get(l.id) ?? 0,
+          ironedQty: ironMap.get(l.id) ?? 0,
+          fittedQty: fitMap.get(l.id) ?? 0,
+          readyForQcQty: Math.max(
+            0,
+            readyMap.get(l.id)! - (qc.passed + qc.rejected),
+          ),
           qcPassedQty: qc.passed,
           qcRejectedQty: qc.rejected,
           readyToDeliverQty: Math.max(0, qc.passed - deliveredQty),

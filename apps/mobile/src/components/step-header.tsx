@@ -25,9 +25,10 @@ const STEP_STAGE_INDEX: Record<OrderStepType, number> = {
   CLOTH: 4,
   CUTTING: 5,
   WORKSHOP: 6,
-  FINISHING: 7,
-  FINAL_CHECK: 8,
-  DELIVERY: 9,
+  IRONING: 7,
+  ACCESSORY_FITTING: 8,
+  FINAL_CHECK: 9,
+  DELIVERY: 10,
 };
 
 export function StepHeader({ orderId, stepType }: StepHeaderProps) {
@@ -57,7 +58,7 @@ export function StepHeader({ orderId, stepType }: StepHeaderProps) {
     queryKey: ["fulfillment", orderId],
     queryFn: () =>
       apiFetch<FulfillmentSummary>(`/orders/${orderId}/fulfillment`),
-    enabled: Boolean(orderId) && stageIdx >= 8,
+    enabled: Boolean(orderId) && stageIdx >= 7,
   });
 
   const updateStep = useMutation({
@@ -80,6 +81,9 @@ export function StepHeader({ orderId, stepType }: StepHeaderProps) {
 
   const currentStep = order?.steps.find((s) => s.type === stepType);
   const isDone = currentStep?.status === "DONE";
+  const isSkipped = currentStep?.status === "SKIPPED";
+  // كوي / تركيب إكسسوارات: قد يُطبَّق أحدهما أو كلاهما، فيمكن تجاوز غير المطلوب
+  const canSkip = stepType === "IRONING" || stepType === "ACCESSORY_FITTING";
 
   // Build carry-over warnings from previous stages
   const pendingFromPrevious: string[] = [];
@@ -109,12 +113,24 @@ export function StepHeader({ orderId, stepType }: StepHeaderProps) {
     }
   }
 
-  if (stageIdx > 7 && fulfillment) {
+  // Final check / delivery: pieces still waiting in ironing or accessory fitting
+  if (stageIdx >= 9 && fulfillment) {
+    const applies = (t: OrderStepType) =>
+      fulfillment.steps.find((s) => s.type === t)?.status !== "SKIPPED";
     for (const l of fulfillment.lines) {
-      const uninspected = l.finishedQty - (l.qcPassedQty + l.qcRejectedQty);
-      if (stageIdx === 9 && uninspected > 0) {
+      if (applies("IRONING") && l.ironedQty < l.orderedQty) {
         pendingFromPrevious.push(
-          `الفحص النهائي: ${uninspected} قطعة من ${l.color} (${l.size}) بانتظار الفحص`,
+          `الكوي: ${l.orderedQty - l.ironedQty} قطعة من ${l.color} (${l.size}) لم تُكوَ بعد`,
+        );
+      }
+      if (applies("ACCESSORY_FITTING") && l.fittedQty < l.orderedQty) {
+        pendingFromPrevious.push(
+          `تركيب الإكسسوارات: ${l.orderedQty - l.fittedQty} قطعة من ${l.color} (${l.size}) لم يُركَّب عليها بعد`,
+        );
+      }
+      if (stageIdx === 10 && l.readyForQcQty > 0) {
+        pendingFromPrevious.push(
+          `الفحص النهائي: ${l.readyForQcQty} قطعة من ${l.color} (${l.size}) بانتظار الفحص`,
         );
       }
     }
@@ -139,19 +155,42 @@ export function StepHeader({ orderId, stepType }: StepHeaderProps) {
               </View>
             </View>
 
-            <Pressable
-              style={[
-                styles.completeBtn,
-                { backgroundColor: isDone ? "#6b7280" : "#16a34a" },
-                updateStep.isPending && { opacity: 0.6 },
-              ]}
-              disabled={updateStep.isPending}
-              onPress={() => updateStep.mutate(isDone ? "IN_PROGRESS" : "DONE")}
-            >
-              <Text style={styles.completeBtnText}>
-                {isDone ? "إعادة فتح المرحلة" : "تحديد كمكتمل ✓"}
-              </Text>
-            </Pressable>
+            <View style={styles.row}>
+              {canSkip && !isDone ? (
+                <Pressable
+                  style={[
+                    styles.completeBtn,
+                    { backgroundColor: isSkipped ? "#2563eb" : "#6b7280" },
+                    updateStep.isPending && { opacity: 0.6 },
+                  ]}
+                  disabled={updateStep.isPending}
+                  onPress={() =>
+                    updateStep.mutate(isSkipped ? "NOT_STARTED" : "SKIPPED")
+                  }
+                >
+                  <Text style={styles.completeBtnText}>
+                    {isSkipped ? "تفعيل المرحلة" : "غير مطلوب"}
+                  </Text>
+                </Pressable>
+              ) : null}
+              {isSkipped ? null : (
+                <Pressable
+                  style={[
+                    styles.completeBtn,
+                    { backgroundColor: isDone ? "#6b7280" : "#16a34a" },
+                    updateStep.isPending && { opacity: 0.6 },
+                  ]}
+                  disabled={updateStep.isPending}
+                  onPress={() =>
+                    updateStep.mutate(isDone ? "IN_PROGRESS" : "DONE")
+                  }
+                >
+                  <Text style={styles.completeBtnText}>
+                    {isDone ? "إعادة فتح المرحلة" : "تحديد كمكتمل ✓"}
+                  </Text>
+                </Pressable>
+              )}
+            </View>
           </View>
           <View style={styles.photosCard}>
             <PhotoGallery

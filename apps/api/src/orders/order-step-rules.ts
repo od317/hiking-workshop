@@ -7,7 +7,8 @@ export const ALL_ORDER_STEPS: OrderStepType[] = [
   OrderStepType.CLOTH,
   OrderStepType.CUTTING,
   OrderStepType.WORKSHOP,
-  OrderStepType.FINISHING,
+  OrderStepType.IRONING,
+  OrderStepType.ACCESSORY_FITTING,
   OrderStepType.FINAL_CHECK,
   OrderStepType.DELIVERY,
 ];
@@ -36,16 +37,36 @@ export const STEP_DEPENDENCIES: Partial<Record<OrderStepType, Prerequisite[]>> =
         allowedStatuses: [OrderStepStatus.IN_PROGRESS, OrderStepStatus.DONE],
       },
     ],
-    FINISHING: [
+    // كوي و تركيب الإكسسوارات: مرحلتان مستقلتان، يمكن تطبيق واحدة منهما أو كلتيهما
+    IRONING: [
       {
         step: OrderStepType.WORKSHOP,
         allowedStatuses: [OrderStepStatus.IN_PROGRESS, OrderStepStatus.DONE],
       },
     ],
+    ACCESSORY_FITTING: [
+      {
+        step: OrderStepType.WORKSHOP,
+        allowedStatuses: [OrderStepStatus.IN_PROGRESS, OrderStepStatus.DONE],
+      },
+    ],
+    // المرحلة غير المطلوبة يجب تحديدها SKIPPED صراحةً
     FINAL_CHECK: [
       {
-        step: OrderStepType.FINISHING,
-        allowedStatuses: [OrderStepStatus.IN_PROGRESS, OrderStepStatus.DONE],
+        step: OrderStepType.IRONING,
+        allowedStatuses: [
+          OrderStepStatus.IN_PROGRESS,
+          OrderStepStatus.DONE,
+          OrderStepStatus.SKIPPED,
+        ],
+      },
+      {
+        step: OrderStepType.ACCESSORY_FITTING,
+        allowedStatuses: [
+          OrderStepStatus.IN_PROGRESS,
+          OrderStepStatus.DONE,
+          OrderStepStatus.SKIPPED,
+        ],
       },
     ],
     DELIVERY: [

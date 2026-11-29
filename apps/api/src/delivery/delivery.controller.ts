@@ -7,8 +7,9 @@ import {
   Post,
   Req,
 } from '@nestjs/common';
+import { OrderStepType } from '@prisma/client';
 import { DeliveryService } from './delivery.service';
-import { RecordFinishingDto } from './dto/record-finishing.dto';
+import { RecordStageDto } from './dto/record-stage.dto';
 import { RecordQualityCheckDto } from './dto/record-qc.dto';
 import { CreateDeliveryDto } from './dto/create-delivery.dto';
 import { CreateReturnDto } from './dto/create-return.dto';
@@ -17,13 +18,32 @@ import { CreateReturnDto } from './dto/create-return.dto';
 export class DeliveryController {
   constructor(private readonly delivery: DeliveryService) {}
 
-  @Post('finishing')
-  recordFinishing(
+  @Post('ironing')
+  recordIroning(
     @Param('orderId', ParseUUIDPipe) orderId: string,
-    @Body() dto: RecordFinishingDto,
+    @Body() dto: RecordStageDto,
     @Req() req: { user: { id: string } },
   ) {
-    return this.delivery.recordFinishing(orderId, dto, req.user.id);
+    return this.delivery.recordStage(
+      orderId,
+      OrderStepType.IRONING,
+      dto,
+      req.user.id,
+    );
+  }
+
+  @Post('accessory-fitting')
+  recordAccessoryFitting(
+    @Param('orderId', ParseUUIDPipe) orderId: string,
+    @Body() dto: RecordStageDto,
+    @Req() req: { user: { id: string } },
+  ) {
+    return this.delivery.recordStage(
+      orderId,
+      OrderStepType.ACCESSORY_FITTING,
+      dto,
+      req.user.id,
+    );
   }
 
   @Post('quality-checks')

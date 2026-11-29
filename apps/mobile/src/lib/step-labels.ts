@@ -6,7 +6,8 @@ export const STEP_LABELS: Record<OrderStepType, string> = {
   CLOTH: "القماش",
   CUTTING: "القص",
   WORKSHOP: "المشغل",
-  FINISHING: "الكوي والإكسسوار",
+  IRONING: "الكوي",
+  ACCESSORY_FITTING: "تركيب الإكسسوارات",
   FINAL_CHECK: "الفحص النهائي",
   DELIVERY: "التسليم والمرتجع",
 };
@@ -41,7 +42,9 @@ export function getStepRoute(orderId: string, stepType: OrderStepType): string {
       return `/(app)/orders/${orderId}/production?step=${stepType}`;
     case "WORKSHOP":
       return `/(app)/orders/${orderId}/workshops?step=${stepType}`;
-    case "FINISHING":
+    case "IRONING":
+    case "ACCESSORY_FITTING":
+      return `/(app)/orders/${orderId}/finishing?step=${stepType}`;
     case "FINAL_CHECK":
     case "DELIVERY":
       return `/(app)/orders/${orderId}/delivery?step=${stepType}`;

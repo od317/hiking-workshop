@@ -15,7 +15,8 @@ const ACTIVITY_COUNTS = {
   cuttingRecords: true,
   holds: true,
   workshopBatches: true,
-  finishingRecords: true,
+  ironingRecords: true,
+  accessoryFittingRecords: true,
   qualityChecks: true,
   deliveryItems: true,
   returnItems: true,
@@ -290,7 +291,7 @@ export class ProductionService {
     const line = await this.prisma.orderLine.findFirst({
       where: { id: lineId, orderId },
       include: {
-        count: { select: ACTIVITY_COUNTS },
+        _count: { select: ACTIVITY_COUNTS },
       },
     });
     if (!line) throw new NotFoundException('Order line not found');
