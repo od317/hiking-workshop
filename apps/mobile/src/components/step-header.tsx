@@ -1,6 +1,8 @@
-import { Alert, Pressable, StyleSheet, Text, View } from "react-native";
+import { Alert, Pressable, Text, View } from "react-native";
+import { Ionicons } from "@expo/vector-icons";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
+import { PhotoGallery } from "@/components/photo-gallery";
 import {
   FulfillmentSummary,
   OrderDetail,
@@ -9,10 +11,11 @@ import {
   ProductionBoard,
   WorkshopBatch,
 } from "@/lib/api";
-import { STATUS_COLORS, STATUS_LABELS, STEP_LABELS } from "@/lib/step-labels";
 import { ApiError, apiFetch } from "@/lib/api-client";
-import { PhotoGallery } from "@/components/photo-gallery";
+import { STEP_LABELS } from "@/lib/step-labels";
+import { styles } from "@/styles/step-header.styles";
 import { StepNote } from "./step-note";
+
 interface StepHeaderProps {
   orderId: string;
   stepType: OrderStepType;
@@ -85,7 +88,7 @@ export function StepHeader({ orderId, stepType }: StepHeaderProps) {
   // كوي / تركيب إكسسوارات: قد يُطبَّق أحدهما أو كلاهما، فيمكن تجاوز غير المطلوب
   const canSkip = stepType === "IRONING" || stepType === "ACCESSORY_FITTING";
 
-  // Build carry-over warnings from previous stages
+  // Carry-over warnings from previous stages
   const pendingFromPrevious: string[] = [];
 
   if (stageIdx > 5 && board) {
@@ -113,7 +116,6 @@ export function StepHeader({ orderId, stepType }: StepHeaderProps) {
     }
   }
 
-  // Final check / delivery: pieces still waiting in ironing or accessory fitting
   if (stageIdx >= 9 && fulfillment) {
     const applies = (t: OrderStepType) =>
       fulfillment.steps.find((s) => s.type === t)?.status !== "SKIPPED";
@@ -136,62 +138,69 @@ export function StepHeader({ orderId, stepType }: StepHeaderProps) {
     }
   }
 
+  const busy = updateStep.isPending;
+
   return (
-    <View style={{ gap: 10 }}>
+    <View style={styles.wrap}>
       {currentStep ? (
         <>
-          <View style={styles.statusBar}>
-            <View style={styles.row}>
-              <Text style={styles.stepTitle}>{STEP_LABELS[stepType]}</Text>
-              <View
+          <View style={styles.actionsRow}>
+            {/* Main action (first child = right side) */}
+            {isSkipped ? null : (
+              <Pressable
                 style={[
-                  styles.badge,
-                  { backgroundColor: STATUS_COLORS[currentStep.status] },
+                  styles.actionBtn,
+                  isDone ? styles.actionBtnNeutral : styles.actionBtnComplete,
+                  busy && styles.actionBtnDisabled,
                 ]}
+                disabled={busy}
+                onPress={() =>
+                  updateStep.mutate(isDone ? "IN_PROGRESS" : "DONE")
+                }
               >
-                <Text style={styles.badgeText}>
-                  {STATUS_LABELS[currentStep.status]}
+                {isDone ? null : (
+                  <Ionicons name="checkmark-circle" size={18} color="#fff" />
+                )}
+                <Text
+                  style={[
+                    styles.actionText,
+                    isDone && styles.actionTextNeutral,
+                  ]}
+                  numberOfLines={1}
+                  adjustsFontSizeToFit
+                >
+                  {isDone ? "إعادة فتح المرحلة" : "تحديد كمكتمل"}
                 </Text>
-              </View>
-            </View>
+              </Pressable>
+            )}
 
-            <View style={styles.row}>
-              {canSkip && !isDone ? (
-                <Pressable
+            {/* Skip / re-enable (ironing & accessory fitting only) */}
+            {canSkip && !isDone ? (
+              <Pressable
+                style={[
+                  styles.actionBtn,
+                  isSkipped ? styles.actionBtnPrimary : styles.actionBtnNeutral,
+                  busy && styles.actionBtnDisabled,
+                ]}
+                disabled={busy}
+                onPress={() =>
+                  updateStep.mutate(isSkipped ? "NOT_STARTED" : "SKIPPED")
+                }
+              >
+                <Text
                   style={[
-                    styles.completeBtn,
-                    { backgroundColor: isSkipped ? "#2563eb" : "#6b7280" },
-                    updateStep.isPending && { opacity: 0.6 },
+                    styles.actionText,
+                    !isSkipped && styles.actionTextNeutral,
                   ]}
-                  disabled={updateStep.isPending}
-                  onPress={() =>
-                    updateStep.mutate(isSkipped ? "NOT_STARTED" : "SKIPPED")
-                  }
+                  numberOfLines={1}
+                  adjustsFontSizeToFit
                 >
-                  <Text style={styles.completeBtnText}>
-                    {isSkipped ? "تفعيل المرحلة" : "غير مطلوب"}
-                  </Text>
-                </Pressable>
-              ) : null}
-              {isSkipped ? null : (
-                <Pressable
-                  style={[
-                    styles.completeBtn,
-                    { backgroundColor: isDone ? "#6b7280" : "#16a34a" },
-                    updateStep.isPending && { opacity: 0.6 },
-                  ]}
-                  disabled={updateStep.isPending}
-                  onPress={() =>
-                    updateStep.mutate(isDone ? "IN_PROGRESS" : "DONE")
-                  }
-                >
-                  <Text style={styles.completeBtnText}>
-                    {isDone ? "إعادة فتح المرحلة" : "تحديد كمكتمل ✓"}
-                  </Text>
-                </Pressable>
-              )}
-            </View>
+                  {isSkipped ? "تفعيل المرحلة" : "غير مطلوب"}
+                </Text>
+              </Pressable>
+            ) : null}
           </View>
+
           <View style={styles.photosCard}>
             <PhotoGallery
               entityType="ORDER_STEP"
@@ -199,6 +208,7 @@ export function StepHeader({ orderId, stepType }: StepHeaderProps) {
               label={`صور ${STEP_LABELS[stepType]}`}
             />
           </View>
+
           <StepNote
             orderId={orderId}
             stepType={stepType}
@@ -222,44 +232,3 @@ export function StepHeader({ orderId, stepType }: StepHeaderProps) {
     </View>
   );
 }
-
-const styles = StyleSheet.create({
-  statusBar: {
-    backgroundColor: "#fff",
-    borderRadius: 10,
-    padding: 12,
-    borderWidth: 1,
-    borderColor: "#e5e7eb",
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-    gap: 8,
-  },
-  row: { flexDirection: "row", alignItems: "center", gap: 8 },
-  stepTitle: { fontSize: 15, fontWeight: "700", color: "#111827" },
-  badge: { paddingHorizontal: 10, paddingVertical: 4, borderRadius: 12 },
-  badgeText: { color: "#fff", fontSize: 12, fontWeight: "700" },
-  completeBtn: {
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    borderRadius: 8,
-  },
-  completeBtnText: { color: "#fff", fontSize: 12, fontWeight: "700" },
-  warningCard: {
-    backgroundColor: "#fffbeb",
-    borderRadius: 10,
-    padding: 12,
-    borderWidth: 1,
-    borderColor: "#fcd34d",
-    gap: 4,
-  },
-  warningTitle: { fontSize: 13, fontWeight: "700", color: "#92400e" },
-  warningItem: { fontSize: 12, color: "#78350f" },
-  photosCard: {
-    backgroundColor: "#fff",
-    borderRadius: 10,
-    padding: 12,
-    borderWidth: 1,
-    borderColor: "#e5e7eb",
-  },
-});

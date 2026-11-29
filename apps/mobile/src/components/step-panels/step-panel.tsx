@@ -3,8 +3,13 @@ import { useRouter } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 
 import { AccessoriesStepPanel } from "@/components/step-panels/accessories-step-panel";
+import { ClothStepPanel } from "@/components/step-panels/cloth-step-panel";
+import { CuttingStepPanel } from "@/components/step-panels/cutting-step-panel";
+import { FinishingStepPanel } from "@/components/step-panels/finishing-step-panel";
+import { FulfillmentStepPanel } from "@/components/step-panels/fulfillment-step-panel";
 import { PatternStepPanel } from "@/components/step-panels/pattern-step-panel";
 import { SampleStepPanel } from "@/components/step-panels/sample-step-panel";
+import { WorkshopStepPanel } from "@/components/step-panels/workshop-step-panel";
 import { OrderDetail, OrderStep } from "@/lib/api";
 import { getStepRoute } from "@/lib/step-labels";
 import { styles } from "@/styles/step-panel.styles";
@@ -35,6 +40,27 @@ export function StepPanel({
 
     case "ACCESSORIES":
       return <AccessoriesStepPanel order={order} />;
+
+    case "CLOTH":
+      return <ClothStepPanel order={order} />;
+
+    case "CUTTING":
+      return <CuttingStepPanel order={order} />;
+
+    case "WORKSHOP":
+      return <WorkshopStepPanel order={order} />;
+
+    case "IRONING":
+      return <FinishingStepPanel order={order} stage="IRONING" />;
+
+    case "ACCESSORY_FITTING":
+      return <FinishingStepPanel order={order} stage="ACCESSORY_FITTING" />;
+
+    case "FINAL_CHECK":
+      return <FulfillmentStepPanel order={order} stage="FINAL_CHECK" />;
+
+    case "DELIVERY":
+      return <FulfillmentStepPanel order={order} stage="DELIVERY" />;
 
     default:
       return (

@@ -2,28 +2,44 @@ import { useState } from "react";
 import {
   ActivityIndicator,
   Alert,
+  Image,
   Pressable,
   ScrollView,
-  StyleSheet,
   Text,
   TextInput,
   View,
+  useWindowDimensions,
 } from "react-native";
 import { useRouter } from "expo-router";
+import { Ionicons } from "@expo/vector-icons";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { ScreenHeader } from "@/components/ScreenHeader";
 import { Customer, OrderDetail } from "@/lib/api";
 import { ApiError, apiFetch } from "@/lib/api-client";
+import { pickPhoto } from "@/lib/pick-photo";
+import { uploadAttachment } from "@/lib/upload-attachment";
+import { styles } from "@/styles/new-order.styles";
+import { colors } from "@/styles/theme";
+
+const MAX_PHOTOS = 10;
+const SCREEN_PADDING = 16;
+const GRID_GAP = 10;
 
 export default function NewOrderScreen() {
   const router = useRouter();
   const qc = useQueryClient();
+  const insets = useSafeAreaInsets();
+  const { width } = useWindowDimensions();
+  const tile = Math.floor((width - SCREEN_PADDING * 2 - GRID_GAP * 2 - 30) / 3);
 
   const [customerId, setCustomerId] = useState<string | null>(null);
   const [newCustomerName, setNewCustomerName] = useState("");
   const [newCustomerPhone, setNewCustomerPhone] = useState("");
   const [title, setTitle] = useState("");
   const [note, setNote] = useState("");
+  const [photos, setPhotos] = useState<string[]>([]);
 
   const { data: customers } = useQuery({
     queryKey: ["customers"],
@@ -54,17 +70,33 @@ export default function NewOrderScreen() {
   });
 
   const createOrder = useMutation({
-    mutationFn: () =>
-      apiFetch<OrderDetail>("/orders", {
+    mutationFn: async () => {
+      const order = await apiFetch<OrderDetail>("/orders", {
         method: "POST",
         body: {
           customerId,
           title: title.trim() || undefined,
           note: note.trim() || undefined,
         },
-      }),
-    onSuccess: (order) => {
+      });
+
+      // Photos are optional and need an existing order to attach to.
+      // If some fail, the order is still created.
+      let failed = 0;
+      for (const uri of photos) {
+        try {
+          await uploadAttachment(uri, "ORDER", order.id);
+        } catch {
+          failed += 1;
+        }
+      }
+      return { order, failed };
+    },
+    onSuccess: ({ order, failed }) => {
       qc.invalidateQueries({ queryKey: ["orders"] });
+      if (failed > 0) {
+        Alert.alert("تم إنشاء الطلب", `لكن تعذر رفع ${failed} من الصور.`);
+      }
       router.replace(`/(app)/orders/${order.id}`);
     },
     onError: (err) => {
@@ -75,125 +107,213 @@ export default function NewOrderScreen() {
     },
   });
 
-  return (
-    <ScrollView contentContainerStyle={styles.container}>
-      <Text style={styles.sectionTitle}>1. اختر الزبون</Text>
-      <View style={styles.chipWrap}>
-        {(customers ?? []).map((c) => {
-          const selected = c.id === customerId;
-          return (
-            <Pressable
-              key={c.id}
-              style={[styles.chip, selected && styles.chipSelected]}
-              onPress={() => setCustomerId(c.id)}
-            >
-              <Text
-                style={[styles.chipText, selected && styles.chipTextSelected]}
-              >
-                {c.name}
-              </Text>
-            </Pressable>
-          );
-        })}
-      </View>
+  const addPhoto = async () => {
+    const uri = await pickPhoto();
+    if (uri) setPhotos((p) => [...p, uri]);
+  };
 
-      <Text style={styles.subLabel}>أو أضف زبون جديد سريعاً:</Text>
-      <View style={styles.inlineRow}>
-        <TextInput
-          style={[styles.input, { flex: 1 }]}
-          placeholder="اسم الزبون"
-          value={newCustomerName}
-          onChangeText={setNewCustomerName}
-          textAlign="right"
-        />
-        <TextInput
-          style={[styles.input, { flex: 1 }]}
-          placeholder="الهاتف (اختياري)"
-          value={newCustomerPhone}
-          onChangeText={setNewCustomerPhone}
-          keyboardType="phone-pad"
-          textAlign="right"
-        />
+  return (
+    <View style={styles.screen}>
+      <ScreenHeader title="طلب جديد" />
+
+      <ScrollView
+        contentContainerStyle={styles.content}
+        keyboardShouldPersistTaps="handled"
+      >
+        {/* CUSTOMER */}
+        <View style={styles.card}>
+          <Text style={styles.sectionTitle}>الزبون</Text>
+          <View style={styles.chipWrap}>
+            {(customers ?? []).map((c) => {
+              const selected = c.id === customerId;
+              return (
+                <Pressable
+                  key={c.id}
+                  style={[styles.chip, selected && styles.chipSelected]}
+                  onPress={() => setCustomerId(c.id)}
+                >
+                  <Text
+                    style={[
+                      styles.chipText,
+                      selected && styles.chipTextSelected,
+                    ]}
+                  >
+                    {c.name}
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </View>
+
+          <Text style={styles.subLabel}>أو أضف زبون جديد سريعاً:</Text>
+          <View style={styles.inlineRow}>
+            <TextInput
+              style={[styles.input, { flex: 1 }]}
+              placeholder="اسم الزبون"
+              placeholderTextColor={colors.textMuted}
+              value={newCustomerName}
+              onChangeText={setNewCustomerName}
+              textAlign="right"
+            />
+            <TextInput
+              style={[styles.input, { flex: 1 }]}
+              placeholder="الهاتف (اختياري)"
+              placeholderTextColor={colors.textMuted}
+              value={newCustomerPhone}
+              onChangeText={setNewCustomerPhone}
+              keyboardType="phone-pad"
+              textAlign="right"
+            />
+            <Pressable
+              style={[
+                styles.smallBtn,
+                (!newCustomerName.trim() || createCustomer.isPending) && {
+                  opacity: 0.5,
+                },
+              ]}
+              disabled={!newCustomerName.trim() || createCustomer.isPending}
+              onPress={() => createCustomer.mutate()}
+            >
+              <Text style={styles.smallBtnText}>إضافة</Text>
+            </Pressable>
+          </View>
+        </View>
+
+        {/* TITLE */}
+        <View style={styles.card}>
+          <Text style={styles.sectionTitle}>تفاصيل الطلب</Text>
+          <TextInput
+            style={styles.input}
+            placeholder="عنوان الموديل (مثال: قميص أبيض صيفي)"
+            placeholderTextColor={colors.textMuted}
+            value={title}
+            onChangeText={setTitle}
+            textAlign="right"
+          />
+        </View>
+
+        {/* PHOTOS */}
+        <View style={{ gap: 10 }}>
+          <View style={styles.sectionHeader}>
+            <Text style={styles.sectionTitle}>صور الموديل</Text>
+            <Text style={styles.countText}>{photos.length} مرفقات</Text>
+          </View>
+          <Text style={styles.desc}>
+            أضف صوراً توضيحية للقماش والموديل المطلوب تصنيعه
+          </Text>
+
+          <View style={styles.photoGrid}>
+            {photos.map((uri, i) => (
+              <View
+                key={`${uri}-${i}`}
+                style={[styles.photoWrap, { width: tile, height: tile }]}
+              >
+                <Image
+                  source={{ uri }}
+                  style={styles.photoImg}
+                  resizeMode="cover"
+                />
+                <Pressable
+                  style={styles.removeBtn}
+                  hitSlop={8}
+                  onPress={() =>
+                    setPhotos((p) => p.filter((_, idx) => idx !== i))
+                  }
+                >
+                  <Ionicons name="close" size={16} color="#1f2937" />
+                </Pressable>
+              </View>
+            ))}
+
+            {photos.length < MAX_PHOTOS ? (
+              <Pressable
+                style={[styles.addTile, { width: tile, height: tile }]}
+                onPress={addPhoto}
+              >
+                <View style={styles.addIconCircle}>
+                  <Ionicons
+                    name="camera-outline"
+                    size={22}
+                    color={colors.primary}
+                  />
+                </View>
+                <Text style={styles.addText}>إضافة صورة</Text>
+              </Pressable>
+            ) : null}
+          </View>
+        </View>
+
+        {/* NOTES */}
+        <View style={{ gap: 10 }}>
+          <View style={styles.sectionTitleRow}>
+            <Text style={styles.sectionTitle}>ملاحظات أولية</Text>
+            <View style={styles.optionalPill}>
+              <Text style={styles.optionalText}>اختياري</Text>
+            </View>
+          </View>
+          <View style={styles.notesCard}>
+            <TextInput
+              style={styles.notesInput}
+              placeholder="أضف أي تفاصيل أو ملاحظات عن الموديل وخاماته..."
+              placeholderTextColor={colors.textMuted}
+              multiline
+              value={note}
+              onChangeText={setNote}
+              textAlign="right"
+            />
+            <View style={styles.notesFooter}>
+              <Ionicons
+                name="document-text-outline"
+                size={18}
+                color={colors.textMuted}
+              />
+              <Text style={styles.charCount}>{note.length} حرف</Text>
+            </View>
+          </View>
+        </View>
+
+        {/* INFO */}
+        <View style={styles.infoCard}>
+          <Ionicons name="hammer-outline" size={20} color={colors.primary} />
+          <View style={{ flex: 1 }}>
+            <Text style={styles.infoTitle}>جاهزية البدء بالورشة</Text>
+            <Text style={styles.infoText}>
+              ينشئ هذا الإجراء بطاقة تسجيل رسمية داخل خط الإنتاج، لتتمكن لاحقاً
+              من تعيين الفني ومتابعة المراحل التنفيذية خطوة بخطوة.
+            </Text>
+          </View>
+        </View>
+      </ScrollView>
+
+      {/* BOTTOM BAR */}
+      <View
+        style={[
+          styles.bottomBar,
+          { paddingBottom: Math.max(insets.bottom, 12) },
+        ]}
+      >
         <Pressable
-          style={styles.smallBtn}
-          disabled={!newCustomerName.trim() || createCustomer.isPending}
-          onPress={() => createCustomer.mutate()}
+          style={styles.cancelBtn}
+          disabled={createOrder.isPending}
+          onPress={() => router.back()}
         >
-          <Text style={styles.smallBtnText}>إضافة</Text>
+          <Ionicons name="close" size={22} color="#1f2937" />
+        </Pressable>
+        <Pressable
+          style={[
+            styles.createBtn,
+            (!customerId || createOrder.isPending) && { opacity: 0.5 },
+          ]}
+          disabled={!customerId || createOrder.isPending}
+          onPress={() => createOrder.mutate()}
+        >
+          {createOrder.isPending ? (
+            <ActivityIndicator color="#fff" />
+          ) : (
+            <Text style={styles.createText}>إنشاء الطلب</Text>
+          )}
         </Pressable>
       </View>
-
-      <Text style={styles.sectionTitle}>2. تفاصيل الطلب</Text>
-      <TextInput
-        style={styles.input}
-        placeholder="عنوان الموديل (مثال: قميص أبيض صيفي)"
-        value={title}
-        onChangeText={setTitle}
-        textAlign="right"
-      />
-      <TextInput
-        style={[styles.input, { height: 90, textAlignVertical: "top" }]}
-        placeholder="ملاحظات الزبون..."
-        multiline
-        value={note}
-        onChangeText={setNote}
-        textAlign="right"
-      />
-
-      <Pressable
-        style={[
-          styles.submitBtn,
-          (!customerId || createOrder.isPending) && { opacity: 0.5 },
-        ]}
-        disabled={!customerId || createOrder.isPending}
-        onPress={() => createOrder.mutate()}
-      >
-        {createOrder.isPending ? (
-          <ActivityIndicator color="#fff" />
-        ) : (
-          <Text style={styles.submitText}>إنشاء الطلب</Text>
-        )}
-      </Pressable>
-    </ScrollView>
+    </View>
   );
 }
-
-const styles = StyleSheet.create({
-  container: { padding: 16, gap: 12, backgroundColor: "#fff", flexGrow: 1 },
-  sectionTitle: { fontSize: 16, fontWeight: "700", marginTop: 8 },
-  subLabel: { fontSize: 13, color: "#4b5563" },
-  chipWrap: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
-  chip: {
-    borderWidth: 1,
-    borderColor: "#d1d5db",
-    borderRadius: 20,
-    paddingHorizontal: 14,
-    paddingVertical: 8,
-  },
-  chipSelected: { backgroundColor: "#111827", borderColor: "#111827" },
-  chipText: { color: "#111827" },
-  chipTextSelected: { color: "#fff", fontWeight: "600" },
-  inlineRow: { flexDirection: "row", gap: 8, alignItems: "center" },
-  input: {
-    borderWidth: 1,
-    borderColor: "#d1d5db",
-    borderRadius: 8,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-  },
-  smallBtn: {
-    backgroundColor: "#2563eb",
-    borderRadius: 8,
-    paddingHorizontal: 14,
-    paddingVertical: 12,
-  },
-  smallBtnText: { color: "#fff", fontWeight: "600" },
-  submitBtn: {
-    backgroundColor: "#111827",
-    borderRadius: 8,
-    paddingVertical: 14,
-    alignItems: "center",
-    marginTop: 12,
-  },
-  submitText: { color: "#fff", fontSize: 16, fontWeight: "700" },
-});

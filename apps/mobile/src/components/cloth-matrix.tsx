@@ -1,16 +1,12 @@
 import { useEffect, useState } from "react";
-import {
-  Alert,
-  Pressable,
-  StyleSheet,
-  Text,
-  TextInput,
-  View,
-} from "react-native";
+import { Alert, Pressable, Text, TextInput, View } from "react-native";
+import { Ionicons } from "@expo/vector-icons";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { ProductionBoard, ProductionLine } from "@/lib/api";
 import { ApiError, apiFetch } from "@/lib/api-client";
+import { styles } from "@/styles/cloth-matrix.styles";
+import { colors } from "@/styles/theme";
 
 const QUICK_SIZES = ["S", "M", "L", "XL", "XXL"];
 
@@ -41,6 +37,7 @@ export function ClothMatrix({ orderId }: { orderId: string }) {
   const qc = useQueryClient();
   const [groups, setGroups] = useState<Group[]>([]);
   const [dirty, setDirty] = useState(false);
+  const [showAdd, setShowAdd] = useState(false);
   const [newColor, setNewColor] = useState("");
   const [globalQty, setGlobalQty] = useState("");
   const [bulk, setBulk] = useState<Record<string, string>>({});
@@ -70,6 +67,7 @@ export function ClothMatrix({ orderId }: { orderId: string }) {
     }
     edit((g) => [...g, { color, rows: [] }]);
     setNewColor("");
+    setShowAdd(false);
   };
 
   const removeColor = (color: string) => {
@@ -184,44 +182,15 @@ export function ClothMatrix({ orderId }: { orderId: string }) {
       ),
   });
 
+  // Open by default while there are no colors yet, otherwise behind the link
+  const formVisible = showAdd || groups.length === 0;
+
   return (
     <View style={styles.wrap}>
-      <View style={styles.totalBar}>
-        <Text style={styles.totalLabel}>المجموع الكلي</Text>
-        <Text style={styles.totalValue}>{grandTotal} قطعة</Text>
-      </View>
-
-      <View style={styles.card}>
-        <Text style={styles.title}>ألوان ومقاسات وكميات</Text>
-
-        <View style={styles.row}>
-          <TextInput
-            style={[styles.input, { flex: 1 }]}
-            placeholder="لون جديد (أبيض)"
-            value={newColor}
-            onChangeText={setNewColor}
-            textAlign="right"
-          />
-          <Pressable style={styles.darkBtn} onPress={addColor}>
-            <Text style={styles.btnText}>+ لون</Text>
-          </Pressable>
-        </View>
-
-        {groups.length > 0 ? (
-          <View style={styles.row}>
-            <TextInput
-              style={[styles.input, { flex: 1 }]}
-              placeholder="رقم واحد لكل الألوان والمقاسات"
-              value={globalQty}
-              onChangeText={(v) => setGlobalQty(digits(v))}
-              keyboardType="number-pad"
-              textAlign="right"
-            />
-            <Pressable style={styles.lightBtn} onPress={applyEverything}>
-              <Text style={styles.lightBtnText}>تطبيق على الكل</Text>
-            </Pressable>
-          </View>
-        ) : null}
+      <View style={styles.headerRow}>
+        <Text style={styles.sectionTitle}>
+          الألوان والمقاسات والكميات ({groups.length})
+        </Text>
       </View>
 
       {groups.map((g) => {
@@ -229,13 +198,21 @@ export function ClothMatrix({ orderId }: { orderId: string }) {
           (s) => !g.rows.some((r) => r.size.toLowerCase() === s.toLowerCase()),
         );
         return (
-          <View key={g.color} style={styles.card}>
-            <View style={styles.rowBetween}>
+          <View key={g.color} style={styles.colorCard}>
+            <View style={styles.colorHeader}>
               <Text style={styles.colorName}>{g.color}</Text>
-              <View style={styles.row}>
-                <Text style={styles.colorTotal}>{colorTotal(g)} قطعة</Text>
+              <View style={styles.colorActions}>
+                <View style={styles.colorTotalPill}>
+                  <Text style={styles.colorTotalText}>
+                    {colorTotal(g)} قطعة
+                  </Text>
+                </View>
                 <Pressable onPress={() => removeColor(g.color)} hitSlop={8}>
-                  <Text style={styles.remove}>✕</Text>
+                  <Ionicons
+                    name="trash-outline"
+                    size={18}
+                    color={colors.step.blocked.dot}
+                  />
                 </Pressable>
               </View>
             </View>
@@ -245,6 +222,7 @@ export function ClothMatrix({ orderId }: { orderId: string }) {
                 <TextInput
                   style={[styles.input, { flex: 1 }]}
                   placeholder="رقم موحد لكل مقاسات هذا اللون"
+                  placeholderTextColor={colors.textMuted}
                   value={bulk[g.color] ?? ""}
                   onChangeText={(v) =>
                     setBulk((b) => ({ ...b, [g.color]: digits(v) }))
@@ -253,41 +231,50 @@ export function ClothMatrix({ orderId }: { orderId: string }) {
                   textAlign="right"
                 />
                 <Pressable
-                  style={styles.lightBtn}
+                  style={styles.softBtn}
                   onPress={() => applyColor(g.color)}
                 >
-                  <Text style={styles.lightBtnText}>تطبيق</Text>
+                  <Text style={styles.softBtnText}>تطبيق</Text>
                 </Pressable>
               </View>
             ) : null}
 
-            {g.rows.map((r) => (
-              <View key={r.size} style={styles.sizeRow}>
-                <Text style={styles.sizeLabel}>{r.size}</Text>
-                <TextInput
-                  style={[
-                    styles.input,
-                    styles.qtyInput,
-                    invalid(r) && styles.inputError,
-                  ]}
-                  placeholder="الكمية"
-                  value={r.qty}
-                  onChangeText={(v) => setQty(g.color, r.size, v)}
-                  keyboardType="number-pad"
-                  textAlign="center"
-                />
-                {r.cutQty > 0 ? (
-                  <Text style={styles.cutNote}>مقصوص {r.cutQty}</Text>
-                ) : (
-                  <Pressable
-                    onPress={() => removeSize(g.color, r.size)}
-                    hitSlop={8}
-                  >
-                    <Text style={styles.remove}>✕</Text>
-                  </Pressable>
-                )}
+            {g.rows.length > 0 ? (
+              <View style={styles.sizesBox}>
+                {g.rows.map((r) => (
+                  <View key={r.size} style={styles.sizeRow}>
+                    <Text style={styles.sizeLabel}>{r.size}</Text>
+                    <TextInput
+                      style={[
+                        styles.input,
+                        styles.qtyInput,
+                        invalid(r) && styles.inputError,
+                      ]}
+                      placeholder="الكمية"
+                      placeholderTextColor={colors.textMuted}
+                      value={r.qty}
+                      onChangeText={(v) => setQty(g.color, r.size, v)}
+                      keyboardType="number-pad"
+                      textAlign="center"
+                    />
+                    {r.cutQty > 0 ? (
+                      <Text style={styles.cutNote}>مقصوص {r.cutQty}</Text>
+                    ) : (
+                      <Pressable
+                        onPress={() => removeSize(g.color, r.size)}
+                        hitSlop={8}
+                      >
+                        <Ionicons
+                          name="close-circle-outline"
+                          size={20}
+                          color={colors.step.blocked.dot}
+                        />
+                      </Pressable>
+                    )}
+                  </View>
+                ))}
               </View>
-            ))}
+            ) : null}
 
             <View style={styles.chipWrap}>
               {missing.map((s) => (
@@ -305,6 +292,7 @@ export function ClothMatrix({ orderId }: { orderId: string }) {
               <TextInput
                 style={[styles.input, { flex: 1 }]}
                 placeholder="مقاس آخر (مثلاً 42)"
+                placeholderTextColor={colors.textMuted}
                 value={customSize[g.color] ?? ""}
                 onChangeText={(v) =>
                   setCustomSize((c) => ({ ...c, [g.color]: v }))
@@ -312,15 +300,70 @@ export function ClothMatrix({ orderId }: { orderId: string }) {
                 textAlign="right"
               />
               <Pressable
-                style={styles.lightBtn}
+                style={styles.softBtn}
                 onPress={() => addSize(g.color, customSize[g.color] ?? "")}
               >
-                <Text style={styles.lightBtnText}>إضافة</Text>
+                <Text style={styles.softBtnText}>إضافة</Text>
               </Pressable>
             </View>
           </View>
         );
       })}
+
+      {formVisible ? (
+        <View style={styles.formCard}>
+          <View style={styles.row}>
+            <TextInput
+              style={[styles.input, { flex: 1 }]}
+              placeholder="لون جديد (أبيض)"
+              placeholderTextColor={colors.textMuted}
+              value={newColor}
+              onChangeText={setNewColor}
+              textAlign="right"
+            />
+            <Pressable style={styles.primaryBtn} onPress={addColor}>
+              <Text style={styles.primaryBtnText}>+ لون</Text>
+            </Pressable>
+          </View>
+
+          {groups.length > 0 ? (
+            <View style={styles.row}>
+              <TextInput
+                style={[styles.input, { flex: 1 }]}
+                placeholder="رقم واحد لكل الألوان والمقاسات"
+                placeholderTextColor={colors.textMuted}
+                value={globalQty}
+                onChangeText={(v) => setGlobalQty(digits(v))}
+                keyboardType="number-pad"
+                textAlign="right"
+              />
+              <Pressable style={styles.softBtn} onPress={applyEverything}>
+                <Text style={styles.softBtnText}>تطبيق على الكل</Text>
+              </Pressable>
+            </View>
+          ) : null}
+        </View>
+      ) : null}
+
+      {groups.length > 0 ? (
+        <View style={styles.footerRow}>
+          <Text style={styles.footerTotal}>
+            الإجمالي:{" "}
+            <Text style={styles.footerTotalValue}>{grandTotal} قطعة</Text>
+          </Text>
+          <Pressable
+            style={styles.addColorLink}
+            onPress={() => setShowAdd((v) => !v)}
+          >
+            <Ionicons
+              name={showAdd ? "close-circle-outline" : "add-circle-outline"}
+              size={16}
+              color={colors.primary}
+            />
+            <Text style={styles.addColorText}>إضافة لون جديد</Text>
+          </Pressable>
+        </View>
+      ) : null}
 
       {dirty ? (
         <View style={styles.row}>
@@ -342,7 +385,7 @@ export function ClothMatrix({ orderId }: { orderId: string }) {
             disabled={hasInvalid || save.isPending}
             onPress={() => save.mutate()}
           >
-            <Text style={styles.btnText}>
+            <Text style={styles.saveBtnText}>
               {save.isPending ? "جاري الحفظ..." : "حفظ الألوان والمقاسات"}
             </Text>
           </Pressable>
@@ -356,91 +399,3 @@ export function ClothMatrix({ orderId }: { orderId: string }) {
     </View>
   );
 }
-
-const styles = StyleSheet.create({
-  wrap: { gap: 12 },
-  card: {
-    backgroundColor: "#fff",
-    borderRadius: 10,
-    padding: 14,
-    borderWidth: 1,
-    borderColor: "#e5e7eb",
-    gap: 10,
-  },
-  title: { fontSize: 16, fontWeight: "700" },
-  row: { flexDirection: "row", gap: 8, alignItems: "center" },
-  rowBetween: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-  },
-  input: {
-    borderWidth: 1,
-    borderColor: "#d1d5db",
-    borderRadius: 8,
-    paddingHorizontal: 10,
-    paddingVertical: 8,
-    backgroundColor: "#fff",
-  },
-  inputError: { borderColor: "#dc2626", backgroundColor: "#fef2f2" },
-  darkBtn: {
-    backgroundColor: "#111827",
-    borderRadius: 8,
-    paddingHorizontal: 14,
-    paddingVertical: 11,
-  },
-  btnText: { color: "#fff", fontWeight: "700" },
-  lightBtn: {
-    backgroundColor: "#eff6ff",
-    borderRadius: 8,
-    paddingHorizontal: 12,
-    paddingVertical: 11,
-  },
-  lightBtnText: { color: "#2563eb", fontWeight: "700", fontSize: 12 },
-  totalBar: {
-    backgroundColor: "#111827",
-    borderRadius: 10,
-    padding: 14,
-    flexDirection: "row",
-    justifyContent: "space-between",
-  },
-  totalLabel: { color: "#d1d5db", fontWeight: "600" },
-  totalValue: { color: "#fff", fontWeight: "800", fontSize: 16 },
-  colorName: { fontSize: 16, fontWeight: "700" },
-  colorTotal: { fontSize: 13, fontWeight: "700", color: "#2563eb" },
-  remove: {
-    color: "#dc2626",
-    fontSize: 16,
-    fontWeight: "700",
-    paddingHorizontal: 4,
-  },
-  sizeRow: { flexDirection: "row", alignItems: "center", gap: 10 },
-  sizeLabel: { width: 48, fontSize: 15, fontWeight: "700" },
-  qtyInput: { flex: 1 },
-  cutNote: { fontSize: 12, color: "#16a34a", fontWeight: "600", minWidth: 60 },
-  chipWrap: { flexDirection: "row", flexWrap: "wrap", gap: 6 },
-  chip: {
-    borderWidth: 1,
-    borderColor: "#d1d5db",
-    borderRadius: 16,
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-  },
-  chipText: { fontSize: 13, fontWeight: "600", color: "#111827" },
-  saveBtn: {
-    flex: 1,
-    backgroundColor: "#16a34a",
-    borderRadius: 8,
-    paddingVertical: 13,
-    alignItems: "center",
-  },
-  cancelBtn: {
-    borderWidth: 1,
-    borderColor: "#d1d5db",
-    borderRadius: 8,
-    paddingVertical: 13,
-    paddingHorizontal: 18,
-  },
-  cancelText: { color: "#374151", fontWeight: "700" },
-  errorText: { color: "#dc2626", fontSize: 12 },
-});
