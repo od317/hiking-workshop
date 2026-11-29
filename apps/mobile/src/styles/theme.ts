@@ -86,11 +86,12 @@ export const colors = {
       text: "#0B8F5E",
       dot: "#12A66E",
     },
+    // sampled from the order summary design
     inProgress: {
-      bg: "#FCE3B6",
-      border: "#F0C06A",
-      text: "#6B4A12",
-      dot: "#7A5A22",
+      bg: "#FBE8D8",
+      border: "#EBC5AB",
+      text: "#4C2715",
+      dot: "#C2652A",
     },
     stopped: {
       bg: "#EEF1F6",

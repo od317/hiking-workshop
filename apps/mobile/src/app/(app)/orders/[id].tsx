@@ -11,6 +11,7 @@ import {
   ActivityIndicator,
   Alert,
   Dimensions,
+  Modal,
   Pressable,
   ScrollView,
   Text,
@@ -88,6 +89,58 @@ function getSlotOffset(heights: number[], from: number, to: number) {
     for (let k = to; k < from; k++) offset -= heights[k];
   }
   return offset;
+}
+
+const pad = (n: number) => String(n).padStart(2, "0");
+
+const MONTHS = [
+  "يناير",
+  "فبراير",
+  "مارس",
+  "أبريل",
+  "مايو",
+  "يونيو",
+  "يوليو",
+  "أغسطس",
+  "سبتمبر",
+  "أكتوبر",
+  "نوفمبر",
+  "ديسمبر",
+];
+
+function parseDate(iso?: string | null) {
+  if (!iso) return null;
+  const d = new Date(iso);
+  return Number.isNaN(d.getTime()) ? null : d;
+}
+
+function timeOf(d: Date) {
+  const h = d.getHours();
+  const period = h >= 12 ? "م" : "ص";
+  const h12 = h % 12 || 12;
+  return `${pad(h12)}:${pad(d.getMinutes())} ${period}`;
+}
+
+/** 12 مارس 2026 */
+function formatOrderDate(iso?: string | null) {
+  const d = parseDate(iso);
+  if (!d) return "—";
+  return `${d.getDate()} ${MONTHS[d.getMonth()]} ${d.getFullYear()}`;
+}
+
+/** اليوم، 02:30 م  /  أمس، 11:15 ص  /  12 مارس، 09:00 ص */
+function formatLastUpdate(iso?: string | null) {
+  const d = parseDate(iso);
+  if (!d) return "—";
+
+  const now = new Date();
+  const startOf = (x: Date) =>
+    new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
+  const dayDiff = Math.round((startOf(now) - startOf(d)) / 86_400_000);
+
+  if (dayDiff === 0) return `اليوم، ${timeOf(d)}`;
+  if (dayDiff === 1) return `أمس، ${timeOf(d)}`;
+  return `${d.getDate()} ${MONTHS[d.getMonth()]}، ${timeOf(d)}`;
 }
 
 interface DraggableStepRowProps {
@@ -294,7 +347,37 @@ export default function OrderDetailScreen() {
   localStepsRef.current = localSteps;
   const expandedIdRef = useRef<string | null>(null);
   const bodyHeightRef = useRef(0);
+  const [menuOpen, setMenuOpen] = useState(false);
 
+  const deleteOrder = useMutation({
+    mutationFn: () => apiFetch(`/orders/${id}`, { method: "DELETE" }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["orders"] });
+      router.back();
+    },
+    onError: (err) => {
+      Alert.alert(
+        "خطأ",
+        err instanceof ApiError ? err.message : "تعذر حذف الطلب",
+      );
+    },
+  });
+
+  const confirmDeleteOrder = () => {
+    setMenuOpen(false);
+    Alert.alert(
+      "حذف الطلب",
+      `هل أنت متأكد من حذف الطلب ${order?.orderNumber ?? ""}؟`,
+      [
+        { text: "إلغاء", style: "cancel" },
+        {
+          text: "حذف",
+          style: "destructive",
+          onPress: () => deleteOrder.mutate(),
+        },
+      ],
+    );
+  };
   const setExpanded = useCallback((next: string | null) => {
     expandedIdRef.current = next;
     bodyHeightRef.current = 0; // re-measured by the body's onLayout
@@ -525,6 +608,14 @@ export default function OrderDetailScreen() {
   const status = STATUS_META[getOrderStatus(order.steps)];
   const doneCount = order.steps.filter((s) => s.status === "DONE").length;
   const tracking = order.tracking;
+  // The API returns updatedAt with the order; fall back to createdAt
+  const updatedAt =
+    (order as OrderDetail & { updatedAt?: string | null }).updatedAt ??
+    order.createdAt;
+  const progressPercent =
+    localSteps.length > 0
+      ? Math.round((doneCount / localSteps.length) * 100)
+      : 0;
   const openStepByType = (stepType: OrderStepType) => {
     const idx = localSteps.findIndex((s) => s.type === stepType);
     if (idx === -1) return;
@@ -559,44 +650,63 @@ export default function OrderDetailScreen() {
           contentHeightRef.current = h;
         }}
       >
-        {/* Summary */}
+        {/* 1. Summary Card */}
         <View style={styles.summaryCard}>
-          <View style={styles.summaryTop}>
-            <View style={styles.summaryInfo}>
+          {/* Top row: Order number + 3-dots menu button */}
+          <View style={styles.summaryHeaderRow}>
+            <View style={styles.orderNumberRow}>
               <Text style={styles.summaryLabel}>رقم الطلب</Text>
               <Text style={styles.orderNumber}>{order.orderNumber}</Text>
-              <View
-                style={[
-                  styles.badge,
-                  { backgroundColor: status.bg, borderColor: status.border },
-                ]}
-              >
-                <View
-                  style={[styles.badgeDot, { backgroundColor: status.dot }]}
-                />
-                <Text style={[styles.badgeText, { color: status.text }]}>
-                  {status.label}
-                </Text>
-              </View>
             </View>
 
-            <Pressable
-              style={styles.actionBtn}
-              onPress={() => router.push(`/(app)/orders/${order.id}/finance`)}
-            >
-              <Text style={styles.actionBtnText}>المالية والأرباح</Text>
+            <Pressable style={styles.moreBtn} onPress={() => setMenuOpen(true)}>
+              <Ionicons name="ellipsis-vertical" size={18} color="#6A625B" />
             </Pressable>
           </View>
 
-          <View style={styles.summaryDivider} />
+          {/* Middle row: Title & Customer + Status pill */}
+          <View style={styles.summaryMiddleRow}>
+            <View style={styles.summaryTitleCol}>
+              <Text style={styles.title} numberOfLines={1}>
+                {order.title || "بدون عنوان"}
+              </Text>
+              <Text style={styles.meta}>الزبون : {order.customer.name}</Text>
+            </View>
 
-          <View style={{ gap: 2 }}>
-            <Text style={styles.title}>{order.title || "بدون عنوان"}</Text>
-            <Text style={styles.meta}>الزبون: {order.customer.name}</Text>
+            <View
+              style={[
+                styles.badge,
+                { backgroundColor: status.bg, borderColor: status.border },
+              ]}
+            >
+              <View
+                style={[styles.badgeDot, { backgroundColor: status.dot }]}
+              />
+              <Text style={[styles.badgeText, { color: status.text }]}>
+                {status.label}
+              </Text>
+            </View>
+          </View>
+
+          {/* Bottom row: Created date + Last update */}
+          <View style={styles.summaryDatesRow}>
+            <View style={styles.dateMetaItem}>
+              <Ionicons name="calendar-outline" size={14} color="#605850" />
+              <Text style={styles.dateMetaText}>
+                تاريخ الإنشاء: {formatOrderDate(order.createdAt)}
+              </Text>
+            </View>
+
+            <View style={styles.dateMetaItem}>
+              <Ionicons name="time-outline" size={14} color="#605850" />
+              <Text style={styles.dateMetaText}>
+                آخر تحديث: {formatLastUpdate(updatedAt)}
+              </Text>
+            </View>
           </View>
         </View>
 
-        {/* Current Stage & Pending Carry-over */}
+        {/* 2. Current Stage & Pending Carry-over Card */}
         {tracking ? (
           <View style={styles.trackingCard}>
             <Pressable
@@ -610,27 +720,27 @@ export default function OrderDetailScreen() {
                   style={[
                     styles.trackingIconWrap,
                     tracking.currentStatus === "COMPLETED" && {
-                      backgroundColor: "#dcfce7",
+                      backgroundColor: colors.status.completed.bg,
                     },
                     tracking.currentStatus === "BLOCKED" && {
-                      backgroundColor: "#fee2e2",
+                      backgroundColor: colors.step.blocked.pillBg,
                     },
                   ]}
                 >
                   <Ionicons
                     name={
                       tracking.currentStatus === "COMPLETED"
-                        ? "checkmark-circle"
+                        ? "checkmark-circle-outline"
                         : tracking.currentStatus === "BLOCKED"
-                          ? "alert-circle"
-                          : "location"
+                          ? "alert-circle-outline"
+                          : "location-outline"
                     }
                     size={18}
                     color={
                       tracking.currentStatus === "COMPLETED"
-                        ? "#16a34a"
+                        ? colors.status.completed.dot
                         : tracking.currentStatus === "BLOCKED"
-                          ? "#dc2626"
+                          ? colors.step.blocked.dot
                           : colors.primary
                     }
                   />
@@ -649,50 +759,34 @@ export default function OrderDetailScreen() {
               {tracking.currentStep ? (
                 <View style={styles.trackingOpenPill}>
                   <Text style={styles.trackingOpenText}>فتح المرحلة</Text>
-                  <Ionicons
-                    name="chevron-back"
-                    size={14}
-                    color={colors.primary}
-                  />
+                  <Ionicons name="chevron-back" size={14} color="#C2652A" />
                 </View>
               ) : null}
             </Pressable>
 
-            {/* Connector line from current stage into the progress bar */}
-            <View style={styles.progressSection}>
-              <View style={styles.progressConnector} />
-              <View style={styles.progressTrack}>
-                {localSteps.map((s) => {
-                  const isCurrent = s.type === tracking.currentStep;
-                  const isDone = s.status === "DONE" || s.status === "SKIPPED";
-                  const isBlocked = s.status === "BLOCKED";
-                  return (
-                    <Pressable
-                      key={s.id}
-                      style={[
-                        styles.progressSegment,
-                        isDone && styles.progressSegmentDone,
-                        isCurrent && styles.progressSegmentCurrent,
-                        isBlocked && styles.progressSegmentBlocked,
-                      ]}
-                      onPress={() => openStepByType(s.type)}
-                    />
-                  );
-                })}
+            {/* Continuous progress bar */}
+            <View style={styles.progressTrack}>
+              <View
+                style={[styles.progressFill, { width: `${progressPercent}%` }]}
+              />
+            </View>
+
+            {/* 2 KPI Stat Boxes */}
+            <View style={styles.kpiRow}>
+              <View style={styles.kpiBoxTotal}>
+                <Text style={styles.kpiLabelTotal}>إجمالي المراحل</Text>
+                <Text style={styles.kpiValue}>{localSteps.length}</Text>
               </View>
-              <View style={styles.progressMetaRow}>
-                <Text style={styles.progressMetaText}>
-                  {doneCount} من {localSteps.length} مراحل مكتملة
-                </Text>
-                <Text style={styles.progressPercent}>
-                  {localSteps.length > 0
-                    ? Math.round((doneCount / localSteps.length) * 100)
-                    : 0}
-                  %
+
+              <View style={styles.kpiBoxDone}>
+                <Text style={styles.kpiLabelDone}>المنجز</Text>
+                <Text style={[styles.kpiValue, styles.kpiValueDone]}>
+                  {doneCount}
                 </Text>
               </View>
             </View>
 
+            {/* Pending items from previous stages */}
             {tracking.hasPendingFromPrevious ? (
               <View style={styles.pendingBox}>
                 <Pressable
@@ -700,15 +794,19 @@ export default function OrderDetailScreen() {
                   onPress={() => setShowPending((v) => !v)}
                 >
                   <View style={styles.pendingToggleLeft}>
-                    <Ionicons name="warning" size={16} color="#b45309" />
+                    <Ionicons
+                      name="warning-outline"
+                      size={18}
+                      color="#B45309"
+                    />
                     <Text style={styles.pendingTitle}>
                       عناصر متبقية من مراحل سابقة ({tracking.pendingCount})
                     </Text>
                   </View>
                   <Ionicons
-                    name={showPending ? "chevron-up" : "chevron-down"}
+                    name={showPending ? "chevron-down" : "chevron-back"}
                     size={16}
-                    color="#b45309"
+                    color="#92400E"
                   />
                 </Pressable>
 
@@ -717,15 +815,16 @@ export default function OrderDetailScreen() {
                     {tracking.pendingItems.map((item, idx) => (
                       <Pressable
                         key={`${item.step}-${item.type}-${idx}`}
-                        style={styles.pendingRow}
+                        style={styles.pendingItemCard}
                         onPress={() => openStepByType(item.step)}
                       >
-                        <Text style={styles.pendingMsg}>• {item.message}</Text>
-                        <Ionicons
-                          name="chevron-back"
-                          size={14}
-                          color="#92400e"
-                        />
+                        <View style={styles.pendingItemRight}>
+                          <View style={styles.pendingDot} />
+                          <Text style={styles.pendingMsg} numberOfLines={2}>
+                            {item.message}
+                          </Text>
+                        </View>
+                        <Text style={styles.pendingActionText}>عرض</Text>
                       </Pressable>
                     ))}
                   </View>
@@ -829,6 +928,53 @@ export default function OrderDetailScreen() {
           </Pressable>
         </View>
       ) : null}
+      {/* 3-Dots Action Menu */}
+      <Modal
+        visible={menuOpen}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setMenuOpen(false)}
+      >
+        <Pressable
+          style={styles.menuBackdrop}
+          onPress={() => setMenuOpen(false)}
+        >
+          <View style={styles.menuSheet}>
+            <Pressable
+              style={styles.menuItem}
+              onPress={() => {
+                setMenuOpen(false);
+                router.push(`/(app)/orders/${order.id}/finance`);
+              }}
+            >
+              <Ionicons
+                name="wallet-outline"
+                size={20}
+                color={colors.primary}
+              />
+              <Text style={styles.menuItemText}>المالية والأرباح</Text>
+            </Pressable>
+
+            <View style={styles.menuDivider} />
+
+            <Pressable style={styles.menuItem} onPress={confirmDeleteOrder}>
+              <Ionicons
+                name="trash-outline"
+                size={20}
+                color={colors.step.blocked.pillText}
+              />
+              <Text
+                style={[
+                  styles.menuItemText,
+                  { color: colors.step.blocked.pillText },
+                ]}
+              >
+                حذف الطلب
+              </Text>
+            </Pressable>
+          </View>
+        </Pressable>
+      </Modal>
     </View>
   );
 }
