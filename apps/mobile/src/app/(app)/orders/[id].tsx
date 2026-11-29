@@ -1,4 +1,5 @@
 import {
+  ReactNode,
   useCallback,
   useEffect,
   useLayoutEffect,
@@ -21,6 +22,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Animated, {
+  FadeIn,
   SharedValue,
   useAnimatedStyle,
   useSharedValue,
@@ -28,6 +30,7 @@ import Animated, {
 } from "react-native-reanimated";
 
 import { ScreenHeader } from "@/components/ScreenHeader";
+import { StepPanel } from "@/components/step-panels/step-panel";
 import { OrderDetail, OrderStep, OrderStepType } from "@/lib/api";
 import { ApiError, apiFetch } from "@/lib/api-client";
 import {
@@ -35,12 +38,57 @@ import {
   STATUS_META,
   STEP_STATUS_UI,
 } from "@/lib/order-status";
-import { getStepRoute, STATUS_LABELS, STEP_LABELS } from "@/lib/step-labels";
+import { STATUS_LABELS, STEP_LABELS } from "@/lib/step-labels";
 import { ROW_HEIGHT, styles } from "@/styles/order-detail.styles";
 import { colors } from "@/styles/theme";
 
 const AUTO_SCROLL_EDGE = 130;
 const AUTO_SCROLL_STEP = 10;
+
+/**
+ * Drag maths with variable row heights.
+ *
+ * A collapsed row is ROW_HEIGHT tall; the one expanded row (if any) is
+ * taller. A dragged row is always collapsed (dragging the expanded row
+ * closes it first), so when rows swap they always shift by ROW_HEIGHT.
+ * Only deciding WHICH slot the dragged row is over, and how far it has to
+ * travel to land in it, needs the real heights.
+ */
+function computeTargetIndex(heights: number[], from: number, y: number) {
+  const tops: number[] = [];
+  let acc = 0;
+  for (const h of heights) {
+    tops.push(acc);
+    acc += h;
+  }
+
+  const center = tops[from] + ROW_HEIGHT / 2 + y;
+  let target = from;
+
+  if (y >= 0) {
+    for (let j = from + 1; j < heights.length; j++) {
+      if (center > tops[j] + heights[j] - ROW_HEIGHT) target = j;
+      else break;
+    }
+  } else {
+    for (let j = from - 1; j >= 0; j--) {
+      if (center < tops[j] + ROW_HEIGHT) target = j;
+      else break;
+    }
+  }
+  return target;
+}
+
+/** Distance the dragged row must move to sit exactly in slot `to`. */
+function getSlotOffset(heights: number[], from: number, to: number) {
+  let offset = 0;
+  if (to > from) {
+    for (let k = from + 1; k <= to; k++) offset += heights[k];
+  } else if (to < from) {
+    for (let k = to; k < from; k++) offset -= heights[k];
+  }
+  return offset;
+}
 
 interface DraggableStepRowProps {
   step: OrderStep;
@@ -49,10 +97,13 @@ interface DraggableStepRowProps {
   targetIdx: SharedValue<number>;
   dragY: SharedValue<number>;
   isBeingDragged: boolean;
-  onPress: () => void;
+  isExpanded: boolean;
+  onToggle: () => void;
+  onBodyLayout: (height: number) => void;
   onDragStart: (index: number) => void;
   onDragMove: (index: number, translationY: number, absoluteY: number) => void;
   onDragEnd: () => void;
+  children?: ReactNode;
 }
 
 function DraggableStepRow({
@@ -62,10 +113,13 @@ function DraggableStepRow({
   targetIdx,
   dragY,
   isBeingDragged,
-  onPress,
+  isExpanded,
+  onToggle,
+  onBodyLayout,
   onDragStart,
   onDragMove,
   onDragEnd,
+  children,
 }: DraggableStepRowProps) {
   const ui = STEP_STATUS_UI[step.status];
 
@@ -119,54 +173,89 @@ function DraggableStepRow({
     };
   });
 
+  const label = STEP_LABELS[step.type];
+
   return (
     <Animated.View style={[styles.rowWrapper, animatedStyle]}>
-      <Pressable
+      <View
         style={[
-          styles.stepRow,
-          { backgroundColor: ui.rowBg },
-          isBeingDragged && styles.stepRowActive,
+          styles.stepCard,
+          isExpanded && styles.stepCardExpanded,
+          isBeingDragged && styles.stepCardActive,
         ]}
-        onPress={onPress}
-        disabled={isBeingDragged}
       >
-        <GestureDetector gesture={pan}>
-          <View
+        <View style={styles.stepCardInner}>
+          {/* Header: tap to expand / collapse, handle to drag */}
+          <Pressable
             style={[
-              styles.dragHandle,
-              isBeingDragged && styles.dragHandleActive,
+              styles.stepRow,
+              isExpanded
+                ? styles.stepRowExpanded
+                : { backgroundColor: ui.rowBg },
             ]}
+            onPress={onToggle}
+            disabled={isBeingDragged}
           >
-            <MaterialCommunityIcons
-              name="drag-vertical"
-              size={22}
-              color={colors.textMuted}
+            <GestureDetector gesture={pan}>
+              <View
+                style={[
+                  styles.dragHandle,
+                  isBeingDragged && styles.dragHandleActive,
+                ]}
+              >
+                <MaterialCommunityIcons
+                  name="drag-vertical"
+                  size={22}
+                  color={colors.textMuted}
+                />
+              </View>
+            </GestureDetector>
+
+            {isExpanded ? (
+              <View style={styles.stepNumberBadge}>
+                <Text style={styles.stepNumberText}>{index + 1}</Text>
+              </View>
+            ) : (
+              <View style={[styles.stepDot, { backgroundColor: ui.dot }]} />
+            )}
+
+            <View style={{ flex: 1 }}>
+              <Text
+                style={[
+                  styles.stepName,
+                  step.status === "SKIPPED" && styles.stepNameSkipped,
+                ]}
+                numberOfLines={1}
+              >
+                {isExpanded ? label : `${index + 1}. ${label}`}
+              </Text>
+            </View>
+
+            <View style={[styles.stepPill, { backgroundColor: ui.pillBg }]}>
+              <Text style={[styles.stepPillText, { color: ui.pillText }]}>
+                {STATUS_LABELS[step.status]}
+              </Text>
+            </View>
+
+            <Ionicons
+              name={isExpanded ? "chevron-up" : "chevron-back"}
+              size={18}
+              color={ui.chevron}
             />
-          </View>
-        </GestureDetector>
+          </Pressable>
 
-        <View style={[styles.stepDot, { backgroundColor: ui.dot }]} />
-
-        <View style={{ flex: 1 }}>
-          <Text
-            style={[
-              styles.stepName,
-              step.status === "SKIPPED" && styles.stepNameSkipped,
-            ]}
-            numberOfLines={1}
-          >
-            {index + 1}. {STEP_LABELS[step.type]}
-          </Text>
+          {/* Body: the step's content, only mounted while open */}
+          {isExpanded ? (
+            <Animated.View
+              entering={FadeIn.duration(150)}
+              style={styles.stepBody}
+              onLayout={(e) => onBodyLayout(e.nativeEvent.layout.height)}
+            >
+              {children}
+            </Animated.View>
+          ) : null}
         </View>
-
-        <View style={[styles.stepPill, { backgroundColor: ui.pillBg }]}>
-          <Text style={[styles.stepPillText, { color: ui.pillText }]}>
-            {STATUS_LABELS[step.status]}
-          </Text>
-        </View>
-
-        <Ionicons name="chevron-back" size={18} color={ui.chevron} />
-      </Pressable>
+      </View>
     </Animated.View>
   );
 }
@@ -180,6 +269,7 @@ export default function OrderDetailScreen() {
   const [localSteps, setLocalSteps] = useState<OrderStep[]>([]);
   const [isDirty, setIsDirty] = useState(false);
   const [draggingIndex, setDraggingIndex] = useState<number | null>(null);
+  const [expandedId, setExpandedId] = useState<string | null>(null);
 
   const activeIdx = useSharedValue(-1);
   const targetIdx = useSharedValue(-1);
@@ -196,6 +286,29 @@ export default function OrderDetailScreen() {
   const scrollDirRef = useRef<-1 | 0 | 1>(0);
   const autoScrollTimerRef = useRef<ReturnType<typeof setInterval> | null>(
     null,
+  );
+
+  // Refs mirror state so the drag callbacks keep a stable identity
+  // (a new identity mid-gesture would rebuild the pan gesture).
+  const localStepsRef = useRef<OrderStep[]>([]);
+  localStepsRef.current = localSteps;
+  const expandedIdRef = useRef<string | null>(null);
+  const bodyHeightRef = useRef(0);
+
+  const setExpanded = useCallback((next: string | null) => {
+    expandedIdRef.current = next;
+    bodyHeightRef.current = 0; // re-measured by the body's onLayout
+    setExpandedId(next);
+  }, []);
+
+  const getRowHeights = useCallback(
+    () =>
+      localStepsRef.current.map(
+        (s) =>
+          ROW_HEIGHT +
+          (s.id === expandedIdRef.current ? bodyHeightRef.current : 0),
+      ),
+    [],
   );
 
   const {
@@ -237,15 +350,9 @@ export default function OrderDetailScreen() {
       const scrollDelta = scrollOffsetRef.current - dragStartScrollRef.current;
       const effectiveY = translationY + scrollDelta;
       dragY.value = effectiveY;
-
-      const maxIdx = Math.max(0, localSteps.length - 1);
-      const next = Math.max(
-        0,
-        Math.min(maxIdx, Math.round(index + effectiveY / ROW_HEIGHT)),
-      );
-      targetIdx.value = next;
+      targetIdx.value = computeTargetIndex(getRowHeights(), index, effectiveY);
     },
-    [localSteps.length, dragY, targetIdx],
+    [dragY, targetIdx, getRowHeights],
   );
 
   const startAutoScroll = useCallback(
@@ -280,6 +387,12 @@ export default function OrderDetailScreen() {
 
   const handleDragStart = useCallback(
     (index: number) => {
+      // Dragging the open card closes it first. It shrinks below the
+      // handle, so nothing moves under the finger.
+      if (localStepsRef.current[index]?.id === expandedIdRef.current) {
+        setExpanded(null);
+      }
+
       activeDragIndexRef.current = index;
       dragStartScrollRef.current = scrollOffsetRef.current;
       lastTranslationYRef.current = 0;
@@ -288,7 +401,7 @@ export default function OrderDetailScreen() {
       dragY.value = 0;
       setDraggingIndex(index);
     },
-    [activeIdx, targetIdx, dragY],
+    [activeIdx, targetIdx, dragY, setExpanded],
   );
 
   const handleDragMove = useCallback(
@@ -332,7 +445,7 @@ export default function OrderDetailScreen() {
     }
 
     // Hold card in target slot until React commits the new order
-    dragY.value = (to - from) * ROW_HEIGHT;
+    dragY.value = getSlotOffset(getRowHeights(), from, to);
 
     setLocalSteps((prev) => {
       const next = [...prev];
@@ -346,7 +459,7 @@ export default function OrderDetailScreen() {
       }
       return next;
     });
-  }, [stopAutoScroll, activeIdx, targetIdx, dragY, order]);
+  }, [stopAutoScroll, activeIdx, targetIdx, dragY, order, getRowHeights]);
 
   const reorderSteps = useMutation({
     mutationFn: (newOrder: OrderStepType[]) =>
@@ -419,6 +532,7 @@ export default function OrderDetailScreen() {
       <ScrollView
         ref={scrollRef}
         contentContainerStyle={styles.content}
+        keyboardShouldPersistTaps="handled"
         scrollEnabled={draggingIndex === null}
         scrollEventThrottle={16}
         onScroll={(e) => {
@@ -496,23 +610,30 @@ export default function OrderDetailScreen() {
         </View>
 
         <View style={styles.stepsList}>
-          {localSteps.map((step, index) => (
-            <DraggableStepRow
-              key={step.id}
-              step={step}
-              index={index}
-              activeIdx={activeIdx}
-              targetIdx={targetIdx}
-              dragY={dragY}
-              isBeingDragged={draggingIndex === index}
-              onPress={() =>
-                router.push(getStepRoute(order.id, step.type) as any)
-              }
-              onDragStart={handleDragStart}
-              onDragMove={handleDragMove}
-              onDragEnd={handleDragEnd}
-            />
-          ))}
+          {localSteps.map((step, index) => {
+            const isExpanded = expandedId === step.id;
+            return (
+              <DraggableStepRow
+                key={step.id}
+                step={step}
+                index={index}
+                activeIdx={activeIdx}
+                targetIdx={targetIdx}
+                dragY={dragY}
+                isBeingDragged={draggingIndex === index}
+                isExpanded={isExpanded}
+                onToggle={() => setExpanded(isExpanded ? null : step.id)}
+                onBodyLayout={(h) => {
+                  bodyHeightRef.current = h;
+                }}
+                onDragStart={handleDragStart}
+                onDragMove={handleDragMove}
+                onDragEnd={handleDragEnd}
+              >
+                <StepPanel order={order} step={step} />
+              </DraggableStepRow>
+            );
+          })}
         </View>
       </ScrollView>
 

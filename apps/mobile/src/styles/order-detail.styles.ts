@@ -16,6 +16,7 @@ import {
  * row wrapper below is sized from it.
  */
 export const ROW_HEIGHT = 56; // 48px card + 8px gap
+const CARD_HEIGHT = ROW_HEIGHT - spacing.sm; // collapsed card height (48)
 
 export const styles = StyleSheet.create({
   container: {
@@ -185,28 +186,39 @@ export const styles = StyleSheet.create({
     color: colors.textSecondary,
   },
 
-  // ── Step rows ─────────────────────────────────────────────
+  // ── Step rows (collapsed header + expandable body) ───────
   stepsList: {
     marginTop: -spacing.xs,
   },
   rowWrapper: {
-    height: ROW_HEIGHT,
+    // collapsed: this 8px gap + the 48px card = ROW_HEIGHT
     paddingBottom: spacing.sm,
   },
-  stepRow: {
-    flex: 1,
-    flexDirection: rtl.row,
-    alignItems: "center",
-    gap: spacing.sm,
-    paddingHorizontal: spacing.md,
+  stepCard: {
+    backgroundColor: colors.surface,
     borderRadius: radius.md,
     borderWidth: 1,
     borderColor: colors.border,
     ...shadows.card,
   },
-  stepRowActive: {
+  stepCardExpanded: {
+    borderColor: colors.expandedBorder,
+  },
+  stepCardActive: {
     borderColor: colors.primary,
-    borderWidth: 2,
+  },
+  stepCardInner: {
+    overflow: "hidden",
+    borderRadius: radius.md - 1,
+  },
+  stepRow: {
+    height: CARD_HEIGHT - 2, // minus the card's 1px borders
+    flexDirection: rtl.row,
+    alignItems: "center",
+    gap: spacing.sm,
+    paddingHorizontal: spacing.md,
+  },
+  stepRowExpanded: {
     backgroundColor: colors.panel,
   },
   dragHandle: {
@@ -220,6 +232,19 @@ export const styles = StyleSheet.create({
     width: 10,
     height: 10,
     borderRadius: radius.pill,
+  },
+  stepNumberBadge: {
+    width: 24,
+    height: 24,
+    alignItems: "center",
+    justifyContent: "center",
+    borderRadius: radius.pill,
+    backgroundColor: colors.primary,
+  },
+  stepNumberText: {
+    fontFamily: fonts.bold,
+    fontSize: 12,
+    color: colors.onPrimary,
   },
   stepName: {
     fontFamily: fonts.medium,
@@ -238,6 +263,13 @@ export const styles = StyleSheet.create({
   stepPillText: {
     fontFamily: fonts.bold,
     fontSize: 11,
+  },
+  stepBody: {
+    padding: spacing.md,
+    gap: spacing.md,
+    backgroundColor: colors.panel,
+    borderTopWidth: 1,
+    borderTopColor: colors.panelBorder,
   },
 
   // ── Confirm bar (shown after reordering) ──────────────────

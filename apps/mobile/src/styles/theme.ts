@@ -37,6 +37,7 @@ export const colors = {
   // tinted panels (order summary, etc.)
   panel: "#EEF5FB",
   panelBorder: "#DCE8F3",
+  expandedBorder: "#A9C8E4",
 
   // production step rows (order detail)
   step: {
