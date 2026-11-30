@@ -1,175 +1,185 @@
-import { StyleSheet } from "react-native";
+import { I18nManager, StyleSheet } from "react-native";
 
-import { colors, fonts, radius, rtl, spacing } from "@/styles/theme";
+import { fonts, radius, spacing } from "@/styles/theme";
+
+// Direction-agnostic: works whether the app is in RTL mode or not
+const row: "row" | "row-reverse" = I18nManager.isRTL ? "row" : "row-reverse";
+
+// Values from the Figma panel
+export const palette = {
+  bg: "rgba(255, 251, 235, 0.7)", // FFFBEB 70%
+  border: "rgba(252, 211, 77, 0.22)", // FCD34D 22%
+  divider: "rgba(252, 211, 77, 0.5)",
+  amber: "#FCD34D",
+  accent: "#D97706", // active tab
+  dot: "#C2652A",
+  textDark: "#451A03",
+  textMuted: "#605850",
+  white: "#FFFFFF",
+  tabBorder: "#E2E8F0",
+  badgeBg: "#F1F5F9",
+};
 
 export const styles = StyleSheet.create({
   wrapper: {
     width: "100%",
-    alignItems: rtl.alignStart,
-    backgroundColor: colors.warning.dropdownBg,
+    backgroundColor: palette.bg,
+    borderWidth: 1,
+    borderColor: palette.border,
     borderRadius: radius.md,
     padding: spacing.sm,
     gap: spacing.sm,
   },
+
+  // ── Header (title + chevron, no icon) ─────────────────────
   header: {
     width: "100%",
-    flexDirection: rtl.row,
+    flexDirection: row,
     alignItems: "center",
     justifyContent: "space-between",
     gap: spacing.sm,
-    paddingHorizontal: spacing.md,
-    paddingVertical: 8,
-    backgroundColor: colors.warning.bg,
-    borderWidth: 1,
-    borderColor: colors.warning.border,
-    borderRadius: radius.sm,
-  },
-  headerTitleRow: {
-    flex: 1,
-    minWidth: 0,
-    flexDirection: rtl.row,
-    alignItems: "center",
-    justifyContent: "flex-start",
-    gap: 6,
+    paddingHorizontal: spacing.sm,
+    paddingVertical: 4,
   },
   headerTitle: {
-    flexShrink: 1,
+    flex: 1,
     fontFamily: fonts.bold,
-    fontSize: 11,
-    color: colors.warning.title,
-    textAlign: "right",
+    fontSize: 12,
+    color: palette.textDark,
+    textAlign: "auto", // was "right"
     writingDirection: "rtl",
   },
-  chevron: {
-    flexShrink: 0,
-  },
+  chevron: { flexShrink: 0 },
 
   // ── Selected chips (with remove button) ───────────────────
   selectedWrap: {
     width: "100%",
-    flexDirection: rtl.row,
+    flexDirection: row,
     flexWrap: "wrap",
     gap: 6,
-    paddingHorizontal: 2,
   },
   selectedChip: {
-    flexDirection: rtl.row,
+    flexDirection: row,
     alignItems: "center",
     gap: 5,
     paddingHorizontal: 8,
     paddingVertical: 3,
     borderRadius: radius.pill,
-    backgroundColor: colors.surface,
+    backgroundColor: palette.white,
     borderWidth: 1,
-    borderColor: colors.warning.itemBorder,
+    borderColor: palette.amber,
   },
   selectedChipText: {
     fontFamily: fonts.bold,
     fontSize: 11,
-    color: colors.warning.text,
+    color: palette.textDark,
     textAlign: "right",
     writingDirection: "rtl",
   },
 
-  // ── Level 1: Parent material groups (أزرار / سحابات / كتان) ─
-  groupList: {
+  // ── Tabs (material groups) ────────────────────────────────
+  tabsRow: {
     width: "100%",
+    flexDirection: row,
+    flexWrap: "wrap",
     gap: 6,
+    paddingBottom: spacing.sm,
+    borderBottomWidth: 1,
+    borderBottomColor: palette.divider,
   },
-  groupBlock: {
-    width: "100%",
-    gap: 5,
-  },
-  groupRow: {
-    width: "100%",
-    minHeight: 36,
-    flexDirection: rtl.row,
+  tab: {
+    flexDirection: row,
     alignItems: "center",
-    justifyContent: "space-between",
+    gap: 6,
     paddingHorizontal: 10,
-    paddingVertical: 7,
-    borderRadius: radius.sm,
-    backgroundColor: colors.surface,
+    paddingVertical: 5,
+    borderRadius: radius.pill,
+    backgroundColor: palette.white,
     borderWidth: 1,
-    borderColor: colors.warning.border,
-    gap: spacing.sm,
+    borderColor: palette.tabBorder,
   },
-  groupRight: {
-    flex: 1,
-    minWidth: 0,
-    flexDirection: rtl.row,
-    alignItems: "center",
-    justifyContent: "flex-start",
-    gap: 6,
+  tabActive: {
+    backgroundColor: palette.accent,
+    borderColor: palette.accent,
   },
-  groupTitle: {
-    flexShrink: 1,
+  tabDisabled: { opacity: 0.55 },
+  tabText: {
     fontFamily: fonts.bold,
-    fontSize: 12,
-    color: colors.warning.text,
-    textAlign: "right",
+    fontSize: 11,
+    color: palette.textMuted,
     writingDirection: "rtl",
   },
-  groupCount: {
-    fontFamily: fonts.regular,
-    fontSize: 10.5,
-    color: colors.textMuted,
+  tabTextActive: { color: palette.white },
+  badge: {
+    minWidth: 16,
+    height: 16,
+    paddingHorizontal: 3,
+    borderRadius: radius.pill,
+    backgroundColor: palette.badgeBg,
+    alignItems: "center",
+    justifyContent: "center",
   },
+  badgeActive: { backgroundColor: "rgba(255, 255, 255, 0.3)" },
+  badgeText: {
+    fontFamily: fonts.bold,
+    fontSize: 9,
+    color: palette.textMuted,
+  },
+  badgeTextActive: { color: palette.white },
 
-  // ── Level 2: Colors list under the clicked group ──────────
-  colorsList: {
+  // ── Options list under the active tab ─────────────────────
+  optionsList: {
     width: "100%",
-    paddingRight: 14,
-    gap: 5,
+    gap: 6,
   },
   optionRow: {
     width: "100%",
-    minHeight: 34,
-    flexDirection: rtl.row,
+    minHeight: 40,
+    flexDirection: row,
     alignItems: "center",
     justifyContent: "space-between",
-    paddingHorizontal: 10,
-    paddingVertical: 6,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
     borderRadius: radius.sm,
-    backgroundColor: colors.surface,
+    backgroundColor: palette.white,
     borderWidth: 1,
     borderColor: "transparent",
     gap: spacing.sm,
   },
   optionRowActive: {
-    borderColor: colors.warning.itemBorder,
+    borderColor: palette.amber,
   },
   optionRight: {
     flex: 1,
     minWidth: 0,
-    flexDirection: rtl.row,
+    flexDirection: row,
     alignItems: "center",
     justifyContent: "flex-start",
-    gap: 6,
+    gap: 8,
   },
   dot: {
     width: 6,
     height: 6,
     borderRadius: radius.pill,
-    backgroundColor: colors.warning.dot,
+    backgroundColor: palette.dot,
     flexShrink: 0,
   },
   optionLabel: {
     flexShrink: 1,
     fontFamily: fonts.regular,
-    fontSize: 12,
-    color: colors.textSecondary,
+    fontSize: 13,
+    color: palette.textMuted,
     textAlign: "right",
     writingDirection: "rtl",
   },
   optionLabelActive: {
     fontFamily: fonts.bold,
-    color: colors.warning.text,
+    color: palette.textDark,
   },
   optionMeta: {
     flexShrink: 0,
     fontFamily: fonts.regular,
     fontSize: 10,
-    color: colors.textMuted,
+    color: palette.textMuted,
   },
 });
