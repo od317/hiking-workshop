@@ -7,14 +7,13 @@ export const styles = StyleSheet.create({
     flexDirection: rtl.row,
     alignItems: "center",
     gap: spacing.md,
-    paddingHorizontal: spacing.xl,
-    paddingBottom: spacing.lg,
+    paddingHorizontal: spacing.lg,
+    paddingBottom: spacing.md,
     backgroundColor: colors.headerBackground,
     borderBottomWidth: 1,
-    borderBottomColor: colors.border,
+    borderBottomColor: colors.headerBorder,
   },
   title: {
     ...typography.screenTitle,
-    color: colors.textPrimary,
   },
 });

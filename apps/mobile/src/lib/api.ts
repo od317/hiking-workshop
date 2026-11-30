@@ -237,3 +237,36 @@ export interface Pattern {
   note?: string | null;
   createdAt: string;
 }
+
+export interface OrderMaterialBreakdown {
+  id: string;
+  color: string;
+  size?: string | null;
+  quantity: string | number;
+}
+
+export interface OrderMaterial {
+  id: string;
+  orderId: string;
+  kind: MaterialKind;
+  materialId?: string | null;
+  clothMaterialId?: string | null;
+  material?: Pick<Material, "id" | "name" | "color" | "unit"> | null;
+  customName?: string | null;
+  customColor?: string | null;
+  quantity: string | number;
+  unit: string;
+  note?: string | null;
+  breakdowns?: OrderMaterialBreakdown[];
+}
+
+export interface OrderMaterialBreakdown {
+  id: string;
+  color: string;
+  size?: string | null;
+  clothColor?: string | null;
+  qtyPerPiece?: string | number | null;
+  quantity: string | number;
+  attachmentId?: string | null;
+  attachment?: { id: string; key: string; url?: string } | null;
+}

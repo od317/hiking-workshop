@@ -1,0 +1,175 @@
+import { StyleSheet } from "react-native";
+
+import { colors, fonts, radius, rtl, spacing } from "@/styles/theme";
+
+export const styles = StyleSheet.create({
+  wrapper: {
+    width: "100%",
+    alignItems: rtl.alignStart,
+    backgroundColor: colors.warning.dropdownBg,
+    borderRadius: radius.md,
+    padding: spacing.sm,
+    gap: spacing.sm,
+  },
+  header: {
+    width: "100%",
+    flexDirection: rtl.row,
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: spacing.sm,
+    paddingHorizontal: spacing.md,
+    paddingVertical: 8,
+    backgroundColor: colors.warning.bg,
+    borderWidth: 1,
+    borderColor: colors.warning.border,
+    borderRadius: radius.sm,
+  },
+  headerTitleRow: {
+    flex: 1,
+    minWidth: 0,
+    flexDirection: rtl.row,
+    alignItems: "center",
+    justifyContent: "flex-start",
+    gap: 6,
+  },
+  headerTitle: {
+    flexShrink: 1,
+    fontFamily: fonts.bold,
+    fontSize: 11,
+    color: colors.warning.title,
+    textAlign: "right",
+    writingDirection: "rtl",
+  },
+  chevron: {
+    flexShrink: 0,
+  },
+
+  // ── Selected chips (with remove button) ───────────────────
+  selectedWrap: {
+    width: "100%",
+    flexDirection: rtl.row,
+    flexWrap: "wrap",
+    gap: 6,
+    paddingHorizontal: 2,
+  },
+  selectedChip: {
+    flexDirection: rtl.row,
+    alignItems: "center",
+    gap: 5,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: radius.pill,
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.warning.itemBorder,
+  },
+  selectedChipText: {
+    fontFamily: fonts.bold,
+    fontSize: 11,
+    color: colors.warning.text,
+    textAlign: "right",
+    writingDirection: "rtl",
+  },
+
+  // ── Level 1: Parent material groups (أزرار / سحابات / كتان) ─
+  groupList: {
+    width: "100%",
+    gap: 6,
+  },
+  groupBlock: {
+    width: "100%",
+    gap: 5,
+  },
+  groupRow: {
+    width: "100%",
+    minHeight: 36,
+    flexDirection: rtl.row,
+    alignItems: "center",
+    justifyContent: "space-between",
+    paddingHorizontal: 10,
+    paddingVertical: 7,
+    borderRadius: radius.sm,
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.warning.border,
+    gap: spacing.sm,
+  },
+  groupRight: {
+    flex: 1,
+    minWidth: 0,
+    flexDirection: rtl.row,
+    alignItems: "center",
+    justifyContent: "flex-start",
+    gap: 6,
+  },
+  groupTitle: {
+    flexShrink: 1,
+    fontFamily: fonts.bold,
+    fontSize: 12,
+    color: colors.warning.text,
+    textAlign: "right",
+    writingDirection: "rtl",
+  },
+  groupCount: {
+    fontFamily: fonts.regular,
+    fontSize: 10.5,
+    color: colors.textMuted,
+  },
+
+  // ── Level 2: Colors list under the clicked group ──────────
+  colorsList: {
+    width: "100%",
+    paddingRight: 14,
+    gap: 5,
+  },
+  optionRow: {
+    width: "100%",
+    minHeight: 34,
+    flexDirection: rtl.row,
+    alignItems: "center",
+    justifyContent: "space-between",
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: radius.sm,
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: "transparent",
+    gap: spacing.sm,
+  },
+  optionRowActive: {
+    borderColor: colors.warning.itemBorder,
+  },
+  optionRight: {
+    flex: 1,
+    minWidth: 0,
+    flexDirection: rtl.row,
+    alignItems: "center",
+    justifyContent: "flex-start",
+    gap: 6,
+  },
+  dot: {
+    width: 6,
+    height: 6,
+    borderRadius: radius.pill,
+    backgroundColor: colors.warning.dot,
+    flexShrink: 0,
+  },
+  optionLabel: {
+    flexShrink: 1,
+    fontFamily: fonts.regular,
+    fontSize: 12,
+    color: colors.textSecondary,
+    textAlign: "right",
+    writingDirection: "rtl",
+  },
+  optionLabelActive: {
+    fontFamily: fonts.bold,
+    color: colors.warning.text,
+  },
+  optionMeta: {
+    flexShrink: 0,
+    fontFamily: fonts.regular,
+    fontSize: 10,
+    color: colors.textMuted,
+  },
+});

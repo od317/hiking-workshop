@@ -1,0 +1,1114 @@
+import { useEffect, useMemo, useRef, useState } from "react";
+import {
+  ActivityIndicator,
+  Alert,
+  Image,
+  Keyboard,
+  Modal,
+  Platform,
+  Pressable,
+  ScrollView,
+  Text,
+  TextInput,
+  View,
+} from "react-native";
+import { useLocalSearchParams, useRouter } from "expo-router";
+import { Ionicons } from "@expo/vector-icons";
+import * as ImagePicker from "expo-image-picker";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+
+import { ScreenHeader } from "@/components/ScreenHeader";
+import {
+  Attachment,
+  Material,
+  OrderDetail,
+  OrderMaterial,
+  ProductionBoard,
+} from "@/lib/api";
+import { API_URL, ApiError, apiFetch } from "@/lib/api-client";
+import { uploadAttachment } from "@/lib/upload-attachment";
+import { styles } from "@/styles/fabric-form.styles";
+import { colors, spacing } from "@/styles/theme";
+import {
+  ColorLinkDropdown,
+  ColorLinkGroup,
+  ColorLinkOption,
+} from "@/components/color-link-dropdown";
+
+const DEFAULT_SIZES = ["L", "M", "S", "XL", "XXL"];
+const MAX_NOTE_LENGTH = 250;
+
+const SUGGESTED_NOTES = [
+  "مراجعة الياقة",
+  "مطابق للجدول القياسي",
+  "زيادة خياطة 1.5 سم",
+];
+
+const COMMON_COLORS = ["اسود", "بيج", "أبيض", "كحلي", "رمادي", "أحمر"];
+
+const COLOR_SWATCHES: Record<string, string> = {
+  اسود: "#1E293B",
+  أسود: "#1E293B",
+  الاسود: "#1E293B",
+  الأسود: "#1E293B",
+  بيج: "#D6C3A5",
+  البيج: "#D6C3A5",
+  ابيض: "#FFFFFF",
+  أبيض: "#FFFFFF",
+  الابيض: "#FFFFFF",
+  الأبيض: "#FFFFFF",
+  كحلي: "#1E3A8A",
+  الكحلي: "#1E3A8A",
+  رمادي: "#6B7280",
+  الرمادي: "#6B7280",
+  احمر: "#DC2626",
+  أحمر: "#DC2626",
+  الاحمر: "#DC2626",
+  الأحمر: "#DC2626",
+};
+
+function getSwatchColor(name: string) {
+  return COLOR_SWATCHES[name.trim()] ?? colors.primary;
+}
+
+function digitsOnly(v: string) {
+  let out = "";
+  for (const ch of v) {
+    if (ch >= "0" && ch <= "9") out += ch;
+  }
+  return out;
+}
+
+interface SizeEntry {
+  size: string;
+  quantity: string;
+}
+
+interface ColorDraft {
+  id: string;
+  color: string;
+  sizes: SizeEntry[];
+  existingAttachmentId: string | null;
+  existingPhotoUrl: string | null;
+  pendingUris: string[];
+  linkedBreakdownIds: string[];
+}
+
+function createEmptyDraft(id: string): ColorDraft {
+  return {
+    id,
+    color: "",
+    sizes: DEFAULT_SIZES.map((s) => ({ size: s, quantity: "" })),
+    existingAttachmentId: null,
+    existingPhotoUrl: null,
+    pendingUris: [],
+    linkedBreakdownIds: [],
+  };
+}
+
+function getAttachmentUrl(att?: { id: string; url?: string } | null) {
+  if (!att) return null;
+  if (att.url) {
+    return att.url.startsWith("http") ? att.url : `${API_URL}${att.url}`;
+  }
+  return `${API_URL}/attachments/${att.id}/file`;
+}
+
+export default function FabricFormScreen() {
+  const {
+    id: orderId,
+    materialId,
+    color: focusColorParam,
+  } = useLocalSearchParams<{
+    id: string;
+    materialId?: string;
+    color?: string;
+  }>();
+
+  const isEdit = Boolean(materialId);
+  const router = useRouter();
+  const qc = useQueryClient();
+  const insets = useSafeAreaInsets();
+  const initialLinkedIdsRef = useRef<Set<string>>(new Set());
+  const [keyboardOpen, setKeyboardOpen] = useState(false);
+  const [hydrated, setHydrated] = useState(false);
+  const [linksHydrated, setLinksHydrated] = useState(false);
+  const { data: accessories = [], isFetched: accessoriesFetched } = useQuery({
+    queryKey: ["order-materials", orderId, "ACCESSORY"],
+    queryFn: () =>
+      apiFetch<OrderMaterial[]>(`/orders/${orderId}/materials?kind=ACCESSORY`),
+    enabled: Boolean(orderId),
+  });
+  const [fabricName, setFabricName] = useState("");
+  const [selectedCatalogId, setSelectedCatalogId] = useState<string | null>(
+    null,
+  );
+  const [drafts, setDrafts] = useState<ColorDraft[]>(() => [
+    createEmptyDraft("draft-0"),
+  ]);
+  const [activeIdx, setActiveIdx] = useState(0);
+  const [newSizeInput, setNewSizeInput] = useState("");
+  const [note, setNote] = useState("");
+  const [accPickerExpanded, setAccPickerExpanded] = useState(true);
+  const [colorModalOpen, setColorModalOpen] = useState(false);
+
+  useEffect(() => {
+    const showEvent =
+      Platform.OS === "ios" ? "keyboardWillShow" : "keyboardDidShow";
+    const hideEvent =
+      Platform.OS === "ios" ? "keyboardWillHide" : "keyboardDidHide";
+
+    const showSub = Keyboard.addListener(showEvent, () =>
+      setKeyboardOpen(true),
+    );
+    const hideSub = Keyboard.addListener(hideEvent, () =>
+      setKeyboardOpen(false),
+    );
+
+    return () => {
+      showSub.remove();
+      hideSub.remove();
+    };
+  }, []);
+
+  const { data: order, isLoading: orderLoading } = useQuery({
+    queryKey: ["order", orderId],
+    queryFn: () => apiFetch<OrderDetail>(`/orders/${orderId}`),
+    enabled: Boolean(orderId),
+  });
+
+  const { data: fabrics = [], isLoading: fabricsLoading } = useQuery({
+    queryKey: ["order-materials", orderId, "FABRIC"],
+    queryFn: () =>
+      apiFetch<OrderMaterial[]>(`/orders/${orderId}/materials?kind=FABRIC`),
+    enabled: Boolean(orderId),
+  });
+
+  const { data: catalogFabrics = [] } = useQuery({
+    queryKey: ["materials", "FABRIC"],
+    queryFn: () => apiFetch<Material[]>(`/materials?kind=FABRIC`),
+  });
+
+  const { data: board } = useQuery({
+    queryKey: ["production", orderId],
+    queryFn: () => apiFetch<ProductionBoard>(`/orders/${orderId}/production`),
+    enabled: Boolean(orderId),
+  });
+
+  const cutMap = useMemo(() => {
+    const map = new Map<string, number>();
+    for (const l of board?.lines ?? []) {
+      map.set(
+        `${l.color.trim().toLowerCase()}|${l.size.trim().toLowerCase()}`,
+        l.cutQty,
+      );
+    }
+    return map;
+  }, [board]);
+
+  const targetMaterial = useMemo(
+    () =>
+      materialId ? (fabrics.find((f) => f.id === materialId) ?? null) : null,
+    [fabrics, materialId],
+  );
+
+  // Hydrate all colors of the fabric when editing
+  useEffect(() => {
+    if (!isEdit || !targetMaterial || hydrated) return;
+
+    setFabricName(
+      targetMaterial.material?.name ?? targetMaterial.customName ?? "",
+    );
+    setSelectedCatalogId(targetMaterial.materialId ?? null);
+    setNote(targetMaterial.note ?? "");
+
+    const byColor = new Map<string, ColorDraft>();
+    for (const b of targetMaterial.breakdowns ?? []) {
+      const clean = b.color.trim();
+      const key = clean.toLowerCase();
+      const existing = byColor.get(key) ?? {
+        id: `edit-${byColor.size}`,
+        color: clean,
+        sizes: [],
+        existingAttachmentId: null,
+        existingPhotoUrl: null,
+        pendingUris: [],
+        linkedBreakdownIds: [],
+      };
+      existing.sizes.push({
+        size: b.size ?? "",
+        quantity: String(b.quantity),
+      });
+      if (!existing.existingAttachmentId && b.attachmentId) {
+        existing.existingAttachmentId = b.attachmentId;
+        existing.existingPhotoUrl = getAttachmentUrl(b.attachment);
+      }
+      byColor.set(key, existing);
+    }
+
+    const loadedDrafts = [...byColor.values()];
+    if (loadedDrafts.length > 0) {
+      setDrafts(loadedDrafts);
+      if (focusColorParam) {
+        const targetLower = decodeURIComponent(focusColorParam)
+          .trim()
+          .toLowerCase();
+        const foundIdx = loadedDrafts.findIndex(
+          (d) => d.color.toLowerCase() === targetLower,
+        );
+        if (foundIdx !== -1) setActiveIdx(foundIdx);
+      }
+    }
+
+    setHydrated(true);
+  }, [isEdit, targetMaterial, focusColorParam, hydrated]);
+
+  // Flatten existing accessories from the order (if any)
+  const allAccessoryVariants = useMemo(() => {
+    return accessories.flatMap((om) =>
+      (om.breakdowns ?? []).map((b) => ({
+        breakdown: b,
+        materialName: om.material?.name ?? om.customName ?? "إكسسوار",
+        unit: om.unit,
+      })),
+    );
+  }, [accessories]);
+  const activeDraft = drafts[activeIdx] ?? drafts[0];
+
+  const accessoryGroups = useMemo<ColorLinkGroup[]>(() => {
+    return accessories
+      .filter((om) => (om.breakdowns ?? []).length > 0)
+      .map((om) => ({
+        id: om.id,
+        title: om.material?.name ?? om.customName ?? "إكسسوار",
+        options: (om.breakdowns ?? []).map((b) => {
+          const otherDraftMatch = drafts.find(
+            (d, idx) =>
+              idx !== activeIdx && d.linkedBreakdownIds.includes(b.id),
+          );
+          const existingOtherCloth =
+            !otherDraftMatch &&
+            b.clothColor &&
+            b.clothColor.trim().toLowerCase() !==
+              activeDraft.color.trim().toLowerCase()
+              ? b.clothColor
+              : null;
+
+          const meta = otherDraftMatch
+            ? `محدد لـ ${otherDraftMatch.color || "لون آخر"}`
+            : existingOtherCloth
+              ? `مرتبط بـ ${existingOtherCloth}`
+              : null;
+
+          return {
+            id: b.id,
+            label: b.color,
+            meta,
+          };
+        }),
+      }));
+  }, [accessories, drafts, activeIdx, activeDraft.color]);
+
+  // Hydrate pre-linked accessories per fabric color when editing
+  useEffect(() => {
+    if (!isEdit || !hydrated || !accessoriesFetched || linksHydrated) return;
+
+    const initialSet = new Set<string>();
+    setDrafts((prev) =>
+      prev.map((d) => {
+        const colorLower = d.color.trim().toLowerCase();
+        const linked = allAccessoryVariants
+          .filter(
+            (v) => v.breakdown.clothColor?.trim().toLowerCase() === colorLower,
+          )
+          .map((v) => v.breakdown.id);
+        for (const id of linked) initialSet.add(id);
+        return { ...d, linkedBreakdownIds: linked };
+      }),
+    );
+
+    if (initialSet.size > 0) setAccPickerExpanded(true);
+    initialLinkedIdsRef.current = initialSet;
+    setLinksHydrated(true);
+  }, [
+    isEdit,
+    hydrated,
+    accessoriesFetched,
+    linksHydrated,
+    allAccessoryVariants,
+  ]);
+
+  const updateActiveDraft = (updater: (prev: ColorDraft) => ColorDraft) => {
+    setDrafts((prev) =>
+      prev.map((d, idx) => (idx === activeIdx ? updater(d) : d)),
+    );
+  };
+
+  const handleAddAnotherColor = () => {
+    if (!activeDraft.color.trim()) {
+      Alert.alert(
+        "أدخل اللون",
+        "يرجى إدخال اسم اللون الحالي قبل إضافة لون آخر",
+      );
+      return;
+    }
+    const nextId = `draft-${Date.now()}`;
+    setDrafts((prev) => [...prev, createEmptyDraft(nextId)]);
+    setActiveIdx(drafts.length);
+  };
+
+  const handleRemoveDraftColor = (idx: number) => {
+    if (drafts.length <= 1) return;
+    const target = drafts[idx];
+    const hasCut = target.sizes.some(
+      (s) =>
+        (cutMap.get(
+          `${target.color.trim().toLowerCase()}|${s.size.trim().toLowerCase()}`,
+        ) ?? 0) > 0,
+    );
+    if (hasCut) {
+      Alert.alert("لا يمكن الحذف", "تم قص قطع من هذا اللون");
+      return;
+    }
+    setDrafts((prev) => prev.filter((_, i) => i !== idx));
+    setActiveIdx((curr) => (curr >= idx ? Math.max(0, curr - 1) : curr));
+  };
+
+  const pickImages = async (fromCamera: boolean) => {
+    const perm = fromCamera
+      ? await ImagePicker.requestCameraPermissionsAsync()
+      : await ImagePicker.requestMediaLibraryPermissionsAsync();
+
+    if (!perm.granted) {
+      Alert.alert("صلاحية مطلوبة", "يرجى السماح بالوصول للكاميرا أو المعرض");
+      return;
+    }
+
+    const result = fromCamera
+      ? await ImagePicker.launchCameraAsync({
+          mediaTypes: ["images"],
+          quality: 0.7,
+        })
+      : await ImagePicker.launchImageLibraryAsync({
+          mediaTypes: ["images"],
+          allowsMultipleSelection: true,
+          quality: 0.7,
+        });
+
+    if (!result.canceled && result.assets.length > 0) {
+      const uris = result.assets.map((a) => a.uri).filter(Boolean);
+      updateActiveDraft((d) => ({
+        ...d,
+        pendingUris: [...d.pendingUris, ...uris],
+      }));
+    }
+  };
+
+  const openPhotoSourceMenu = () => {
+    Keyboard.dismiss();
+    Alert.alert("صورة اللون", "اختر المصدر", [
+      { text: "اختيار من المعرض", onPress: () => pickImages(false) },
+      { text: "التقاط بالكاميرا", onPress: () => pickImages(true) },
+      { text: "إلغاء", style: "cancel" },
+    ]);
+  };
+
+  const handleAddSize = () => {
+    const clean = newSizeInput.trim();
+    if (!clean) return;
+    if (
+      activeDraft.sizes.some(
+        (s) => s.size.toLowerCase() === clean.toLowerCase(),
+      )
+    ) {
+      Alert.alert("المقاس موجود", "هذا المقاس مضاف مسبقاً");
+      return;
+    }
+    updateActiveDraft((d) => ({
+      ...d,
+      sizes: [...d.sizes, { size: clean, quantity: "" }],
+    }));
+    setNewSizeInput("");
+  };
+
+  const handleRemoveSize = (sizeIdx: number) => {
+    const target = activeDraft.sizes[sizeIdx];
+    const cutQty =
+      cutMap.get(
+        `${activeDraft.color.trim().toLowerCase()}|${target.size.trim().toLowerCase()}`,
+      ) ?? 0;
+    if (cutQty > 0) {
+      Alert.alert("لا يمكن الحذف", `تم قص ${cutQty} قطعة من هذا المقاس`);
+      return;
+    }
+    updateActiveDraft((d) => ({
+      ...d,
+      sizes: d.sizes.filter((_, i) => i !== sizeIdx),
+    }));
+  };
+
+  const toggleAccessoryLinkForActiveColor = (breakdownId: string) => {
+    setDrafts((prev) =>
+      prev.map((d, idx) => {
+        if (idx === activeIdx) {
+          const exists = d.linkedBreakdownIds.includes(breakdownId);
+          return {
+            ...d,
+            linkedBreakdownIds: exists
+              ? d.linkedBreakdownIds.filter((id) => id !== breakdownId)
+              : [...d.linkedBreakdownIds, breakdownId],
+          };
+        }
+        // Ensure each accessory breakdown links to one cloth color at a time
+        return {
+          ...d,
+          linkedBreakdownIds: d.linkedBreakdownIds.filter(
+            (id) => id !== breakdownId,
+          ),
+        };
+      }),
+    );
+  };
+
+  const appendSuggestedNote = (suggestion: string) => {
+    setNote((prev) => {
+      const trimmed = prev.trim();
+      const next = trimmed ? `${trimmed}، ${suggestion}` : suggestion;
+      return next.slice(0, MAX_NOTE_LENGTH);
+    });
+  };
+
+  const saveFabric = useMutation({
+    mutationFn: async () => {
+      const cleanName = fabricName.trim();
+      if (!cleanName) throw new Error("يرجى إدخال اسم القماش");
+
+      const seenColors = new Set<string>();
+      const allBreakdowns: Array<{
+        color: string;
+        size: string;
+        quantity: number;
+        attachmentId: string | null;
+      }> = [];
+
+      for (const d of drafts) {
+        const cleanColor = d.color.trim();
+        if (!cleanColor) throw new Error("يرجى إدخال اسم لكل لون مضاف");
+
+        const colorKey = cleanColor.toLowerCase();
+        if (seenColors.has(colorKey)) {
+          throw new Error(`اللون "${cleanColor}" مكرر`);
+        }
+        seenColors.add(colorKey);
+
+        const validSizes = d.sizes.filter(
+          (s) => s.size.trim() && Number(s.quantity) > 0,
+        );
+        if (validSizes.length === 0) {
+          throw new Error(
+            `يرجى إدخال كمية لمقاس واحد على الأقل للون ${cleanColor}`,
+          );
+        }
+
+        for (const s of validSizes) {
+          const cutQty =
+            cutMap.get(`${colorKey}|${s.size.trim().toLowerCase()}`) ?? 0;
+          if (Number(s.quantity) < cutQty) {
+            throw new Error(
+              `كمية المقاس ${s.size} للون ${cleanColor} لا يمكن أن تقل عن الكمية المقصوصة (${cutQty})`,
+            );
+          }
+          allBreakdowns.push({
+            color: cleanColor,
+            size: s.size.trim(),
+            quantity: Number(s.quantity),
+            attachmentId: d.existingAttachmentId,
+          });
+        }
+      }
+
+      let savedMaterial: OrderMaterial;
+
+      if (isEdit && targetMaterial) {
+        savedMaterial = await apiFetch<OrderMaterial>(
+          `/orders/${orderId}/materials/${targetMaterial.id}`,
+          {
+            method: "PATCH",
+            body: {
+              ...(!targetMaterial.materialId ? { customName: cleanName } : {}),
+              note: note.trim() || null,
+              breakdowns: allBreakdowns,
+            },
+          },
+        );
+      } else {
+        const sameFabric = fabrics.find(
+          (f) =>
+            (f.material?.name ?? f.customName ?? "").trim().toLowerCase() ===
+            cleanName.toLowerCase(),
+        );
+
+        if (sameFabric) {
+          const preserved = (sameFabric.breakdowns ?? [])
+            .filter((b) => !seenColors.has(b.color.trim().toLowerCase()))
+            .map((b) => ({
+              color: b.color,
+              size: b.size,
+              quantity: Number(b.quantity),
+              attachmentId: b.attachmentId ?? null,
+            }));
+
+          savedMaterial = await apiFetch<OrderMaterial>(
+            `/orders/${orderId}/materials/${sameFabric.id}`,
+            {
+              method: "PATCH",
+              body: {
+                note: note.trim() || sameFabric.note || null,
+                breakdowns: [...preserved, ...allBreakdowns],
+              },
+            },
+          );
+        } else {
+          savedMaterial = await apiFetch<OrderMaterial>(
+            `/orders/${orderId}/materials`,
+            {
+              method: "POST",
+              body: selectedCatalogId
+                ? {
+                    kind: "FABRIC",
+                    materialId: selectedCatalogId,
+                    deductFromStock: true,
+                    note: note.trim() || undefined,
+                    breakdowns: allBreakdowns,
+                  }
+                : {
+                    kind: "FABRIC",
+                    customName: cleanName,
+                    unit: "متر",
+                    note: note.trim() || undefined,
+                    breakdowns: allBreakdowns,
+                  },
+            },
+          );
+        }
+      }
+
+      // Upload first new local image per color draft
+      for (const d of drafts) {
+        if (d.pendingUris.length > 0) {
+          try {
+            const uploaded = (await uploadAttachment(
+              d.pendingUris[0],
+              "ORDER_MATERIAL",
+              savedMaterial.id,
+            )) as Attachment;
+            await apiFetch(
+              `/orders/${orderId}/materials/${savedMaterial.id}/color-image`,
+              {
+                method: "PATCH",
+                body: { color: d.color.trim(), attachmentId: uploaded.id },
+              },
+            );
+          } catch {
+            // Keep saved fabric even if photo upload fails
+          }
+        }
+      }
+
+      // Sync accessory links across all color drafts
+      // Sync accessory color links for all fabric colors (works on both create & update)
+      const desiredLinkMap = new Map<string, string>(); // breakdownId -> clothColor
+      for (const d of drafts) {
+        for (const bId of d.linkedBreakdownIds) {
+          desiredLinkMap.set(bId, d.color.trim());
+        }
+      }
+
+      const draftColorSet = new Set(
+        drafts.map((d) => d.color.trim().toLowerCase()),
+      );
+
+      for (const v of allAccessoryVariants) {
+        const desiredColor = desiredLinkMap.get(v.breakdown.id) ?? null;
+        const currentColor = v.breakdown.clothColor?.trim() || null;
+        const wasLinkedHere =
+          initialLinkedIdsRef.current.has(v.breakdown.id) ||
+          (currentColor !== null &&
+            draftColorSet.has(currentColor.toLowerCase()));
+
+        if (desiredColor && desiredColor !== currentColor) {
+          await apiFetch(
+            `/orders/${orderId}/materials/breakdowns/${v.breakdown.id}`,
+            {
+              method: "PATCH",
+              body: { clothColor: desiredColor },
+            },
+          );
+        } else if (!desiredColor && wasLinkedHere && currentColor) {
+          await apiFetch(
+            `/orders/${orderId}/materials/breakdowns/${v.breakdown.id}`,
+            {
+              method: "PATCH",
+              body: { clothColor: null },
+            },
+          );
+        }
+      }
+    },
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["order-materials", orderId] });
+      qc.invalidateQueries({ queryKey: ["materials"] });
+      router.back();
+    },
+    onError: (err) => {
+      Alert.alert(
+        "خطأ",
+        err instanceof ApiError
+          ? err.message
+          : err instanceof Error
+            ? err.message
+            : "تعذر حفظ القماش",
+      );
+    },
+  });
+
+  if (orderLoading || (isEdit && fabricsLoading)) {
+    return (
+      <View style={styles.container}>
+        <ScreenHeader title={isEdit ? "تعديل قماش" : "إضافة قماش"} />
+        <ActivityIndicator
+          style={styles.loader}
+          size="large"
+          color={colors.primary}
+        />
+      </View>
+    );
+  }
+
+  const totalColorEntries = fabrics.reduce((acc, f) => {
+    const distinct = new Set((f.breakdowns ?? []).map((b) => b.color));
+    return acc + Math.max(1, distinct.size);
+  }, 0);
+  const attemptNumber = isEdit ? totalColorEntries : totalColorEntries + 1;
+
+  const displayOrderNumber = (order?.orderNumber ?? "—").replace(
+    /^ORD-/i,
+    "O-",
+  );
+
+  const activeColorDisplay = activeDraft.color.trim() || "المحدد";
+
+  const colorOptions = Array.from(
+    new Set([
+      ...COMMON_COLORS,
+      ...fabrics.flatMap((f) => (f.breakdowns ?? []).map((b) => b.color)),
+    ]),
+  );
+
+  return (
+    <View style={styles.container}>
+      <ScreenHeader title={isEdit ? "تعديل قماش" : "إضافة قماش"} />
+
+      <ScrollView
+        contentContainerStyle={[
+          styles.content,
+          keyboardOpen && { paddingBottom: spacing.xl },
+        ]}
+        keyboardShouldPersistTaps="handled"
+        automaticallyAdjustKeyboardInsets
+      >
+        {/* Top Banner */}
+        <View style={styles.banner}>
+          <Text style={styles.bannerOrder}>الطلب: {displayOrderNumber}</Text>
+          <View style={styles.bannerPill}>
+            <Text style={styles.bannerPillText}>محاولة #{attemptNumber}</Text>
+          </View>
+        </View>
+
+        {/* Card 1: Fabric Name + Color + Added Colors + Color Photos + Accessory Link */}
+        <View style={styles.card}>
+          {/* Fabric Name */}
+          <View style={styles.fieldBlock}>
+            <Text style={styles.cardTitle}>
+              اسم القماش <Text style={styles.requiredStar}>*</Text>
+            </Text>
+            <TextInput
+              style={styles.softInput}
+              placeholder="كتان تركي"
+              placeholderTextColor={colors.placeholder}
+              value={fabricName}
+              onChangeText={(t) => {
+                setFabricName(t);
+                if (selectedCatalogId) setSelectedCatalogId(null);
+              }}
+              textAlign="right"
+            />
+            {!isEdit && catalogFabrics.length > 0 ? (
+              <View style={styles.chipWrap}>
+                {catalogFabrics.map((m) => {
+                  const active = selectedCatalogId === m.id;
+                  return (
+                    <Pressable
+                      key={m.id}
+                      style={[styles.chip, active && styles.chipActive]}
+                      onPress={() => {
+                        setSelectedCatalogId(m.id);
+                        setFabricName(m.name);
+                      }}
+                    >
+                      <Text
+                        style={[
+                          styles.chipText,
+                          active && styles.chipTextActive,
+                        ]}
+                      >
+                        {m.name} ({m.currentStock} {m.unit})
+                      </Text>
+                    </Pressable>
+                  );
+                })}
+              </View>
+            ) : null}
+          </View>
+
+          {/* Color Input + "إضافة لون اخر" Button */}
+          <View style={styles.fieldBlock}>
+            <Text style={styles.cardTitle}>
+              اللون <Text style={styles.requiredStar}>*</Text>
+            </Text>
+
+            <View style={styles.colorActionRow}>
+              <View style={styles.colorSelectorRow}>
+                <TextInput
+                  style={styles.colorInputInner}
+                  placeholder="اسود"
+                  placeholderTextColor={colors.placeholder}
+                  value={activeDraft.color}
+                  onChangeText={(v) =>
+                    updateActiveDraft((d) => ({ ...d, color: v }))
+                  }
+                  textAlign="right"
+                />
+                <Pressable
+                  style={styles.colorChevronBtn}
+                  onPress={() => {
+                    Keyboard.dismiss();
+                    setColorModalOpen(true);
+                  }}
+                >
+                  <Ionicons
+                    name="chevron-back"
+                    size={18}
+                    color={colors.textSecondary}
+                  />
+                </Pressable>
+              </View>
+
+              <Pressable
+                style={styles.addAnotherColorBtn}
+                onPress={handleAddAnotherColor}
+              >
+                <Text style={styles.addAnotherColorText}>إضافة لون اخر</Text>
+              </Pressable>
+            </View>
+          </View>
+
+          {/* Added Colors Pills ("الالوان المضافة :") */}
+          {drafts.some((d) => d.color.trim().length > 0) ||
+          drafts.length > 1 ? (
+            <View style={styles.addedColorsRow}>
+              <Text style={styles.addedColorsLabel}>الالوان المضافة :</Text>
+              {drafts.map((d, idx) => {
+                const label = d.color.trim() || `لون ${idx + 1}`;
+                const isSelected = idx === activeIdx;
+                return (
+                  <Pressable
+                    key={d.id}
+                    style={[
+                      styles.colorPill,
+                      isSelected && styles.colorPillActive,
+                    ]}
+                    onPress={() => setActiveIdx(idx)}
+                  >
+                    <View
+                      style={[
+                        styles.colorSwatchDot,
+                        { backgroundColor: getSwatchColor(label) },
+                      ]}
+                    />
+                    <Text
+                      style={[
+                        styles.colorPillText,
+                        isSelected && styles.colorPillTextActive,
+                      ]}
+                    >
+                      {label}
+                    </Text>
+                    {drafts.length > 1 ? (
+                      <Pressable
+                        onPress={() => handleRemoveDraftColor(idx)}
+                        hitSlop={6}
+                      >
+                        <Ionicons
+                          name="close-circle"
+                          size={14}
+                          color={
+                            isSelected ? colors.onPrimary : colors.textMuted
+                          }
+                        />
+                      </Pressable>
+                    ) : null}
+                  </Pressable>
+                );
+              })}
+            </View>
+          ) : null}
+
+          {/* Photos for the Active Color */}
+          <View style={styles.fieldBlock}>
+            <Text style={styles.cardTitle}>
+              صور اللون {activeColorDisplay}{" "}
+              <Text style={styles.requiredStar}>*</Text>
+            </Text>
+
+            <View style={styles.photoGrid}>
+              {activeDraft.existingPhotoUrl ? (
+                <View style={styles.photoTile}>
+                  <Image
+                    source={{ uri: activeDraft.existingPhotoUrl }}
+                    style={styles.photoTileImg}
+                  />
+                  <Pressable
+                    style={styles.photoRemoveBadge}
+                    onPress={() =>
+                      updateActiveDraft((d) => ({
+                        ...d,
+                        existingPhotoUrl: null,
+                        existingAttachmentId: null,
+                      }))
+                    }
+                  >
+                    <Ionicons name="close" size={14} color={colors.onPrimary} />
+                  </Pressable>
+                </View>
+              ) : null}
+
+              {activeDraft.pendingUris.map((uri, idx) => (
+                <View key={`${uri}-${idx}`} style={styles.photoTile}>
+                  <Image source={{ uri }} style={styles.photoTileImg} />
+                  <Pressable
+                    style={styles.photoRemoveBadge}
+                    onPress={() =>
+                      updateActiveDraft((d) => ({
+                        ...d,
+                        pendingUris: d.pendingUris.filter((_, i) => i !== idx),
+                      }))
+                    }
+                  >
+                    <Ionicons name="close" size={14} color={colors.onPrimary} />
+                  </Pressable>
+                </View>
+              ))}
+
+              <Pressable
+                style={styles.addMoreTile}
+                onPress={openPhotoSourceMenu}
+              >
+                <Ionicons
+                  name="add-circle-outline"
+                  size={24}
+                  color={colors.primary}
+                />
+                <Text style={styles.addMoreText}>إضافة المزيد</Text>
+              </Pressable>
+            </View>
+          </View>
+
+          <ColorLinkDropdown
+            title="اختر لون الاكسسوار المناسب للون القماش"
+            groups={accessoryGroups}
+            selectedIds={activeDraft.linkedBreakdownIds}
+            onToggle={toggleAccessoryLinkForActiveColor}
+            onRemove={(breakdownId) =>
+              updateActiveDraft((d) => ({
+                ...d,
+                linkedBreakdownIds: d.linkedBreakdownIds.filter(
+                  (id) => id !== breakdownId,
+                ),
+              }))
+            }
+            defaultExpanded
+          />
+        </View>
+
+        {/* Card 2: Sizes & Quantities for Active Color */}
+        <View style={styles.card}>
+          <Text style={styles.cardTitle}>
+            قياسات اللون {activeColorDisplay}
+          </Text>
+
+          {activeDraft.sizes.map((item, idx) => {
+            const cutQty =
+              cutMap.get(
+                `${activeDraft.color.trim().toLowerCase()}|${item.size.trim().toLowerCase()}`,
+              ) ?? 0;
+
+            return (
+              <View key={`${item.size}-${idx}`} style={styles.sizeRow}>
+                <Text style={styles.sizeLabel}>{item.size}</Text>
+
+                <TextInput
+                  style={styles.sizeQtyInput}
+                  placeholder="0"
+                  placeholderTextColor={colors.placeholder}
+                  value={item.quantity}
+                  onChangeText={(v) =>
+                    updateActiveDraft((d) => ({
+                      ...d,
+                      sizes: d.sizes.map((row, i) =>
+                        i === idx ? { ...row, quantity: digitsOnly(v) } : row,
+                      ),
+                    }))
+                  }
+                  keyboardType="number-pad"
+                  textAlign="center"
+                />
+
+                <View style={styles.sizeEndSlot}>
+                  {cutQty > 0 ? (
+                    <Text style={styles.cutText}>مقصوص {cutQty}</Text>
+                  ) : (
+                    <Pressable
+                      style={styles.removeCircleBtn}
+                      onPress={() => handleRemoveSize(idx)}
+                      hitSlop={8}
+                    >
+                      <Ionicons name="close" size={14} color={colors.remove} />
+                    </Pressable>
+                  )}
+                </View>
+              </View>
+            );
+          })}
+        </View>
+
+        {/* Add Custom Size Row */}
+        <View style={styles.addSizeRow}>
+          <TextInput
+            style={styles.addSizeInput}
+            placeholder="مقاس آخر (مثلاً 42)"
+            placeholderTextColor={colors.placeholder}
+            value={newSizeInput}
+            onChangeText={setNewSizeInput}
+            textAlign="right"
+          />
+          <Pressable style={styles.addSizeBtn} onPress={handleAddSize}>
+            <Text style={styles.addSizeBtnText}>إضافة</Text>
+          </Pressable>
+        </View>
+
+        {/* Card 3: Extra Notes */}
+        <View style={styles.card}>
+          <View style={styles.cardHeader}>
+            <Text style={styles.cardTitle}>ملاحظات اضافية</Text>
+            <Text style={styles.charCounter}>
+              {note.length} / {MAX_NOTE_LENGTH}
+            </Text>
+          </View>
+
+          <TextInput
+            style={styles.softTextarea}
+            placeholder="أضف أي تفاصيل أو ملاحظات حول القماش، تعديلات القياسات، أو تعليمات القص..."
+            placeholderTextColor={colors.placeholder}
+            value={note}
+            onChangeText={(t) => setNote(t.slice(0, MAX_NOTE_LENGTH))}
+            multiline
+            maxLength={MAX_NOTE_LENGTH}
+            textAlign="right"
+          />
+
+          <View style={styles.quickNotesWrap}>
+            <Text style={styles.quickNotesLabel}>إضافة سريعة:</Text>
+            {SUGGESTED_NOTES.map((item) => (
+              <Pressable
+                key={item}
+                style={styles.quickNoteChip}
+                onPress={() => appendSuggestedNote(item)}
+              >
+                <Text style={styles.quickNoteText}>+ {item}</Text>
+              </Pressable>
+            ))}
+          </View>
+        </View>
+      </ScrollView>
+
+      {/* Sticky Bottom Action Bar (hidden while keyboard is open) */}
+      {!keyboardOpen ? (
+        <View
+          style={[
+            styles.bottomBar,
+            { paddingBottom: Math.max(insets.bottom, spacing.md) },
+          ]}
+        >
+          <Pressable
+            style={[styles.saveBtn, saveFabric.isPending && { opacity: 0.6 }]}
+            disabled={saveFabric.isPending}
+            onPress={() => saveFabric.mutate()}
+          >
+            <Text style={styles.saveBtnText}>
+              {saveFabric.isPending ? "جاري الحفظ..." : "حفظ"}
+            </Text>
+          </Pressable>
+
+          <Pressable
+            style={styles.closeBtn}
+            disabled={saveFabric.isPending}
+            onPress={() => router.back()}
+          >
+            <Ionicons name="close" size={22} color={colors.textPrimary} />
+          </Pressable>
+        </View>
+      ) : null}
+
+      {/* Quick Color Picker Modal */}
+      <Modal
+        visible={colorModalOpen}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setColorModalOpen(false)}
+      >
+        <Pressable
+          style={styles.modalBackdrop}
+          onPress={() => setColorModalOpen(false)}
+        >
+          <Pressable style={styles.modalCard} onPress={() => {}}>
+            <Text style={styles.cardTitle}>اختر لون القماش</Text>
+            <View style={styles.chipWrap}>
+              {colorOptions.map((c) => {
+                const active =
+                  activeDraft.color.trim().toLowerCase() === c.toLowerCase();
+                return (
+                  <Pressable
+                    key={c}
+                    style={[styles.chip, active && styles.chipActive]}
+                    onPress={() => {
+                      updateActiveDraft((d) => ({ ...d, color: c }));
+                      setColorModalOpen(false);
+                    }}
+                  >
+                    <Text
+                      style={[styles.chipText, active && styles.chipTextActive]}
+                    >
+                      {c}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+          </Pressable>
+        </Pressable>
+      </Modal>
+    </View>
+  );
+}

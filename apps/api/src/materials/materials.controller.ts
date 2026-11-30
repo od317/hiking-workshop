@@ -1,9 +1,11 @@
 import {
   Body,
   Controller,
+  Delete,
   Get,
   Param,
   ParseUUIDPipe,
+  Patch,
   Post,
   Query,
   Req,
@@ -13,6 +15,9 @@ import { MaterialsService } from './materials.service';
 import { CreateMaterialDto } from './dto/create-material.dto';
 import { CreateMovementDto } from './dto/create-movement.dto';
 import { AddOrderMaterialDto } from './dto/add-order-material.dto';
+import { UpdateOrderMaterialDto } from './dto/update-order-material.dto';
+import { UpdateBreakdownLinkDto } from './dto/update-breakdown-link.dto';
+import { UpdateColorImageDto } from './dto/update-color-image.dto';
 
 @Controller()
 export class MaterialsController {
@@ -60,5 +65,39 @@ export class MaterialsController {
     @Query('kind') kind?: MaterialKind,
   ) {
     return this.materials.listOrderMaterials(orderId, kind);
+  }
+
+  @Patch('orders/:orderId/materials/:id')
+  updateOrderMaterial(
+    @Param('orderId', ParseUUIDPipe) orderId: string,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: UpdateOrderMaterialDto,
+  ) {
+    return this.materials.updateOrderMaterial(orderId, id, dto);
+  }
+
+  @Delete('orders/:orderId/materials/:id')
+  deleteOrderMaterial(
+    @Param('orderId', ParseUUIDPipe) orderId: string,
+    @Param('id', ParseUUIDPipe) id: string,
+  ) {
+    return this.materials.deleteOrderMaterial(orderId, id);
+  }
+
+  @Patch('orders/:orderId/materials/breakdowns/:breakdownId')
+  updateBreakdownLink(
+    @Param('orderId', ParseUUIDPipe) orderId: string,
+    @Param('breakdownId', ParseUUIDPipe) breakdownId: string,
+    @Body() dto: UpdateBreakdownLinkDto,
+  ) {
+    return this.materials.updateBreakdownLink(orderId, breakdownId, dto);
+  }
+  @Patch('orders/:orderId/materials/:id/color-image')
+  updateColorImage(
+    @Param('orderId', ParseUUIDPipe) orderId: string,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: UpdateColorImageDto,
+  ) {
+    return this.materials.updateColorImage(orderId, id, dto);
   }
 }

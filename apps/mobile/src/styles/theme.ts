@@ -2,31 +2,47 @@ import { I18nManager, Platform } from "react-native";
 
 /**
  * Global design tokens. Every screen imports from here so the whole app
- * shares one look. Values were sampled from the Figma orders-list design.
+ * shares one look.
  */
-
 export const colors = {
   // surfaces
-  background: "#F7F9FD",
+  background: "#F7F9FC",
   surface: "#FFFFFF",
-  headerBackground: "#F8FAFE",
-  border: "#E4EAF2",
+  headerBackground: "#F7F9FC",
+  headerBorder: "#E3E8EF",
+  headerText: "#334155",
+  border: "#EBF0F5",
   borderStrong: "#D3E0EE",
 
   // brand
-  primary: "#337AB7",
+  primary: "#347DB5",
+  primaryTint: "rgba(52, 125, 181, 0.11)", // #347DB5 at 11% (attempt/version pill)
   onPrimary: "#FFFFFF",
 
-  // text
-  textPrimary: "#2A3547",
-  textSecondary: "#5F6C7B",
-  textMuted: "#7B8794",
+  // tinted surfaces & inputs (from Figma)
+  softSurface: "rgba(234, 242, 249, 0.77)", // #EAF2F9 at 77% (top order banner, subtle tiles)
+  inputBackground: "#EAF2F9",
+  inputBorder: "rgba(52, 125, 181, 0.10)", // #347DB5 at 10% stroke
 
-  // inputs / chips
-  inputBackground: "#EDF4FB",
+  // destructive / remove
+  remove: "#FB7185",
+  dangerBg: "#FCE0E0",
+  dangerText: "#8C3C3C",
+
+  // text
+  textPrimary: "#3A302A",
+  textSecondary: "#605850",
+  textMuted: "#6A625B",
+  textSubtle: "#746D66",
+  placeholder: "#9A9088",
+
+  // chips / buttons
   chipBackground: "#EDF2F8",
   chipBorder: "#D5DFEA",
-  iconCircle: "#EEF3FA",
+  iconCircle: "#EBF2F8",
+  subtleBtnBg: "#F5F7F8",
+  subtleBtnBorder: "#E5EAF0",
+  progressTrack: "#EFEEE7",
 
   // order thumbnails (pastel tiles)
   thumbBlue: "#E8EEFD",
@@ -35,16 +51,50 @@ export const colors = {
   thumbBorder: "#E9EDF4",
 
   // tinted panels (order summary, etc.)
-  panel: "#EEF5FB",
-  panelBorder: "#DCE8F3",
+  panel: "#EFF5FA",
+  panelBorder: "#DEEBF4",
   expandedBorder: "#A9C8E4",
+
+  // warm accent pill ("فتح المرحلة")
+  warmPillBg: "#F2ECE4",
+  warmPillText: "#C2652A",
+
+  // KPI stat boxes
+  kpi: {
+    total: {
+      bg: "#EFF5FA",
+      border: "#DEEBF4",
+      label: "#69625B",
+      value: "#3A302A",
+    },
+    done: {
+      bg: "#CCF2E5",
+      border: "#A3E6CF",
+      label: "#15B37E",
+      value: "#3A1F0D",
+    },
+  },
+
+  // pending carry-over warning box
+  warning: {
+    bg: "#FFFDF2",
+    dropdownBg: "rgba(252, 211, 77, 0.22)",
+    border: "#FDE68A",
+    divider: "#FDE68A",
+    icon: "#B45309",
+    title: "#78350F",
+    itemBorder: "#F1DCCE",
+    text: "#451A03",
+    dot: "#D97706",
+    action: "#C2652A",
+  },
 
   // production step rows (order detail)
   step: {
     done: {
-      dot: "#337AB7",
+      dot: "#347DB5",
       pillBg: "#E3EEF8",
-      pillText: "#337AB7",
+      pillText: "#347DB5",
       rowBg: "#FFFFFF",
       chevron: "#7B8794",
     },
@@ -53,7 +103,7 @@ export const colors = {
       pillBg: "#FDE6CC",
       pillText: "#5A3A14",
       rowBg: "#EEF5FB",
-      chevron: "#337AB7",
+      chevron: "#347DB5",
     },
     notStarted: {
       dot: "#D8CFC8",
@@ -86,7 +136,6 @@ export const colors = {
       text: "#0B8F5E",
       dot: "#12A66E",
     },
-    // sampled from the order summary design
     inProgress: {
       bg: "#FBE8D8",
       border: "#EBC5AB",
@@ -113,16 +162,12 @@ export const spacing = {
 
 export const radius = {
   sm: 8,
-  md: 14,
-  lg: 20,
+  md: 12,
+  lg: 16,
+  xl: 20,
   pill: 999,
 } as const;
 
-/**
- * Cairo covers Arabic + Latin. Load these in the root layout (see setup notes).
- * Custom fonts on Android need one family per weight, so don't use fontWeight.
- * To change the app font, change it here only.
- */
 export const fonts = {
   regular: "Cairo_400Regular",
   medium: "Cairo_600SemiBold",
@@ -130,27 +175,39 @@ export const fonts = {
 } as const;
 
 export const typography = {
-  screenTitle: { fontFamily: fonts.bold, fontSize: 22 },
-  cardTitle: { fontFamily: fonts.bold, fontSize: 16 },
-  body: { fontFamily: fonts.regular, fontSize: 15 },
-  caption: { fontFamily: fonts.regular, fontSize: 12 },
-  chip: { fontFamily: fonts.medium, fontSize: 14 },
-  badge: { fontFamily: fonts.bold, fontSize: 13 },
+  screenTitle: {
+    fontFamily: fonts.bold,
+    fontSize: 18,
+    color: colors.headerText,
+  },
+  orderNumber: { fontFamily: fonts.bold, fontSize: 17 },
+  stageTitle: { fontFamily: fonts.bold, fontSize: 15.5 },
+  kpiValue: { fontFamily: fonts.bold, fontSize: 18 },
+  cardTitle: { fontFamily: fonts.bold, fontSize: 14.5 },
+  sectionTitle: { fontFamily: fonts.bold, fontSize: 16 },
+  body: { fontFamily: fonts.regular, fontSize: 13.5 },
+  caption: { fontFamily: fonts.regular, fontSize: 11.5 },
+  smallMeta: { fontFamily: fonts.regular, fontSize: 10.5 },
+  chip: { fontFamily: fonts.medium, fontSize: 13 },
+  badge: { fontFamily: fonts.bold, fontSize: 11 },
 } as const;
 
 export const shadows = {
   card: Platform.select({
     ios: {
-      shadowColor: "#1D3557",
-      shadowOpacity: 0.05,
-      shadowRadius: 8,
+      shadowColor: "#3A302A",
+      shadowOpacity: 0.03,
+      shadowRadius: 14,
       shadowOffset: { width: 0, height: 2 },
     },
-    default: { elevation: 1 },
+    default: {
+      elevation: 1,
+      shadowColor: "#3A302A",
+    },
   }),
   fab: Platform.select({
     ios: {
-      shadowColor: "#337AB7",
+      shadowColor: "#347DB5",
       shadowOpacity: 0.35,
       shadowRadius: 12,
       shadowOffset: { width: 0, height: 6 },
@@ -159,15 +216,12 @@ export const shadows = {
   }),
 } as const;
 
-/**
- * Layout helpers that give the same result whether or not the app has
- * I18nManager RTL enabled: the FIRST child of a row is always on the right.
- */
 export const rtl = {
   row: (I18nManager.isRTL ? "row" : "row-reverse") as "row" | "row-reverse",
   alignStart: (I18nManager.isRTL ? "flex-start" : "flex-end") as
     "flex-start" | "flex-end",
-  // physical LEFT edge, used by the floating action button
+  alignEnd: (I18nManager.isRTL ? "flex-end" : "flex-start") as
+    "flex-start" | "flex-end",
   leftEdge: (offset: number) =>
     I18nManager.isRTL ? { end: offset } : { left: offset },
 };

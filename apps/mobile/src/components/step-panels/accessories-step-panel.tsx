@@ -9,7 +9,7 @@ import { styles } from "@/styles/step-panel.styles";
 export function AccessoriesStepPanel({ order }: { order: OrderDetail }) {
   return (
     <View style={styles.panel}>
-      <StepHeader orderId={order.id} stepType="ACCESSORIES" />
+      <StepHeader orderId={order.id} stepType="ACCESSORIES" hidePhotos />
       <OrderMaterialsSection orderId={order.id} kind="ACCESSORY" />
     </View>
   );

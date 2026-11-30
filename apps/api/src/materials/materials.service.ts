@@ -8,6 +8,9 @@ import { PrismaService } from '../prisma/prisma.service';
 import { CreateMaterialDto } from './dto/create-material.dto';
 import { CreateMovementDto } from './dto/create-movement.dto';
 import { AddOrderMaterialDto } from './dto/add-order-material.dto';
+import { UpdateOrderMaterialDto } from './dto/update-order-material.dto';
+import { UpdateBreakdownLinkDto } from './dto/update-breakdown-link.dto';
+import { UpdateColorImageDto } from './dto/update-color-image.dto';
 
 @Injectable()
 export class MaterialsService {
@@ -138,6 +141,123 @@ export class MaterialsService {
     });
   }
 
+  private normalizeBreakdowns(
+    kind: MaterialKind,
+    breakdowns?: Array<{
+      color: string;
+      size?: string | null;
+      clothColor?: string | null;
+      qtyPerPiece?: number | null;
+      quantity?: number;
+      attachmentId?: string | null;
+    }>,
+  ) {
+    if (!breakdowns?.length) return [];
+    return breakdowns.map((b) => {
+      const color = b.color.trim();
+      const size = b.size?.trim() || null;
+      const clothColor = b.clothColor?.trim() || null;
+      if (!color) {
+        throw new BadRequestException('Color is required in breakdown');
+      }
+      if (kind === MaterialKind.FABRIC) {
+        if (!size) {
+          throw new BadRequestException(
+            'Size is required for fabric breakdown',
+          );
+        }
+        const qty = Number(b.quantity ?? 0);
+        if (qty <= 0) {
+          throw new BadRequestException('Quantity must be greater than zero');
+        }
+        return {
+          color,
+          size,
+          clothColor: null,
+          qtyPerPiece: null,
+          quantity: new Prisma.Decimal(qty),
+          attachmentId: b.attachmentId ?? null,
+        };
+      }
+
+      // ACCESSORY: quantity per garment piece
+      const perPiece = Number(b.qtyPerPiece ?? b.quantity ?? 0);
+      if (perPiece <= 0) {
+        throw new BadRequestException(
+          'Quantity per piece must be greater than zero',
+        );
+      }
+      return {
+        color,
+        size: null,
+        clothColor,
+        qtyPerPiece: new Prisma.Decimal(perPiece),
+        quantity: new Prisma.Decimal(0), // computed by recalculateOrderAccessories
+        attachmentId: b.attachmentId ?? null,
+      };
+    });
+  }
+
+  /**
+   * Recomputes every ACCESSORY breakdown's total `quantity` (clothColor pieces * qtyPerPiece)
+   * and updates the parent OrderMaterial.quantity.
+   */
+  private async recalculateOrderAccessories(
+    tx: Prisma.TransactionClient,
+    orderId: string,
+  ) {
+    const fabrics = await tx.orderMaterial.findMany({
+      where: { orderId, kind: MaterialKind.FABRIC, deletedAt: null },
+      include: { breakdowns: true },
+    });
+
+    const piecesByClothColor = new Map<string, number>();
+    for (const f of fabrics) {
+      for (const b of f.breakdowns) {
+        const key = b.color.trim().toLowerCase();
+        piecesByClothColor.set(
+          key,
+          (piecesByClothColor.get(key) ?? 0) + Number(b.quantity),
+        );
+      }
+    }
+
+    const accessories = await tx.orderMaterial.findMany({
+      where: { orderId, kind: MaterialKind.ACCESSORY, deletedAt: null },
+      include: { breakdowns: true },
+    });
+
+    for (const acc of accessories) {
+      if (acc.breakdowns.length === 0) continue;
+      let accTotal = 0;
+
+      for (const b of acc.breakdowns) {
+        if (b.qtyPerPiece == null) {
+          accTotal += Number(b.quantity);
+          continue;
+        }
+        const clothKey = b.clothColor?.trim().toLowerCase();
+        const pieces = clothKey ? (piecesByClothColor.get(clothKey) ?? 0) : 0;
+        const needed = pieces * Number(b.qtyPerPiece);
+        accTotal += needed;
+
+        if (Number(b.quantity) !== needed) {
+          await tx.orderMaterialBreakdown.update({
+            where: { id: b.id },
+            data: { quantity: new Prisma.Decimal(needed) },
+          });
+        }
+      }
+
+      if (Number(acc.quantity) !== accTotal) {
+        await tx.orderMaterial.update({
+          where: { id: acc.id },
+          data: { quantity: new Prisma.Decimal(accTotal) },
+        });
+      }
+    }
+  }
+
   async addOrderMaterial(
     orderId: string,
     dto: AddOrderMaterialDto,
@@ -149,6 +269,18 @@ export class MaterialsService {
       );
     }
 
+    const breakdowns = this.normalizeBreakdowns(dto.kind, dto.breakdowns);
+    const initialQty =
+      dto.kind === MaterialKind.FABRIC
+        ? breakdowns.length > 0
+          ? breakdowns.reduce((sum, b) => sum + Number(b.quantity), 0)
+          : Number(dto.quantity ?? 0)
+        : Number(dto.quantity ?? 0);
+
+    if (dto.kind === MaterialKind.FABRIC && initialQty <= 0) {
+      throw new BadRequestException('Total quantity must be greater than zero');
+    }
+
     return this.prisma.$transaction(async (tx) => {
       const order = await tx.order.findFirst({
         where: { id: orderId, deletedAt: null },
@@ -157,44 +289,22 @@ export class MaterialsService {
       if (!order) throw new NotFoundException('Order not found');
 
       let unit = dto.unit?.trim();
+      let materialRecord: { name: string; unit: string } | null = null;
 
       if (dto.materialId) {
         const material = await tx.material.findFirst({
           where: { id: dto.materialId, deletedAt: null },
         });
         if (!material) throw new NotFoundException('Material not found');
+        materialRecord = material;
         unit = unit || material.unit;
-
-        if (dto.deductFromStock !== false) {
-          const agg = await tx.stockMovement.aggregate({
-            where: { materialId: dto.materialId },
-            _sum: { quantity: true },
-          });
-          const currentStock = Number(agg._sum.quantity ?? 0);
-          if (currentStock - dto.quantity < 0) {
-            throw new BadRequestException(
-              `Insufficient stock for ${material.name}. Available: ${currentStock} ${material.unit}`,
-            );
-          }
-
-          await tx.stockMovement.create({
-            data: {
-              materialId: dto.materialId,
-              type: StockMovementType.OUT,
-              quantity: new Prisma.Decimal(-dto.quantity),
-              orderId,
-              note: dto.note?.trim() ?? 'Reserved for order',
-              createdById: userId,
-            },
-          });
-        }
       }
 
       if (!unit) {
         throw new BadRequestException('unit is required for custom materials');
       }
 
-      return tx.orderMaterial.create({
+      const created = await tx.orderMaterial.create({
         data: {
           orderId,
           kind: dto.kind,
@@ -202,16 +312,56 @@ export class MaterialsService {
           customName: dto.customName?.trim(),
           customColor: dto.customColor?.trim(),
           customAttachmentId: dto.customAttachmentId,
-          quantity: new Prisma.Decimal(dto.quantity),
+          quantity: new Prisma.Decimal(initialQty),
           unit,
           note: dto.note?.trim(),
           createdById: userId,
+          ...(breakdowns.length ? { breakdowns: { create: breakdowns } } : {}),
         },
+      });
+
+      await this.recalculateOrderAccessories(tx, orderId);
+
+      const finalItem = await tx.orderMaterial.findUniqueOrThrow({
+        where: { id: created.id },
         include: {
           material: true,
           customAttachment: true,
+          breakdowns: { include: { attachment: true } },
         },
       });
+
+      const deductQty = Number(finalItem.quantity);
+      if (
+        dto.materialId &&
+        materialRecord &&
+        dto.deductFromStock !== false &&
+        deductQty > 0
+      ) {
+        const agg = await tx.stockMovement.aggregate({
+          where: { materialId: dto.materialId },
+          _sum: { quantity: true },
+        });
+        const currentStock = Number(agg._sum.quantity ?? 0);
+        if (currentStock - deductQty < 0) {
+          throw new BadRequestException(
+            `Insufficient stock for ${materialRecord.name}. Available: ${currentStock} ${materialRecord.unit}`,
+          );
+        }
+
+        await tx.stockMovement.create({
+          data: {
+            materialId: dto.materialId,
+            type: StockMovementType.OUT,
+            quantity: new Prisma.Decimal(-deductQty),
+            orderId,
+            note: dto.note?.trim() ?? 'Reserved for order',
+            createdById: userId,
+          },
+        });
+      }
+
+      return finalItem;
     });
   }
 
@@ -225,8 +375,179 @@ export class MaterialsService {
       include: {
         material: { include: { attachment: true } },
         customAttachment: true,
+        breakdowns: { include: { attachment: true } },
       },
       orderBy: { createdAt: 'desc' },
     });
+  }
+
+  async updateOrderMaterial(
+    orderId: string,
+    id: string,
+    dto: UpdateOrderMaterialDto,
+  ) {
+    const existing = await this.prisma.orderMaterial.findFirst({
+      where: { id, orderId, deletedAt: null },
+    });
+    if (!existing) throw new NotFoundException('Order material not found');
+
+    const hasBreakdowns = dto.breakdowns !== undefined;
+    const breakdowns = hasBreakdowns
+      ? this.normalizeBreakdowns(existing.kind, dto.breakdowns)
+      : undefined;
+
+    const totalQty =
+      existing.kind === MaterialKind.FABRIC &&
+      breakdowns &&
+      breakdowns.length > 0
+        ? breakdowns.reduce((sum, b) => sum + Number(b.quantity), 0)
+        : dto.quantity !== undefined
+          ? Number(dto.quantity)
+          : undefined;
+
+    return this.prisma.$transaction(async (tx) => {
+      if (hasBreakdowns) {
+        await tx.orderMaterialBreakdown.deleteMany({
+          where: { orderMaterialId: id },
+        });
+      }
+
+      await tx.orderMaterial.update({
+        where: { id },
+        data: {
+          ...(dto.customName !== undefined
+            ? { customName: dto.customName?.trim() || null }
+            : {}),
+          ...(dto.customColor !== undefined
+            ? { customColor: dto.customColor?.trim() || null }
+            : {}),
+          ...(dto.unit !== undefined ? { unit: dto.unit.trim() } : {}),
+          ...(totalQty !== undefined
+            ? { quantity: new Prisma.Decimal(totalQty) }
+            : {}),
+          ...(dto.note !== undefined ? { note: dto.note?.trim() || null } : {}),
+          ...(breakdowns?.length ? { breakdowns: { create: breakdowns } } : {}),
+          version: { increment: 1 },
+        },
+      });
+
+      await this.recalculateOrderAccessories(tx, orderId);
+
+      return tx.orderMaterial.findUniqueOrThrow({
+        where: { id },
+        include: {
+          material: { include: { attachment: true } },
+          customAttachment: true,
+          breakdowns: { include: { attachment: true } },
+        },
+      });
+    });
+  }
+
+  async deleteOrderMaterial(orderId: string, id: string) {
+    const existing = await this.prisma.orderMaterial.findFirst({
+      where: { id, orderId, deletedAt: null },
+      select: { id: true, kind: true },
+    });
+    if (!existing) throw new NotFoundException('Order material not found');
+
+    await this.prisma.$transaction(async (tx) => {
+      await tx.orderMaterial.update({
+        where: { id },
+        data: { deletedAt: new Date(), version: { increment: 1 } },
+      });
+
+      if (existing.kind === MaterialKind.FABRIC) {
+        const remainingFabrics = await tx.orderMaterial.findMany({
+          where: { orderId, kind: MaterialKind.FABRIC, deletedAt: null },
+          include: { breakdowns: { select: { color: true } } },
+        });
+        const remainingColors = new Set(
+          remainingFabrics.flatMap((f) =>
+            f.breakdowns.map((b) => b.color.trim().toLowerCase()),
+          ),
+        );
+
+        const accBreakdowns = await tx.orderMaterialBreakdown.findMany({
+          where: {
+            orderMaterial: {
+              orderId,
+              kind: MaterialKind.ACCESSORY,
+              deletedAt: null,
+            },
+            clothColor: { not: null },
+          },
+          select: { id: true, clothColor: true },
+        });
+
+        const orphanIds = accBreakdowns
+          .filter(
+            (b) =>
+              b.clothColor &&
+              !remainingColors.has(b.clothColor.trim().toLowerCase()),
+          )
+          .map((b) => b.id);
+
+        if (orphanIds.length > 0) {
+          await tx.orderMaterialBreakdown.updateMany({
+            where: { id: { in: orphanIds } },
+            data: { clothColor: null },
+          });
+        }
+      }
+
+      await this.recalculateOrderAccessories(tx, orderId);
+    });
+    return { deleted: true };
+  }
+
+  async updateBreakdownLink(
+    orderId: string,
+    breakdownId: string,
+    dto: UpdateBreakdownLinkDto,
+  ) {
+    const breakdown = await this.prisma.orderMaterialBreakdown.findFirst({
+      where: {
+        id: breakdownId,
+        orderMaterial: { orderId, deletedAt: null },
+      },
+      select: { id: true },
+    });
+    if (!breakdown) throw new NotFoundException('Breakdown not found');
+
+    return this.prisma.$transaction(async (tx) => {
+      await tx.orderMaterialBreakdown.update({
+        where: { id: breakdownId },
+        data: { clothColor: dto.clothColor?.trim() || null },
+      });
+
+      await this.recalculateOrderAccessories(tx, orderId);
+      return tx.orderMaterialBreakdown.findUniqueOrThrow({
+        where: { id: breakdownId },
+        include: { attachment: true },
+      });
+    });
+  }
+
+  async updateColorImage(
+    orderId: string,
+    orderMaterialId: string,
+    dto: UpdateColorImageDto,
+  ) {
+    const om = await this.prisma.orderMaterial.findFirst({
+      where: { id: orderMaterialId, orderId, deletedAt: null },
+      select: { id: true },
+    });
+    if (!om) throw new NotFoundException('Order material not found');
+
+    await this.prisma.orderMaterialBreakdown.updateMany({
+      where: {
+        orderMaterialId,
+        color: { equals: dto.color.trim(), mode: 'insensitive' },
+      },
+      data: { attachmentId: dto.attachmentId ?? null },
+    });
+
+    return { updated: true };
   }
 }

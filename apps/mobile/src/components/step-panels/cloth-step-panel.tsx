@@ -10,7 +10,7 @@ import { styles } from "@/styles/step-panel.styles";
 export function ClothStepPanel({ order }: { order: OrderDetail }) {
   return (
     <View style={styles.panel}>
-      <StepHeader orderId={order.id} stepType="CLOTH" />
+      <StepHeader orderId={order.id} stepType="CLOTH" hidePhotos />
       <OrderMaterialsSection orderId={order.id} kind="FABRIC" />
       <ClothMatrix orderId={order.id} />
     </View>

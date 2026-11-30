@@ -1,20 +1,24 @@
-import { MaterialKind } from '@prisma/client';
+import { Type } from 'class-transformer';
 import {
+  IsArray,
   IsBoolean,
   IsEnum,
   IsNumber,
   IsOptional,
-  IsPositive,
   IsString,
   IsUUID,
+  Min,
+  ValidateNested,
 } from 'class-validator';
+import { MaterialKind } from '@prisma/client';
+import { OrderMaterialBreakdownItemDto } from './order-material-breakdown.dto';
 
 export class AddOrderMaterialDto {
   @IsEnum(MaterialKind)
-  kind!: MaterialKind;
+  kind: MaterialKind;
 
   @IsOptional()
-  @IsUUID('4')
+  @IsUUID()
   materialId?: string;
 
   @IsOptional()
@@ -26,16 +30,18 @@ export class AddOrderMaterialDto {
   customColor?: string;
 
   @IsOptional()
-  @IsUUID('4')
+  @IsUUID()
   customAttachmentId?: string;
-
-  @IsNumber()
-  @IsPositive()
-  quantity!: number;
 
   @IsOptional()
   @IsString()
   unit?: string;
+
+  @IsOptional()
+  @Type(() => Number)
+  @IsNumber()
+  @Min(0.001)
+  quantity?: number;
 
   @IsOptional()
   @IsBoolean()
@@ -44,4 +50,14 @@ export class AddOrderMaterialDto {
   @IsOptional()
   @IsString()
   note?: string;
+
+  @IsOptional()
+  @IsArray()
+  @ValidateNested({ each: true })
+  @Type(() => OrderMaterialBreakdownItemDto)
+  breakdowns?: OrderMaterialBreakdownItemDto[];
+
+  @IsOptional()
+  @IsUUID()
+  clothMaterialId?: string;
 }

@@ -46,15 +46,6 @@ import { colors } from "@/styles/theme";
 const AUTO_SCROLL_EDGE = 130;
 const AUTO_SCROLL_STEP = 10;
 
-/**
- * Drag maths with variable row heights.
- *
- * A collapsed row is ROW_HEIGHT tall; the one expanded row (if any) is
- * taller. A dragged row is always collapsed (dragging the expanded row
- * closes it first), so when rows swap they always shift by ROW_HEIGHT.
- * Only deciding WHICH slot the dragged row is over, and how far it has to
- * travel to land in it, needs the real heights.
- */
 function computeTargetIndex(heights: number[], from: number, y: number) {
   const tops: number[] = [];
   let acc = 0;
@@ -80,7 +71,6 @@ function computeTargetIndex(heights: number[], from: number, y: number) {
   return target;
 }
 
-/** Distance the dragged row must move to sit exactly in slot `to`. */
 function getSlotOffset(heights: number[], from: number, to: number) {
   let offset = 0;
   if (to > from) {
@@ -108,6 +98,11 @@ const MONTHS = [
   "ديسمبر",
 ];
 
+function formatOrderNumber(num?: string | null) {
+  if (!num) return "—";
+  return num.replace(/^ORD-/i, "O-");
+}
+
 function parseDate(iso?: string | null) {
   if (!iso) return null;
   const d = new Date(iso);
@@ -121,14 +116,12 @@ function timeOf(d: Date) {
   return `${pad(h12)}:${pad(d.getMinutes())} ${period}`;
 }
 
-/** 12 مارس 2026 */
 function formatOrderDate(iso?: string | null) {
   const d = parseDate(iso);
   if (!d) return "—";
   return `${d.getDate()} ${MONTHS[d.getMonth()]} ${d.getFullYear()}`;
 }
 
-/** اليوم، 02:30 م  /  أمس، 11:15 ص  /  12 مارس، 09:00 ص */
 function formatLastUpdate(iso?: string | null) {
   const d = parseDate(iso);
   if (!d) return "—";
@@ -151,6 +144,7 @@ interface DraggableStepRowProps {
   dragY: SharedValue<number>;
   isBeingDragged: boolean;
   isExpanded: boolean;
+  isReordering: boolean;
   onToggle: () => void;
   onBodyLayout: (height: number) => void;
   onDragStart: (index: number) => void;
@@ -173,12 +167,14 @@ function DraggableStepRow({
   onDragMove,
   onDragEnd,
   children,
+  isReordering,
 }: DraggableStepRowProps) {
   const ui = STEP_STATUS_UI[step.status];
 
   const pan = useMemo(
     () =>
       Gesture.Pan()
+        .enabled(isReordering)
         .runOnJS(true)
         .onStart(() => {
           onDragStart(index);
@@ -189,7 +185,7 @@ function DraggableStepRow({
         .onFinalize(() => {
           onDragEnd();
         }),
-    [index, onDragStart, onDragMove, onDragEnd],
+    [index, isReordering, onDragStart, onDragMove, onDragEnd],
   );
 
   const animatedStyle = useAnimatedStyle(() => {
@@ -238,7 +234,6 @@ function DraggableStepRow({
         ]}
       >
         <View style={styles.stepCardInner}>
-          {/* Header: tap to expand / collapse, handle to drag */}
           <Pressable
             style={[
               styles.stepRow,
@@ -247,22 +242,24 @@ function DraggableStepRow({
                 : { backgroundColor: ui.rowBg },
             ]}
             onPress={onToggle}
-            disabled={isBeingDragged}
+            disabled={isBeingDragged || isReordering}
           >
-            <GestureDetector gesture={pan}>
-              <View
-                style={[
-                  styles.dragHandle,
-                  isBeingDragged && styles.dragHandleActive,
-                ]}
-              >
-                <MaterialCommunityIcons
-                  name="drag-vertical"
-                  size={22}
-                  color={colors.textMuted}
-                />
-              </View>
-            </GestureDetector>
+            {isReordering ? (
+              <GestureDetector gesture={pan}>
+                <View
+                  style={[
+                    styles.dragHandle,
+                    isBeingDragged && styles.dragHandleActive,
+                  ]}
+                >
+                  <MaterialCommunityIcons
+                    name="drag-vertical"
+                    size={22}
+                    color={colors.primary}
+                  />
+                </View>
+              </GestureDetector>
+            ) : null}
 
             {isExpanded ? (
               <View style={styles.stepNumberBadge}>
@@ -297,7 +294,6 @@ function DraggableStepRow({
             />
           </Pressable>
 
-          {/* Body: the step's content, only mounted while open */}
           {isExpanded ? (
             <Animated.View
               entering={FadeIn.duration(150)}
@@ -321,6 +317,7 @@ export default function OrderDetailScreen() {
   const stepsListYRef = useRef(0);
   const [localSteps, setLocalSteps] = useState<OrderStep[]>([]);
   const [isDirty, setIsDirty] = useState(false);
+  const [isReordering, setIsReordering] = useState(false);
   const [draggingIndex, setDraggingIndex] = useState<number | null>(null);
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [showPending, setShowPending] = useState(false);
@@ -328,7 +325,6 @@ export default function OrderDetailScreen() {
   const targetIdx = useSharedValue(-1);
   const dragY = useSharedValue(0);
 
-  // Scroll & auto-scroll refs
   const scrollRef = useRef<ScrollView>(null);
   const scrollOffsetRef = useRef(0);
   const viewportHeightRef = useRef(0);
@@ -341,8 +337,6 @@ export default function OrderDetailScreen() {
     null,
   );
 
-  // Refs mirror state so the drag callbacks keep a stable identity
-  // (a new identity mid-gesture would rebuild the pan gesture).
   const localStepsRef = useRef<OrderStep[]>([]);
   localStepsRef.current = localSteps;
   const expandedIdRef = useRef<string | null>(null);
@@ -367,7 +361,7 @@ export default function OrderDetailScreen() {
     setMenuOpen(false);
     Alert.alert(
       "حذف الطلب",
-      `هل أنت متأكد من حذف الطلب ${order?.orderNumber ?? ""}؟`,
+      `هل أنت متأكد من حذف الطلب ${formatOrderNumber(order?.orderNumber)}؟`,
       [
         { text: "إلغاء", style: "cancel" },
         {
@@ -378,9 +372,10 @@ export default function OrderDetailScreen() {
       ],
     );
   };
+
   const setExpanded = useCallback((next: string | null) => {
     expandedIdRef.current = next;
-    bodyHeightRef.current = 0; // re-measured by the body's onLayout
+    bodyHeightRef.current = 0;
     setExpandedId(next);
   }, []);
 
@@ -470,8 +465,6 @@ export default function OrderDetailScreen() {
 
   const handleDragStart = useCallback(
     (index: number) => {
-      // Dragging the open card closes it first. It shrinks below the
-      // handle, so nothing moves under the finger.
       if (localStepsRef.current[index]?.id === expandedIdRef.current) {
         setExpanded(null);
       }
@@ -527,7 +520,6 @@ export default function OrderDetailScreen() {
       return;
     }
 
-    // Hold card in target slot until React commits the new order
     dragY.value = getSlotOffset(getRowHeights(), from, to);
 
     setLocalSteps((prev) => {
@@ -562,6 +554,7 @@ export default function OrderDetailScreen() {
           : old,
       );
       setIsDirty(false);
+      setIsReordering(false);
       qc.invalidateQueries({ queryKey: ["order", id] });
       Alert.alert("تم الحفظ", "تم تأكيد الترتيب الجديد للمراحل");
     },
@@ -572,6 +565,17 @@ export default function OrderDetailScreen() {
       );
     },
   });
+
+  const startReordering = () => {
+    setExpanded(null);
+    setIsReordering(true);
+  };
+
+  const cancelReordering = () => {
+    if (order) setLocalSteps(order.steps);
+    setIsDirty(false);
+    setIsReordering(false);
+  };
 
   if (isLoading) {
     return (
@@ -608,7 +612,6 @@ export default function OrderDetailScreen() {
   const status = STATUS_META[getOrderStatus(order.steps)];
   const doneCount = order.steps.filter((s) => s.status === "DONE").length;
   const tracking = order.tracking;
-  // The API returns updatedAt with the order; fall back to createdAt
   const updatedAt =
     (order as OrderDetail & { updatedAt?: string | null }).updatedAt ??
     order.createdAt;
@@ -616,6 +619,7 @@ export default function OrderDetailScreen() {
     localSteps.length > 0
       ? Math.round((doneCount / localSteps.length) * 100)
       : 0;
+
   const openStepByType = (stepType: OrderStepType) => {
     const idx = localSteps.findIndex((s) => s.type === stepType);
     if (idx === -1) return;
@@ -652,19 +656,23 @@ export default function OrderDetailScreen() {
       >
         {/* 1. Summary Card */}
         <View style={styles.summaryCard}>
-          {/* Top row: Order number + 3-dots menu button */}
           <View style={styles.summaryHeaderRow}>
             <View style={styles.orderNumberRow}>
               <Text style={styles.summaryLabel}>رقم الطلب</Text>
-              <Text style={styles.orderNumber}>{order.orderNumber}</Text>
+              <Text style={styles.orderNumber}>
+                {formatOrderNumber(order.orderNumber)}
+              </Text>
             </View>
 
             <Pressable style={styles.moreBtn} onPress={() => setMenuOpen(true)}>
-              <Ionicons name="ellipsis-vertical" size={18} color="#6A625B" />
+              <Ionicons
+                name="ellipsis-vertical"
+                size={16}
+                color={colors.textMuted}
+              />
             </Pressable>
           </View>
 
-          {/* Middle row: Title & Customer + Status pill */}
           <View style={styles.summaryMiddleRow}>
             <View style={styles.summaryTitleCol}>
               <Text style={styles.title} numberOfLines={1}>
@@ -688,17 +696,24 @@ export default function OrderDetailScreen() {
             </View>
           </View>
 
-          {/* Bottom row: Created date + Last update */}
           <View style={styles.summaryDatesRow}>
             <View style={styles.dateMetaItem}>
-              <Ionicons name="calendar-outline" size={14} color="#605850" />
+              <Ionicons
+                name="calendar-outline"
+                size={12}
+                color={colors.textSecondary}
+              />
               <Text style={styles.dateMetaText}>
                 تاريخ الإنشاء: {formatOrderDate(order.createdAt)}
               </Text>
             </View>
 
             <View style={styles.dateMetaItem}>
-              <Ionicons name="time-outline" size={14} color="#605850" />
+              <Ionicons
+                name="time-outline"
+                size={12}
+                color={colors.textSecondary}
+              />
               <Text style={styles.dateMetaText}>
                 آخر تحديث: {formatLastUpdate(updatedAt)}
               </Text>
@@ -759,19 +774,21 @@ export default function OrderDetailScreen() {
               {tracking.currentStep ? (
                 <View style={styles.trackingOpenPill}>
                   <Text style={styles.trackingOpenText}>فتح المرحلة</Text>
-                  <Ionicons name="chevron-back" size={14} color="#C2652A" />
+                  <Ionicons
+                    name="chevron-back"
+                    size={12}
+                    color={colors.warmPillText}
+                  />
                 </View>
               ) : null}
             </Pressable>
 
-            {/* Continuous progress bar */}
             <View style={styles.progressTrack}>
               <View
                 style={[styles.progressFill, { width: `${progressPercent}%` }]}
               />
             </View>
 
-            {/* 2 KPI Stat Boxes */}
             <View style={styles.kpiRow}>
               <View style={styles.kpiBoxTotal}>
                 <Text style={styles.kpiLabelTotal}>إجمالي المراحل</Text>
@@ -786,7 +803,6 @@ export default function OrderDetailScreen() {
               </View>
             </View>
 
-            {/* Pending items from previous stages */}
             {tracking.hasPendingFromPrevious ? (
               <View style={styles.pendingBox}>
                 <Pressable
@@ -796,8 +812,8 @@ export default function OrderDetailScreen() {
                   <View style={styles.pendingToggleLeft}>
                     <Ionicons
                       name="warning-outline"
-                      size={18}
-                      color="#B45309"
+                      size={16}
+                      color={colors.warning.icon}
                     />
                     <Text style={styles.pendingTitle}>
                       عناصر متبقية من مراحل سابقة ({tracking.pendingCount})
@@ -806,7 +822,7 @@ export default function OrderDetailScreen() {
                   <Ionicons
                     name={showPending ? "chevron-down" : "chevron-back"}
                     size={16}
-                    color="#92400E"
+                    color={colors.warning.title}
                   />
                 </Pressable>
 
@@ -850,15 +866,47 @@ export default function OrderDetailScreen() {
           <View style={styles.sectionTitleBlock}>
             <Text style={styles.sectionTitle}>مراحل الطلب</Text>
             <Text style={styles.sectionHint}>
-              اضغط لفتح المرحلة أو اسحب لإعادة الترتيب
+              {isReordering
+                ? "اسحب المراحل من المقبض لإعادة الترتيب"
+                : "اضغط على أي مرحلة لعرض تفاصيلها"}
             </Text>
           </View>
-          <View style={styles.counterPill}>
-            <View style={styles.counterDot} />
-            <Text style={styles.counterText}>
-              {doneCount}/{order.steps.length} مكتملة
-            </Text>
-          </View>
+
+          {isReordering ? (
+            <View style={styles.reorderActions}>
+              <Pressable
+                style={styles.reorderCancelBtn}
+                disabled={reorderSteps.isPending}
+                onPress={cancelReordering}
+              >
+                <Text style={styles.reorderCancelText}>إلغاء</Text>
+              </Pressable>
+
+              <Pressable
+                style={[
+                  styles.reorderSaveBtn,
+                  (!isDirty || reorderSteps.isPending) && { opacity: 0.5 },
+                ]}
+                disabled={!isDirty || reorderSteps.isPending}
+                onPress={() =>
+                  reorderSteps.mutate(localSteps.map((s) => s.type))
+                }
+              >
+                <Text style={styles.reorderSaveText}>
+                  {reorderSteps.isPending ? "جاري الحفظ..." : "تأكيد"}
+                </Text>
+              </Pressable>
+            </View>
+          ) : (
+            <Pressable style={styles.reorderBtn} onPress={startReordering}>
+              <MaterialCommunityIcons
+                name="swap-vertical"
+                size={15}
+                color={colors.primary}
+              />
+              <Text style={styles.reorderBtnText}>تعديل الترتيب</Text>
+            </Pressable>
+          )}
         </View>
 
         <View
@@ -879,6 +927,7 @@ export default function OrderDetailScreen() {
                 dragY={dragY}
                 isBeingDragged={draggingIndex === index}
                 isExpanded={isExpanded}
+                isReordering={isReordering}
                 onToggle={() => setExpanded(isExpanded ? null : step.id)}
                 onBodyLayout={(h) => {
                   bodyHeightRef.current = h;
@@ -894,40 +943,6 @@ export default function OrderDetailScreen() {
         </View>
       </ScrollView>
 
-      {isDirty ? (
-        <View
-          style={[
-            styles.confirmBar,
-            { paddingBottom: Math.max(insets.bottom, 12) },
-          ]}
-        >
-          <Pressable
-            style={styles.cancelBtn}
-            disabled={reorderSteps.isPending}
-            onPress={() => {
-              setLocalSteps(order.steps);
-              setIsDirty(false);
-            }}
-          >
-            <Text style={styles.cancelText}>إلغاء</Text>
-          </Pressable>
-
-          <Pressable
-            style={[
-              styles.confirmBtn,
-              reorderSteps.isPending && { opacity: 0.6 },
-            ]}
-            disabled={reorderSteps.isPending}
-            onPress={() => reorderSteps.mutate(localSteps.map((s) => s.type))}
-          >
-            <Text style={styles.btnText}>
-              {reorderSteps.isPending
-                ? "جاري الحفظ..."
-                : "تأكيد الترتيب الجديد"}
-            </Text>
-          </Pressable>
-        </View>
-      ) : null}
       {/* 3-Dots Action Menu */}
       <Modal
         visible={menuOpen}
