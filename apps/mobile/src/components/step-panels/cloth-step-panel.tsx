@@ -9,6 +9,7 @@ import {
   Attachment,
   OrderDetail,
   OrderMaterial,
+  OrderMaterialBreakdown,
   ProductionBoard,
   ProductionLine,
 } from "@/lib/api";
@@ -23,78 +24,88 @@ const HEADERS = ["المقاس", "المطلوب", "المجهز", "المتبق
 
 const norm = (s?: string | null) => (s ?? "").trim().toLowerCase();
 
+interface TableRow {
+  id: string;
+  size: string;
+  required: number;
+  prepared: number;
+  remaining: number;
+}
+
 interface ColorCard {
   key: string;
   color: string;
-  lines: ProductionLine[];
+  rows: TableRow[];
   fabric?: OrderMaterial;
 }
 
-/** One card per color of each fabric. */
+/** Build cards using Fabric Breakdowns for sizes, and merging ProductionLines for cuts. */
 function buildCards(
   lines: ProductionLine[],
   fabrics: OrderMaterial[],
 ): ColorCard[] {
   const cards: ColorCard[] = [];
 
-  // 1. Build a card for each unique color in each fabric
   for (const f of fabrics) {
-    const colorsInFabric = new Set(
-      (f.breakdowns ?? []).map((b) => b.color.trim()),
-    );
+    // Group breakdowns by color
+    const breakdownsByColor = new Map<string, OrderMaterialBreakdown[]>();
+    for (const b of f.breakdowns ?? []) {
+      const color = b.color.trim();
+      if (!color) continue;
+      const key = norm(color);
+      const arr = breakdownsByColor.get(key) ?? [];
+      arr.push(b);
+      breakdownsByColor.set(key, arr);
+    }
 
-    // If a fabric has no breakdowns yet, we still want to show it as a card
-    if (colorsInFabric.size === 0) {
+    // If fabric has no breakdowns, still show it as an empty card
+    if (breakdownsByColor.size === 0) {
       const fallbackColor = f.customColor ?? f.material?.color ?? "بدون لون";
       cards.push({
         key: `${f.id}|${norm(fallbackColor)}`,
         color: fallbackColor,
-        lines: [],
+        rows: [],
         fabric: f,
       });
       continue;
     }
 
-    for (const color of colorsInFabric) {
-      if (!color) continue;
+    for (const [colorLower, breakdowns] of breakdownsByColor.entries()) {
+      const colorName = breakdowns[0].color.trim();
+
+      // Create a row for every size in the breakdown
+      const rows: TableRow[] = breakdowns.map((b) => {
+        const size = b.size ?? "";
+        // Find matching production line for cut quantities
+        const match = lines.find(
+          (l) => norm(l.color) === colorLower && norm(l.size) === norm(size),
+        );
+
+        const required = Number(b.quantity);
+        const prepared = match?.cutQty ?? 0;
+        const remaining = Math.max(0, required - prepared);
+
+        return {
+          id: b.id ?? `${f.id}-${colorLower}-${size}`,
+          size,
+          required,
+          prepared,
+          remaining,
+        };
+      });
+
       cards.push({
-        key: `${f.id}|${norm(color)}`,
-        color: color,
-        lines: [],
+        key: `${f.id}|${colorLower}`,
+        color: colorName,
+        rows,
         fabric: f,
       });
-    }
-  }
-
-  // 2. Attach the production lines to the correct card based on color
-  for (const l of lines) {
-    const matchingCards = cards.filter((c) => norm(c.color) === norm(l.color));
-
-    // Attach to the card that belongs to a fabric.
-    // If multiple fabrics share this color, we attach it to the first one.
-    if (matchingCards.length > 0) {
-      matchingCards[0].lines.push(l);
-    } else {
-      // If there's no fabric for this color, create a standalone card
-      const existingStandalone = cards.find(
-        (c) => !c.fabric && norm(c.color) === norm(l.color),
-      );
-      if (existingStandalone) {
-        existingStandalone.lines.push(l);
-      } else {
-        cards.push({
-          key: `standalone|${norm(l.color)}`,
-          color: l.color,
-          lines: [l],
-        });
-      }
     }
   }
 
   return cards;
 }
 
-/** Handles the photos block: fetches existing images and allows uploading new ones. */
 function FabricPhotos({ materialId }: { materialId: string }) {
   const qc = useQueryClient();
   const queryKey = ["attachments", "ORDER_MATERIAL", materialId];
@@ -189,9 +200,25 @@ export function ClothStepPanel({ order }: { order: OrderDetail }) {
 
   const removeColor = useMutation({
     mutationFn: async (card: ColorCard) => {
-      for (const l of card.lines) {
-        await apiFetch(`/orders/${orderId}/lines/${l.id}`, {
-          method: "DELETE",
+      if (!card.fabric) return;
+
+      // Remove the specific color from the fabric's breakdowns
+      const remaining = (card.fabric.breakdowns ?? [])
+        .filter((b) => norm(b.color) !== norm(card.color))
+        .map((b) => ({
+          color: b.color,
+          size: b.size,
+          quantity: Number(b.quantity),
+          attachmentId: b.attachmentId ?? null,
+        }));
+
+      const url = `/orders/${orderId}/materials/${card.fabric.id}`;
+      if (remaining.length === 0) {
+        await apiFetch(url, { method: "DELETE" });
+      } else {
+        await apiFetch(url, {
+          method: "PATCH",
+          body: { breakdowns: remaining },
         });
       }
     },
@@ -208,7 +235,7 @@ export function ClothStepPanel({ order }: { order: OrderDetail }) {
   });
 
   const confirmRemove = (card: ColorCard) => {
-    const hasCut = card.lines.some((l) => l.cutQty > 0);
+    const hasCut = card.rows.some((r) => r.prepared > 0);
     if (hasCut) {
       Alert.alert("لا يمكن الحذف", "تم قص قطع من هذا اللون");
       return;
@@ -260,7 +287,6 @@ export function ClothStepPanel({ order }: { order: OrderDetail }) {
           });
         };
 
-        // Get the cloth name from the fabric object
         const fabricName =
           card.fabric?.material?.name ??
           card.fabric?.customName ??
@@ -277,7 +303,6 @@ export function ClothStepPanel({ order }: { order: OrderDetail }) {
               </Text>
               <View style={styles.swatch} />
 
-              {/* 🟢 NEW: Display the Cloth Name right in the header */}
               <View style={styles.fabricNamePill}>
                 <Text style={styles.fabricNameText}>{fabricName}</Text>
               </View>
@@ -336,7 +361,7 @@ export function ClothStepPanel({ order }: { order: OrderDetail }) {
               </Pressable>
             </View>
 
-            {card.lines.length > 0 ? (
+            {card.rows.length > 0 ? (
               <View style={styles.table}>
                 <View style={[styles.tableRow, styles.tableHead]}>
                   {HEADERS.map((h) => (
@@ -346,18 +371,18 @@ export function ClothStepPanel({ order }: { order: OrderDetail }) {
                   ))}
                 </View>
 
-                {card.lines.map((l) => {
-                  const complete = l.orderedQty > 0 && l.remainingToCut === 0;
+                {card.rows.map((r) => {
+                  const complete = r.required > 0 && r.remaining === 0;
                   return (
-                    <View key={l.id} style={styles.tableRow}>
+                    <View key={r.id} style={styles.tableRow}>
                       <Text style={[styles.cell, styles.sizeText]}>
-                        {l.size}
+                        {r.size}
                       </Text>
-                      <Text style={styles.cell}>{l.orderedQty}</Text>
+                      <Text style={styles.cell}>{r.required}</Text>
                       <Text style={[styles.cell, styles.preparedText]}>
-                        {l.cutQty}
+                        {r.prepared}
                       </Text>
-                      <Text style={styles.cell}>{l.remainingToCut}</Text>
+                      <Text style={styles.cell}>{r.remaining}</Text>
                       <View style={styles.cellStatus}>
                         {complete ? (
                           <>
@@ -386,7 +411,7 @@ export function ClothStepPanel({ order }: { order: OrderDetail }) {
               <Pressable style={styles.editBtn} onPress={edit}>
                 <Text style={styles.editBtnText}>تعديل</Text>
               </Pressable>
-              {card.lines.length > 0 ? (
+              {card.rows.length > 0 ? (
                 <Pressable
                   style={[
                     styles.deleteBtn,
