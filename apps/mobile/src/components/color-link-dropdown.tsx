@@ -18,12 +18,10 @@ export interface ColorLinkGroup {
 }
 
 interface ColorLinkDropdownProps {
-  title: string;
   groups: ColorLinkGroup[];
   selectedIds: string[];
   onToggle: (id: string) => void;
   onRemove: (id: string) => void;
-  defaultExpanded?: boolean;
 }
 
 const ARABIC_DIGITS = "٠١٢٣٤٥٦٧٨٩";
@@ -31,14 +29,11 @@ const toArabic = (n: number) =>
   String(n).replace(/\d/g, (d) => ARABIC_DIGITS[Number(d)]);
 
 export function ColorLinkDropdown({
-  title,
   groups,
   selectedIds,
   onToggle,
   onRemove,
-  defaultExpanded = false,
 }: ColorLinkDropdownProps) {
-  const [expanded, setExpanded] = useState(defaultExpanded);
   const [openGroupId, setOpenGroupId] = useState<string | null>(null);
 
   const firstWithOptions = groups.find((g) => g.options.length > 0);
@@ -62,16 +57,6 @@ export function ColorLinkDropdown({
 
   return (
     <View style={styles.wrapper}>
-      <Pressable style={styles.header} onPress={() => setExpanded((p) => !p)}>
-        <Text style={styles.headerTitle}>{title}</Text>
-        <Ionicons
-          name={expanded ? "chevron-down" : "chevron-back"}
-          size={14}
-          color={palette.accent}
-          style={styles.chevron}
-        />
-      </Pressable>
-
       {/* Chosen options with one-tap remove */}
       {selectedChips.length > 0 ? (
         <View style={styles.selectedWrap}>
@@ -87,84 +72,68 @@ export function ColorLinkDropdown({
         </View>
       ) : null}
 
-      {expanded ? (
-        <>
-          {/* Tabs: material groups */}
-          <View style={styles.tabsRow}>
-            {groups.map((group) => {
-              const isActive = group.id === activeGroup.id;
-              const isEmpty = group.options.length === 0;
-              return (
-                <Pressable
-                  key={group.id}
-                  disabled={isEmpty}
-                  onPress={() => setOpenGroupId(group.id)}
+      {/* Tabs: material groups */}
+      <View style={styles.tabsRow}>
+        {groups.map((group) => {
+          const isActive = group.id === activeGroup.id;
+          const isEmpty = group.options.length === 0;
+          return (
+            <Pressable
+              key={group.id}
+              disabled={isEmpty}
+              onPress={() => setOpenGroupId(group.id)}
+              style={[
+                styles.tab,
+                isActive && styles.tabActive,
+                isEmpty && styles.tabDisabled,
+              ]}
+            >
+              <Text style={[styles.tabText, isActive && styles.tabTextActive]}>
+                {group.title}
+              </Text>
+              <View style={[styles.badge, isActive && styles.badgeActive]}>
+                <Text
+                  style={[styles.badgeText, isActive && styles.badgeTextActive]}
+                >
+                  {isEmpty ? "-" : toArabic(group.options.length)}
+                </Text>
+              </View>
+            </Pressable>
+          );
+        })}
+      </View>
+
+      {/* Options of the active tab */}
+      <View style={styles.optionsList}>
+        {activeGroup.options.map((opt) => {
+          const isSelected = selectedIds.includes(opt.id);
+          return (
+            <Pressable
+              key={`${activeGroup.id}-${opt.id}`}
+              style={[styles.optionRow, isSelected && styles.optionRowActive]}
+              onPress={() => onToggle(opt.id)}
+            >
+              <View style={styles.optionRight}>
+                <View style={styles.dot} />
+                <Text
                   style={[
-                    styles.tab,
-                    isActive && styles.tabActive,
-                    isEmpty && styles.tabDisabled,
+                    styles.optionLabel,
+                    isSelected && styles.optionLabelActive,
                   ]}
                 >
-                  <Text
-                    style={[styles.tabText, isActive && styles.tabTextActive]}
-                  >
-                    {group.title}
-                  </Text>
-                  <View style={[styles.badge, isActive && styles.badgeActive]}>
-                    <Text
-                      style={[
-                        styles.badgeText,
-                        isActive && styles.badgeTextActive,
-                      ]}
-                    >
-                      {isEmpty ? "-" : toArabic(group.options.length)}
-                    </Text>
-                  </View>
-                </Pressable>
-              );
-            })}
-          </View>
+                  {opt.label}
+                </Text>
+              </View>
 
-          {/* Options of the active tab */}
-          <View style={styles.optionsList}>
-            {activeGroup.options.map((opt) => {
-              const isSelected = selectedIds.includes(opt.id);
-              return (
-                <Pressable
-                  key={`${activeGroup.id}-${opt.id}`}
-                  style={[
-                    styles.optionRow,
-                    isSelected && styles.optionRowActive,
-                  ]}
-                  onPress={() => onToggle(opt.id)}
-                >
-                  <View style={styles.optionRight}>
-                    <View style={styles.dot} />
-                    <Text
-                      style={[
-                        styles.optionLabel,
-                        isSelected && styles.optionLabelActive,
-                      ]}
-                    >
-                      {opt.label}
-                    </Text>
-                  </View>
-
-                  {opt.meta ? (
-                    <Text style={styles.optionMeta}>{opt.meta}</Text>
-                  ) : isSelected ? (
-                    <Ionicons
-                      name="checkmark"
-                      size={14}
-                      color={palette.accent}
-                    />
-                  ) : null}
-                </Pressable>
-              );
-            })}
-          </View>
-        </>
-      ) : null}
+              {opt.meta ? (
+                <Text style={styles.optionMeta}>{opt.meta}</Text>
+              ) : isSelected ? (
+                <Ionicons name="checkmark" size={14} color={palette.accent} />
+              ) : null}
+            </Pressable>
+          );
+        })}
+      </View>
     </View>
   );
 }

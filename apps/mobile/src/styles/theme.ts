@@ -1,5 +1,29 @@
 import { I18nManager, Platform } from "react-native";
 
+// Raw palette, named after the Figma styles. Screens use colors.* only, never hex.
+export const figma = {
+  strokeSubtle: "rgba(52, 125, 181, 0.10)", // SUBULSTRKColor
+  card: "#E9F1F7", // SUBILCARDColor
+  primary: "#347DB5", // SUBULPRIMARYColor
+  warnStrong: "#92400E", // WARN-Color 2
+  ink: "#3A302A",
+  inkDeep: "#2A2420",
+  textSecondary: "#605850",
+  textWarm: "#78706A",
+  placeholder: "#9A9088",
+  white: "#FFFFFF",
+  paper: "#FDFCF7",
+  surfaceTint: "#EAF2F9",
+  sand: "#D2B48C",
+  sandSoft: "#EAE2DA",
+  stone40: "rgba(216, 208, 200, 0.40)", // D8D0C8 40%
+  tableBlue: "rgba(50, 134, 255, 0.22)", // 3286FF 22%
+  danger: "#C0392B",
+  dangerSoft: "rgba(192, 57, 43, 0.66)", // C0392B 66%
+  success: "#15B37E",
+  orange: "#C2652A",
+} as const;
+
 /**
  * Global design tokens. Every screen imports from here so the whole app
  * shares one look.
@@ -148,6 +172,35 @@ export const colors = {
       text: "#5E6A7C",
       dot: "#9AA5B5",
     },
+  },
+  // Cloth step panel (القماش والألوان)
+  cloth: {
+    cardBg: figma.white,
+    cardBorder: figma.strokeSubtle,
+    divider: figma.stone40,
+    indexBadgeBg: figma.sandSoft,
+    indexBadgeText: figma.ink,
+    swatchDefault: figma.sand,
+    photoBg: figma.sandSoft,
+    photoAddBorder: figma.stone40,
+    linkBg: figma.card,
+    linkHint: figma.placeholder,
+    addBg: figma.surfaceTint,
+    addText: figma.primary,
+    tableHeadBg: figma.tableBlue,
+    tableHeadText: figma.textSecondary,
+    tableRowBg: figma.surfaceTint,
+    tableText: figma.ink,
+    tablePrepared: figma.primary,
+    complete: figma.success,
+    pending: figma.orange,
+    editBg: figma.primary,
+    editText: figma.white,
+    deleteBorder: figma.dangerSoft,
+    deleteText: figma.danger,
+    backdrop: "rgba(42, 36, 32, 0.45)", // inkDeep at 45%
+    radioBorder: figma.stone40,
+    linkText: figma.ink,
   },
 } as const;
 

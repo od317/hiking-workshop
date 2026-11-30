@@ -926,7 +926,6 @@ export default function FabricFormScreen() {
           </View>
 
           <ColorLinkDropdown
-            title="اختر لون الاكسسوار المناسب للون القماش"
             groups={accessoryGroups}
             selectedIds={activeDraft.linkedBreakdownIds}
             onToggle={toggleAccessoryLinkForActiveColor}
@@ -938,7 +937,6 @@ export default function FabricFormScreen() {
                 ),
               }))
             }
-            defaultExpanded
           />
         </View>
 

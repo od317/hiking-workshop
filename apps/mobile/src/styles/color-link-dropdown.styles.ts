@@ -1,5 +1,4 @@
 import { I18nManager, StyleSheet } from "react-native";
-
 import { fonts, radius, spacing } from "@/styles/theme";
 
 // Direction-agnostic: works whether the app is in RTL mode or not
@@ -30,26 +29,6 @@ export const styles = StyleSheet.create({
     padding: spacing.sm,
     gap: spacing.sm,
   },
-
-  // ── Header (title + chevron, no icon) ─────────────────────
-  header: {
-    width: "100%",
-    flexDirection: row,
-    alignItems: "center",
-    justifyContent: "space-between",
-    gap: spacing.sm,
-    paddingHorizontal: spacing.sm,
-    paddingVertical: 4,
-  },
-  headerTitle: {
-    flex: 1,
-    fontFamily: fonts.bold,
-    fontSize: 12,
-    color: palette.textDark,
-    textAlign: "auto", // was "right"
-    writingDirection: "rtl",
-  },
-  chevron: { flexShrink: 0 },
 
   // ── Selected chips (with remove button) ───────────────────
   selectedWrap: {
