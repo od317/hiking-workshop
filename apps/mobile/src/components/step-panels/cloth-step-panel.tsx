@@ -30,36 +30,68 @@ interface ColorCard {
   fabric?: OrderMaterial;
 }
 
-/** One card per color: the sizes come from order lines, the photo from the fabric item. */
+/** One card per color of each fabric. */
 function buildCards(
   lines: ProductionLine[],
   fabrics: OrderMaterial[],
 ): ColorCard[] {
-  const map = new Map<string, ColorCard>();
+  const cards: ColorCard[] = [];
 
-  // 1. Seed with fabrics so we get the fabric object (for photos & editing)
+  // 1. Build a card for each unique color in each fabric
   for (const f of fabrics) {
-    const color = f.customColor ?? f.material?.color ?? "";
-    const key = norm(color) || `fabric-${f.id}`;
-    if (!map.has(key)) {
-      map.set(key, {
-        key,
-        color: color || f.material?.name || f.customName || "—",
+    const colorsInFabric = new Set(
+      (f.breakdowns ?? []).map((b) => b.color.trim()),
+    );
+
+    // If a fabric has no breakdowns yet, we still want to show it as a card
+    if (colorsInFabric.size === 0) {
+      const fallbackColor = f.customColor ?? f.material?.color ?? "بدون لون";
+      cards.push({
+        key: `${f.id}|${norm(fallbackColor)}`,
+        color: fallbackColor,
+        lines: [],
+        fabric: f,
+      });
+      continue;
+    }
+
+    for (const color of colorsInFabric) {
+      if (!color) continue;
+      cards.push({
+        key: `${f.id}|${norm(color)}`,
+        color: color,
         lines: [],
         fabric: f,
       });
     }
   }
 
-  // 2. Attach production lines
+  // 2. Attach the production lines to the correct card based on color
   for (const l of lines) {
-    const key = norm(l.color);
-    const card = map.get(key) ?? { key, color: l.color, lines: [] };
-    card.lines.push(l);
-    map.set(key, card);
+    const matchingCards = cards.filter((c) => norm(c.color) === norm(l.color));
+
+    // Attach to the card that belongs to a fabric.
+    // If multiple fabrics share this color, we attach it to the first one.
+    if (matchingCards.length > 0) {
+      matchingCards[0].lines.push(l);
+    } else {
+      // If there's no fabric for this color, create a standalone card
+      const existingStandalone = cards.find(
+        (c) => !c.fabric && norm(c.color) === norm(l.color),
+      );
+      if (existingStandalone) {
+        existingStandalone.lines.push(l);
+      } else {
+        cards.push({
+          key: `standalone|${norm(l.color)}`,
+          color: l.color,
+          lines: [l],
+        });
+      }
+    }
   }
 
-  return [...map.values()];
+  return cards;
 }
 
 /** Handles the photos block: fetches existing images and allows uploading new ones. */
@@ -157,7 +189,6 @@ export function ClothStepPanel({ order }: { order: OrderDetail }) {
 
   const removeColor = useMutation({
     mutationFn: async (card: ColorCard) => {
-      // Delete production lines for this color
       for (const l of card.lines) {
         await apiFetch(`/orders/${orderId}/lines/${l.id}`, {
           method: "DELETE",
@@ -229,6 +260,12 @@ export function ClothStepPanel({ order }: { order: OrderDetail }) {
           });
         };
 
+        // Get the cloth name from the fabric object
+        const fabricName =
+          card.fabric?.material?.name ??
+          card.fabric?.customName ??
+          "قماش غير معروف";
+
         return (
           <View key={card.key} style={styles.card}>
             <View style={styles.cardHead}>
@@ -239,9 +276,13 @@ export function ClothStepPanel({ order }: { order: OrderDetail }) {
                 اللون {i + 1} : {card.color}
               </Text>
               <View style={styles.swatch} />
+
+              {/* 🟢 NEW: Display the Cloth Name right in the header */}
+              <View style={styles.fabricNamePill}>
+                <Text style={styles.fabricNameText}>{fabricName}</Text>
+              </View>
             </View>
 
-            {/* Images & Linked Accessories */}
             <View style={styles.mediaRow}>
               {card.fabric ? (
                 <FabricPhotos materialId={card.fabric.id} />
@@ -295,7 +336,6 @@ export function ClothStepPanel({ order }: { order: OrderDetail }) {
               </Pressable>
             </View>
 
-            {/* Sizes Table */}
             {card.lines.length > 0 ? (
               <View style={styles.table}>
                 <View style={[styles.tableRow, styles.tableHead]}>

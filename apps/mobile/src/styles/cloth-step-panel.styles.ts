@@ -284,4 +284,16 @@ export const styles = StyleSheet.create({
     fontSize: 10.5,
     color: colors.textMuted,
   },
+  fabricNamePill: {
+    backgroundColor: "#F1F5F9", // Light gray/blue
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 6,
+    marginStart: "auto", // Pushes it to the opposite end of the row
+  },
+  fabricNameText: {
+    fontSize: 11,
+    fontWeight: "600",
+    color: "#475569",
+  },
 });

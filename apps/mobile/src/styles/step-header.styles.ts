@@ -13,6 +13,7 @@ export const styles = StyleSheet.create({
   wrap: { gap: spacing.md },
 
   // ── Action buttons (complete / reopen / skip) ─────────────
+  // rtl.row: the first child (main action) sits on the right
   actionsRow: {
     flexDirection: rtl.row,
     gap: spacing.sm,
@@ -56,20 +57,20 @@ export const styles = StyleSheet.create({
   warningCard: {
     padding: spacing.md,
     gap: 4,
-    backgroundColor: "#FFFBEB",
+    backgroundColor: colors.warning.bg,
     borderWidth: 1,
-    borderColor: "#FCD34D",
+    borderColor: colors.warning.border,
     borderRadius: radius.md,
   },
   warningTitle: {
     fontFamily: fonts.bold,
     fontSize: 13,
-    color: "#92400E",
+    color: colors.warning.title,
     textAlign: "right",
   },
   warningItem: {
     ...typography.caption,
-    color: "#78350F",
+    color: colors.warning.text,
     textAlign: "right",
   },
 });

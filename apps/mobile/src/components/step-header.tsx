@@ -14,11 +14,13 @@ import {
 import { ApiError, apiFetch } from "@/lib/api-client";
 import { STEP_LABELS } from "@/lib/step-labels";
 import { styles } from "@/styles/step-header.styles";
+import { colors } from "@/styles/theme";
 import { StepNote } from "./step-note";
 
 interface StepHeaderProps {
   orderId: string;
   stepType: OrderStepType;
+  /** Hide the step's photo gallery (e.g. the accessories list has its own photos) */
   hidePhotos?: boolean;
 }
 
@@ -160,7 +162,11 @@ export function StepHeader({ orderId, stepType, hidePhotos }: StepHeaderProps) {
                 }
               >
                 {isDone ? null : (
-                  <Ionicons name="checkmark-circle" size={18} color="#fff" />
+                  <Ionicons
+                    name="checkmark-circle"
+                    size={18}
+                    color={colors.onPrimary}
+                  />
                 )}
                 <Text
                   style={[
@@ -202,7 +208,7 @@ export function StepHeader({ orderId, stepType, hidePhotos }: StepHeaderProps) {
             ) : null}
           </View>
 
-          {!hidePhotos ? (
+          {hidePhotos ? null : (
             <View style={styles.photosCard}>
               <PhotoGallery
                 entityType="ORDER_STEP"
@@ -210,7 +216,7 @@ export function StepHeader({ orderId, stepType, hidePhotos }: StepHeaderProps) {
                 label={`صور ${STEP_LABELS[stepType]}`}
               />
             </View>
-          ) : null}
+          )}
 
           <StepNote
             orderId={orderId}
