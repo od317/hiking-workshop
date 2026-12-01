@@ -1,38 +1,121 @@
 import { useState } from "react";
-import { Alert, Pressable, Text, TextInput, View } from "react-native";
+import {
+  Alert,
+  Image,
+  Modal,
+  Pressable,
+  Text,
+  TextInput,
+  View,
+} from "react-native";
 import { Ionicons } from "@expo/vector-icons";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { EditDeleteActions } from "@/components/edit-delete-actions";
 import { PhotoGallery } from "@/components/photo-gallery";
-import { StepHeader } from "@/components/step-header";
-import { OrderDetail } from "@/lib/api";
-import { ApiError, apiFetch } from "@/lib/api-client";
-import { styles } from "@/styles/step-panel.styles";
+import { Attachment, OrderDetail } from "@/lib/api";
+import { API_URL, ApiError, apiFetch } from "@/lib/api-client";
+import { styles } from "@/styles/sample-step-panel.styles";
 import { colors } from "@/styles/theme";
 
 type SampleStatus = "PENDING" | "APPROVED" | "REJECTED";
 
-const SAMPLE_STATUS: Record<
+const SAMPLE_STATUS_UI: Record<
   SampleStatus,
-  { label: string; bg: string; border: string; text: string }
+  {
+    pillLabel: string;
+    titleSuffix: string;
+    pillStyle: "approved" | "rejected" | "pending";
+  }
 > = {
-  PENDING: { label: "قيد الانتظار", ...colors.status.inProgress },
-  APPROVED: { label: "موافق عليها", ...colors.status.completed },
+  PENDING: {
+    pillLabel: "قرار الزبون: قيد الانتظار",
+    titleSuffix: "مسطرة قيد المراجعة",
+    pillStyle: "pending",
+  },
+  APPROVED: {
+    pillLabel: "قرار الزبون: مقبولة",
+    titleSuffix: "مسطرة نهائية معتمدة",
+    pillStyle: "approved",
+  },
   REJECTED: {
-    label: "مرفوضة",
-    bg: colors.step.blocked.pillBg,
-    border: colors.step.blocked.dot,
-    text: colors.step.blocked.pillText,
+    pillLabel: "قرار الزبون: مرفوض",
+    titleSuffix: "مسطرة المقاس والقص",
+    pillStyle: "rejected",
   },
 };
 
+function resolveUrl(url: string) {
+  return url.startsWith("http") ? url : `${API_URL}${url}`;
+}
+
+function SamplePhotosStrip({
+  sampleId,
+  onPressPhoto,
+  onPressAdd,
+}: {
+  sampleId: string;
+  onPressPhoto: (url: string) => void;
+  onPressAdd: () => void;
+}) {
+  const { data: photos = [] } = useQuery({
+    queryKey: ["attachments", "SAMPLE", sampleId],
+    queryFn: () =>
+      apiFetch<Attachment[]>(
+        `/attachments?entityType=SAMPLE&entityId=${sampleId}`,
+      ),
+  });
+
+  if (photos.length === 0) {
+    return (
+      <Pressable style={styles.emptyPhotoTile} onPress={onPressAdd}>
+        <Ionicons name="camera-outline" size={20} color={colors.primary} />
+        <Text style={styles.emptyPhotoText}>إضافة صور</Text>
+      </Pressable>
+    );
+  }
+
+  const visible = photos.slice(0, 2);
+  const extraCount = photos.length - visible.length;
+
+  return (
+    <View style={styles.photosRow}>
+      {visible.map((att, idx) => {
+        const uri = resolveUrl(att.url);
+        const showExtra = idx === visible.length - 1 && extraCount > 0;
+        return (
+          <Pressable
+            key={att.id}
+            style={styles.thumbWrap}
+            onPress={() => onPressPhoto(uri)}
+          >
+            <Image source={{ uri }} style={styles.thumbImg} />
+            {showExtra ? (
+              <View style={styles.thumbMoreOverlay}>
+                <Text style={styles.thumbMoreText}>+{extraCount}</Text>
+              </View>
+            ) : null}
+          </Pressable>
+        );
+      })}
+    </View>
+  );
+}
+
 export function SampleStepPanel({ order }: { order: OrderDetail }) {
   const qc = useQueryClient();
+
+  const [previewUrl, setPreviewUrl] = useState<string | null>(null);
+
+  // Add new attempt inline form
+  const [isAdding, setIsAdding] = useState(false);
   const [note, setNote] = useState("");
+  const [customerNote, setCustomerNote] = useState("");
+
+  // Decision note for pending attempt
   const [decisionNote, setDecisionNote] = useState("");
 
-  // Inline edit state for a specific sample attempt
+  // Inline edit state for a specific attempt
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editNote, setEditNote] = useState("");
   const [editDecisionNote, setEditDecisionNote] = useState("");
@@ -46,16 +129,21 @@ export function SampleStepPanel({ order }: { order: OrderDetail }) {
     mutationFn: () =>
       apiFetch(`/orders/${order.id}/samples`, {
         method: "POST",
-        body: { note: note.trim() || undefined },
+        body: {
+          note: note.trim() || undefined,
+          decisionNote: customerNote.trim() || undefined,
+        },
       }),
     onSuccess: () => {
       setNote("");
+      setCustomerNote("");
+      setIsAdding(false);
       invalidate();
     },
     onError: (err) =>
       Alert.alert(
-        "لا يمكن إنشاء عينة",
-        err instanceof ApiError ? err.message : "تعذر إنشاء العينة",
+        "لا يمكن إنشاء مسطرة",
+        err instanceof ApiError ? err.message : "تعذر إنشاء المسطرة",
       ),
   });
 
@@ -80,27 +168,28 @@ export function SampleStepPanel({ order }: { order: OrderDetail }) {
     mutationFn: (v: {
       sampleId: string;
       note: string | null;
-      decisionNote?: string | null;
+      decisionNote: string | null;
     }) =>
       apiFetch(`/samples/${v.sampleId}`, {
         method: "PATCH",
         body: {
           note: v.note,
-          ...(v.decisionNote !== undefined
-            ? { decisionNote: v.decisionNote }
-            : {}),
+          decisionNote: v.decisionNote,
         },
       }),
-    onSuccess: () => {
+    onSuccess: (_data, vars) => {
       setEditingId(null);
       setEditNote("");
       setEditDecisionNote("");
+      qc.invalidateQueries({
+        queryKey: ["attachments", "SAMPLE", vars.sampleId],
+      });
       invalidate();
     },
     onError: (err) =>
       Alert.alert(
         "خطأ",
-        err instanceof ApiError ? err.message : "تعذر تعديل العينة",
+        err instanceof ApiError ? err.message : "تعذر تعديل المسطرة",
       ),
   });
 
@@ -114,12 +203,12 @@ export function SampleStepPanel({ order }: { order: OrderDetail }) {
     onError: (err) =>
       Alert.alert(
         "خطأ",
-        err instanceof ApiError ? err.message : "تعذر حذف العينة",
+        err instanceof ApiError ? err.message : "تعذر حذف المسطرة",
       ),
   });
 
   const confirmDelete = (sampleId: string, attemptNum: number) => {
-    Alert.alert("حذف العينة", `هل تريد حذف محاولة العينة #${attemptNum}؟`, [
+    Alert.alert("حذف المسطرة", `هل تريد حذف محاولة المسطرة #${attemptNum}؟`, [
       { text: "إلغاء", style: "cancel" },
       {
         text: "حذف",
@@ -135,113 +224,147 @@ export function SampleStepPanel({ order }: { order: OrderDetail }) {
     setEditDecisionNote(s.decisionNote ?? "");
   };
 
-  const cancelEdit = () => {
+  const cancelEdit = (sampleId: string) => {
     setEditingId(null);
     setEditNote("");
     setEditDecisionNote("");
+    qc.invalidateQueries({ queryKey: ["attachments", "SAMPLE", sampleId] });
   };
 
   const hasPending = order.samples.some((s) => s.status === "PENDING");
   const hasApproved = order.samples.some((s) => s.status === "APPROVED");
+  const canAddNew = !hasPending && !hasApproved;
 
   return (
     <View style={styles.panel}>
-      <StepHeader orderId={order.id} stepType="SAMPLE" />
+      {/* Section Header */}
+      <View style={styles.sectionHeaderRow}>
+        <Text style={styles.sectionTitle}>
+          سجل محاولات المساطر ({order.samples.length})
+        </Text>
 
-      <Text style={styles.sectionTitle}>
-        سجل محاولات العينات ({order.samples.length})
-      </Text>
+        {canAddNew ? (
+          <Pressable
+            style={styles.headerAddBtn}
+            onPress={() => setIsAdding((prev) => !prev)}
+          >
+            <Ionicons
+              name={isAdding ? "close-circle-outline" : "add-circle-outline"}
+              size={14}
+              color={colors.primary}
+            />
+            <Text style={styles.headerAddBtnText}>
+              {isAdding ? "إغلاق" : "إضافة محاولة جديدة"}
+            </Text>
+          </Pressable>
+        ) : null}
+      </View>
 
-      {!hasPending && !hasApproved ? (
-        <View style={styles.inputRow}>
+      {/* Inline Add Attempt Form */}
+      {canAddNew && isAdding ? (
+        <View style={styles.addCard}>
+          <Text style={styles.addCardTitle}>محاولة مسطرة جديدة</Text>
+
+          <Text style={styles.fieldLabel}>ملاحظة الفحص</Text>
           <TextInput
             style={styles.input}
-            placeholder="ملاحظة على العينة..."
+            placeholder="تم فحص الأبعاد الأولية..."
             placeholderTextColor={colors.textMuted}
             value={note}
             onChangeText={setNote}
-            textAlign="right"
+            multiline
           />
-          <Pressable
-            style={[
-              styles.addBtn,
-              createSample.isPending && styles.addBtnDisabled,
-            ]}
+
+          <Text style={styles.fieldLabel}>ملاحظات الزبون (اختياري)</Text>
+          <TextInput
+            style={styles.input}
+            placeholder="أضف ملاحظة الزبون..."
+            placeholderTextColor={colors.textMuted}
+            value={customerNote}
+            onChangeText={setCustomerNote}
+            multiline
+          />
+
+          <EditDeleteActions
+            showDivider={false}
+            editLabel={createSample.isPending ? "جاري الحفظ..." : "حفظ"}
+            deleteLabel="إلغاء"
             disabled={createSample.isPending}
-            onPress={() => createSample.mutate()}
-          >
-            <Ionicons
-              name="add-circle-outline"
-              size={18}
-              color={colors.primary}
-            />
-            <Text style={styles.addBtnText}>إضافة محاولة</Text>
-          </Pressable>
+            onEdit={() => createSample.mutate()}
+            onDelete={() => {
+              setNote("");
+              setCustomerNote("");
+              setIsAdding(false);
+            }}
+          />
         </View>
       ) : null}
 
+      {/* Sample Attempt Cards */}
       {order.samples.length === 0 ? (
-        <Text style={styles.empty}>لا توجد عينات بعد</Text>
+        <Text style={styles.empty}>لا توجد مساطر بعد</Text>
       ) : (
         order.samples.map((s) => {
-          const st = SAMPLE_STATUS[s.status];
+          const ui = SAMPLE_STATUS_UI[s.status];
           const isApproved = s.status === "APPROVED";
           const isEditing = editingId === s.id;
 
           return (
             <View
               key={s.id}
-              style={[styles.itemCard, isApproved && styles.itemCardLatest]}
+              style={[styles.itemCard, isApproved && styles.itemCardApproved]}
             >
+              {/* Header: Number Badge + Title */}
               <View style={styles.itemHeader}>
                 <View
                   style={[
                     styles.itemBadge,
-                    isApproved && styles.itemBadgeLatest,
+                    isApproved && styles.itemBadgeApproved,
                   ]}
                 >
                   <Text
                     style={[
                       styles.itemBadgeText,
-                      isApproved && styles.itemBadgeTextLatest,
+                      isApproved && styles.itemBadgeTextApproved,
                     ]}
                   >
                     {s.attemptNum}
                   </Text>
                 </View>
-                <Text style={styles.itemTitle}>محاولة #{s.attemptNum}</Text>
-                <View
-                  style={[
-                    styles.statusPill,
-                    { backgroundColor: st.bg, borderColor: st.border },
-                  ]}
-                >
-                  <Text style={[styles.statusPillText, { color: st.text }]}>
-                    {st.label}
-                  </Text>
-                </View>
+
+                <Text style={styles.itemTitle} numberOfLines={1}>
+                  محاولة {s.attemptNum}: {ui.titleSuffix}
+                </Text>
               </View>
 
               {isEditing ? (
-                <View style={styles.decisionBox}>
+                <View style={styles.formBox}>
+                  <PhotoGallery
+                    entityType="SAMPLE"
+                    entityId={s.id}
+                    label="صور المسطرة"
+                  />
+
+                  <Text style={styles.fieldLabel}>ملاحظة الفحص</Text>
                   <TextInput
                     style={styles.input}
-                    placeholder="ملاحظة العينة..."
+                    placeholder="ملاحظة الفحص..."
                     placeholderTextColor={colors.textMuted}
                     value={editNote}
                     onChangeText={setEditNote}
-                    textAlign="right"
+                    multiline
                   />
-                  {s.status !== "PENDING" ? (
-                    <TextInput
-                      style={styles.input}
-                      placeholder="ملاحظة القرار..."
-                      placeholderTextColor={colors.textMuted}
-                      value={editDecisionNote}
-                      onChangeText={setEditDecisionNote}
-                      textAlign="right"
-                    />
-                  ) : null}
+
+                  <Text style={styles.fieldLabel}>ملاحظات الزبون</Text>
+                  <TextInput
+                    style={styles.input}
+                    placeholder="ملاحظات الزبون..."
+                    placeholderTextColor={colors.textMuted}
+                    value={editDecisionNote}
+                    onChangeText={setEditDecisionNote}
+                    multiline
+                  />
+
                   <EditDeleteActions
                     showDivider={false}
                     editLabel={updateSample.isPending ? "جاري الحفظ..." : "حفظ"}
@@ -251,69 +374,154 @@ export function SampleStepPanel({ order }: { order: OrderDetail }) {
                       updateSample.mutate({
                         sampleId: s.id,
                         note: editNote.trim() || null,
-                        ...(s.status !== "PENDING"
-                          ? { decisionNote: editDecisionNote.trim() || null }
-                          : {}),
+                        decisionNote: editDecisionNote.trim() || null,
                       })
                     }
-                    onDelete={cancelEdit}
+                    onDelete={() => cancelEdit(s.id)}
                   />
                 </View>
               ) : (
                 <>
-                  {s.note ? (
-                    <Text style={styles.itemNote}>{s.note}</Text>
-                  ) : null}
+                  {/* Body Row: 1-2 Photos on Right + Decision Pill & Inspection Note on Left */}
+                  <View style={styles.bodyRow}>
+                    <SamplePhotosStrip
+                      sampleId={s.id}
+                      onPressPhoto={(url) => setPreviewUrl(url)}
+                      onPressAdd={() => startEdit(s)}
+                    />
+
+                    <View style={styles.bodyTextCol}>
+                      <View style={styles.pillEndRow}>
+                        <View
+                          style={[
+                            styles.decisionPill,
+                            ui.pillStyle === "approved" &&
+                              styles.decisionPillApproved,
+                            ui.pillStyle === "rejected" &&
+                              styles.decisionPillRejected,
+                            ui.pillStyle === "pending" &&
+                              styles.decisionPillPending,
+                          ]}
+                        >
+                          <Text
+                            style={[
+                              styles.decisionPillText,
+                              ui.pillStyle === "approved" &&
+                                styles.decisionPillTextApproved,
+                              ui.pillStyle === "rejected" &&
+                                styles.decisionPillTextRejected,
+                              ui.pillStyle === "pending" &&
+                                styles.decisionPillTextPending,
+                            ]}
+                          >
+                            {ui.pillLabel}
+                          </Text>
+                        </View>
+                      </View>
+
+                      {s.note ? (
+                        <Text style={styles.itemNote}>{s.note}</Text>
+                      ) : (
+                        <Text style={styles.itemNoteEmpty}>
+                          --------------------------------
+                        </Text>
+                      )}
+                    </View>
+                  </View>
+
+                  {/* Customer Notes Box */}
                   {s.decisionNote ? (
-                    <Text style={styles.decisionNote}>
-                      ملاحظة القرار: {s.decisionNote}
-                    </Text>
+                    <View style={styles.customerNotesBox}>
+                      <View style={styles.customerNotesHeader}>
+                        <Ionicons
+                          name="person-outline"
+                          size={14}
+                          color={colors.primary}
+                        />
+                        <Text style={styles.customerNotesTitle}>
+                          ملاحظات الزبون:
+                        </Text>
+                      </View>
+                      <Text style={styles.customerNotesText}>
+                        {s.decisionNote}
+                      </Text>
+                    </View>
                   ) : null}
+
+                  {/* Decision Controls (Pending Only) */}
+                  {s.status === "PENDING" ? (
+                    <View style={styles.formBox}>
+                      <Text style={styles.fieldLabel}>
+                        ملاحظات الزبون عند القرار (اختياري)
+                      </Text>
+                      <TextInput
+                        style={styles.input}
+                        placeholder="أضف ملاحظة الزبون حول القبول أو الرفض..."
+                        placeholderTextColor={colors.textMuted}
+                        value={decisionNote}
+                        onChangeText={setDecisionNote}
+                        multiline
+                      />
+                      <EditDeleteActions
+                        showDivider={false}
+                        editLabel="قبول المسطرة"
+                        deleteLabel="رفض"
+                        disabled={decide.isPending}
+                        onEdit={() =>
+                          decide.mutate({
+                            sampleId: s.id,
+                            decision: "APPROVED",
+                          })
+                        }
+                        onDelete={() =>
+                          decide.mutate({
+                            sampleId: s.id,
+                            decision: "REJECTED",
+                          })
+                        }
+                      />
+                    </View>
+                  ) : null}
+
+                  {/* Footer: Edit / Delete */}
+                  <EditDeleteActions
+                    onEdit={() => startEdit(s)}
+                    onDelete={() => confirmDelete(s.id, s.attemptNum)}
+                    disabled={deleteSample.isPending}
+                  />
                 </>
               )}
-
-              <PhotoGallery
-                entityType="SAMPLE"
-                entityId={s.id}
-                label="صور العينة"
-              />
-
-              {s.status === "PENDING" && !isEditing ? (
-                <View style={styles.decisionBox}>
-                  <TextInput
-                    style={styles.input}
-                    placeholder="ملاحظة الموافقة أو الرفض (اختياري)"
-                    placeholderTextColor={colors.textMuted}
-                    value={decisionNote}
-                    onChangeText={setDecisionNote}
-                    textAlign="right"
-                  />
-                  <EditDeleteActions
-                    showDivider={false}
-                    editLabel="موافقة الزبون"
-                    deleteLabel="رفض"
-                    disabled={decide.isPending}
-                    onEdit={() =>
-                      decide.mutate({ sampleId: s.id, decision: "APPROVED" })
-                    }
-                    onDelete={() =>
-                      decide.mutate({ sampleId: s.id, decision: "REJECTED" })
-                    }
-                  />
-                </View>
-              ) : null}
-
-              {!isEditing ? (
-                <EditDeleteActions
-                  onEdit={() => startEdit(s)}
-                  onDelete={() => confirmDelete(s.id, s.attemptNum)}
-                  disabled={deleteSample.isPending}
-                />
-              ) : null}
             </View>
           );
         })
       )}
+
+      {/* Full-screen Image Preview Modal */}
+      <Modal
+        visible={Boolean(previewUrl)}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setPreviewUrl(null)}
+      >
+        <Pressable
+          style={styles.previewBackdrop}
+          onPress={() => setPreviewUrl(null)}
+        >
+          <Pressable
+            style={styles.previewCloseBtn}
+            onPress={() => setPreviewUrl(null)}
+          >
+            <Ionicons name="close" size={22} color={colors.onPrimary} />
+          </Pressable>
+          {previewUrl ? (
+            <Image
+              source={{ uri: previewUrl }}
+              style={styles.previewImg}
+              resizeMode="contain"
+            />
+          ) : null}
+        </Pressable>
+      </Modal>
     </View>
   );
 }

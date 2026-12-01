@@ -1,7 +1,7 @@
 import { OrderStepStatus, OrderStepType } from "@/lib/api";
 export const STEP_LABELS: Record<OrderStepType, string> = {
   PATTERN: "الباترون",
-  SAMPLE: "العينة",
+  SAMPLE: "المسطرة",
   ACCESSORIES: "الإكسسوارات",
   CLOTH: "القماش",
   CUTTING: "القص",

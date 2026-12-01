@@ -164,7 +164,8 @@ export class DesignService {
           orderId,
           attemptNum,
           status: SampleStatus.PENDING,
-          note: dto.note?.trim(),
+          note: dto.note?.trim() || null,
+          decisionNote: dto.decisionNote?.trim() || null,
           createdById: userId,
           ...(dto.attachmentIds?.length
             ? {
@@ -228,7 +229,7 @@ export class DesignService {
         where: { id: sampleId },
         data: {
           status: newStatus,
-          decisionNote: dto.note?.trim(),
+          ...(dto.note?.trim() ? { decisionNote: dto.note.trim() } : {}),
           decidedAt: now,
           decidedById: userId,
           version: { increment: 1 },
