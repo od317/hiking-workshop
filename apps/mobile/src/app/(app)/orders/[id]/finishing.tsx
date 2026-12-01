@@ -97,8 +97,7 @@ export default function OrderFinishingScreen() {
         <Text style={styles.empty}>أضف أسطر الإنتاج أولاً من شاشة القص</Text>
       ) : (
         data.lines.map((line) => {
-          const doneQty =
-            stage === "IRONING" ? line.ironedQty : line.fittedQty;
+          const doneQty = stage === "IRONING" ? line.ironedQty : line.fittedQty;
           const isOpen = activeLineId === line.id;
           return (
             <View key={line.id} style={styles.card}>
@@ -115,7 +114,9 @@ export default function OrderFinishingScreen() {
                   setActiveLineId(isOpen ? null : line.id);
                 }}
               >
-                <Text style={[styles.chipText, isOpen && styles.chipTextActive]}>
+                <Text
+                  style={[styles.chipText, isOpen && styles.chipTextActive]}
+                >
                   {cfg.action}
                 </Text>
               </Pressable>

@@ -265,4 +265,22 @@ export const styles = StyleSheet.create({
     color: colors.step.blocked.pillText,
     textAlign: "center",
   },
+  // ── Info / Warning Banner ─────────────────────────────────
+  warningBanner: {
+    backgroundColor: colors.warning.bg,
+    borderWidth: 1,
+    borderColor: colors.warning.border,
+    borderRadius: radius.md,
+    paddingHorizontal: spacing.md,
+    paddingVertical: 10,
+    flexDirection: rtl.row,
+    alignItems: "center",
+    gap: 8,
+  },
+  warningText: {
+    flex: 1,
+    fontFamily: fonts.medium,
+    fontSize: 11.5,
+    color: colors.warning.title,
+  },
 });

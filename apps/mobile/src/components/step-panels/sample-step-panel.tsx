@@ -15,6 +15,8 @@ import { EditDeleteActions } from "@/components/edit-delete-actions";
 import { PhotoGallery } from "@/components/photo-gallery";
 import { Attachment, OrderDetail } from "@/lib/api";
 import { API_URL, ApiError, apiFetch } from "@/lib/api-client";
+import { pickPhoto } from "@/lib/pick-photo";
+import { uploadAttachment } from "@/lib/upload-attachment";
 import { styles } from "@/styles/sample-step-panel.styles";
 import { colors } from "@/styles/theme";
 
@@ -111,6 +113,7 @@ export function SampleStepPanel({ order }: { order: OrderDetail }) {
   const [isAdding, setIsAdding] = useState(false);
   const [note, setNote] = useState("");
   const [customerNote, setCustomerNote] = useState("");
+  const [pendingUris, setPendingUris] = useState<string[]>([]);
 
   // Decision note for pending attempt
   const [decisionNote, setDecisionNote] = useState("");
@@ -125,19 +128,55 @@ export function SampleStepPanel({ order }: { order: OrderDetail }) {
     qc.invalidateQueries({ queryKey: ["orders"] });
   };
 
+  const handlePickCreatePhoto = async () => {
+    try {
+      const uri = await pickPhoto();
+      if (uri) {
+        setPendingUris((prev) => [...prev, uri]);
+      }
+    } catch (err) {
+      Alert.alert(
+        "خطأ في اختيار الصورة",
+        err instanceof ApiError ? err.message : "تعذر اختيار الصورة",
+      );
+    }
+  };
+
+  const resetCreateForm = () => {
+    setNote("");
+    setCustomerNote("");
+    setPendingUris([]);
+    setIsAdding(false);
+  };
+
   const createSample = useMutation({
-    mutationFn: () =>
-      apiFetch(`/orders/${order.id}/samples`, {
-        method: "POST",
-        body: {
-          note: note.trim() || undefined,
-          decisionNote: customerNote.trim() || undefined,
+    mutationFn: async () => {
+      const created = await apiFetch<{ id: string }>(
+        `/orders/${order.id}/samples`,
+        {
+          method: "POST",
+          body: {
+            note: note.trim() || undefined,
+            decisionNote: customerNote.trim() || undefined,
+          },
         },
-      }),
-    onSuccess: () => {
-      setNote("");
-      setCustomerNote("");
-      setIsAdding(false);
+      );
+
+      if (pendingUris.length > 0 && created?.id) {
+        await Promise.all(
+          pendingUris.map((uri) => uploadAttachment(uri, "SAMPLE", created.id)),
+        );
+      }
+
+      return created;
+    },
+    onSuccess: (created) => {
+      if (created?.id) {
+        qc.invalidateQueries({
+          queryKey: ["attachments", "SAMPLE", created.id],
+        });
+      }
+      resetCreateForm();
       invalidate();
     },
     onError: (err) =>
@@ -265,6 +304,36 @@ export function SampleStepPanel({ order }: { order: OrderDetail }) {
         <View style={styles.addCard}>
           <Text style={styles.addCardTitle}>محاولة مسطرة جديدة</Text>
 
+          <Text style={styles.fieldLabel}>صور المسطرة (اختياري)</Text>
+          <View style={styles.createPhotosRow}>
+            {pendingUris.map((uri, idx) => (
+              <View key={`${uri}-${idx}`} style={styles.createThumbWrap}>
+                <Image source={{ uri }} style={styles.createThumbImg} />
+                <Pressable
+                  style={styles.createThumbRemove}
+                  onPress={() =>
+                    setPendingUris((prev) => prev.filter((_, i) => i !== idx))
+                  }
+                >
+                  <Ionicons name="close" size={12} color={colors.onPrimary} />
+                </Pressable>
+              </View>
+            ))}
+
+            <Pressable
+              style={styles.createPhotoAddBtn}
+              disabled={createSample.isPending}
+              onPress={handlePickCreatePhoto}
+            >
+              <Ionicons
+                name="camera-outline"
+                size={20}
+                color={colors.primary}
+              />
+              <Text style={styles.createPhotoAddText}>إضافة صورة</Text>
+            </Pressable>
+          </View>
+
           <Text style={styles.fieldLabel}>ملاحظة الفحص</Text>
           <TextInput
             style={styles.input}
@@ -291,11 +360,7 @@ export function SampleStepPanel({ order }: { order: OrderDetail }) {
             deleteLabel="إلغاء"
             disabled={createSample.isPending}
             onEdit={() => createSample.mutate()}
-            onDelete={() => {
-              setNote("");
-              setCustomerNote("");
-              setIsAdding(false);
-            }}
+            onDelete={resetCreateForm}
           />
         </View>
       ) : null}

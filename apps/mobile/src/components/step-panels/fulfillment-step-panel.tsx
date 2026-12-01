@@ -122,6 +122,45 @@ export function FulfillmentStepPanel({
     );
   }
 
+  // --- Blocking Logic Calculation ---
+  const ironingApplies =
+    data.steps?.find((s) => s.type === "IRONING")?.status !== "SKIPPED";
+  const fittingApplies =
+    data.steps?.find((s) => s.type === "ACCESSORY_FITTING")?.status !==
+    "SKIPPED";
+
+  const totalIroned = data.lines.reduce((s, l) => s + l.ironedQty, 0);
+  const totalFitted = data.lines.reduce((s, l) => s + l.fittedQty, 0);
+  const totalReadyForQc = data.lines.reduce((s, l) => s + l.readyForQcQty, 0);
+  const totalChecked = data.lines.reduce(
+    (s, l) => s + l.qcPassedQty + l.qcRejectedQty,
+    0,
+  );
+  const totalPassed = data.lines.reduce((s, l) => s + l.qcPassedQty, 0);
+
+  let blockerMessage: string | null = null;
+  if (isCheck && totalReadyForQc === 0 && totalChecked === 0) {
+    if (
+      ironingApplies &&
+      totalIroned === 0 &&
+      fittingApplies &&
+      totalFitted === 0
+    ) {
+      blockerMessage =
+        "لا توجد قطع جاهزة للفحص بعد — سجّل القطع في مرحلة الكوي وتركيب الإكسسوارات أولاً.";
+    } else if (ironingApplies && totalIroned === 0) {
+      blockerMessage =
+        "لا توجد قطع جاهزة للفحص بعد — سجّل القطع في مرحلة الكوي أولاً (أو تخطَّ مرحلة الكوي إن لم تكن مطلوبة).";
+    } else if (fittingApplies && totalFitted === 0) {
+      blockerMessage =
+        "لا توجد قطع جاهزة للفحص بعد — سجّل القطع في مرحلة تركيب الإكسسوارات أولاً (أو تخطَّ المرحلة).";
+    }
+  } else if (!isCheck && totalPassed === 0) {
+    blockerMessage =
+      "لا توجد قطع جاهزة للتسليم بعد — أكمل الفحص النهائي أولاً لتصبح القطع الناجحة جاهزة للتسليم.";
+  }
+  // ----------------------------------
+
   // Group lines by color while preserving server order
   const groups = new Map<string, FulfillmentLine[]>();
   for (const l of data.lines) {
@@ -132,6 +171,18 @@ export function FulfillmentStepPanel({
 
   return (
     <View style={panelStyles.panel}>
+      {/* Blocking Warning Banner */}
+      {blockerMessage ? (
+        <View style={styles.warningBanner}>
+          <Ionicons
+            name="information-circle-outline"
+            size={16}
+            color={colors.warning.icon}
+          />
+          <Text style={styles.warningText}>{blockerMessage}</Text>
+        </View>
+      ) : null}
+
       {data.lines.length === 0 ? (
         <Text style={styles.empty}>
           حدد الألوان والمقاسات والكميات في مرحلة القماش أولاً
@@ -213,10 +264,13 @@ export function FulfillmentStepPanel({
 
                       {isCheck ? (
                         <>
+                          <Text style={styles.sizeLineBlue}>
+                            بانتظار: {l.readyForQcQty}
+                          </Text>
                           <Text style={styles.sizeLine}>
                             فحص: {checkedCount}
                           </Text>
-                          <Text style={styles.sizeLineBlue}>
+                          <Text style={styles.sizeLine}>
                             تعديل: {l.qcRejectedQty}
                           </Text>
                           <Text style={styles.sizeLineStrong}>

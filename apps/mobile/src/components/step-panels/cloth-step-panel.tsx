@@ -1,4 +1,3 @@
-import { useState } from "react";
 import { Alert, Image, Pressable, Text, View } from "react-native";
 import { useRouter } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
@@ -7,6 +6,8 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { StepHeader } from "@/components/step-header";
 import {
   Attachment,
+  FulfillmentLine,
+  FulfillmentSummary,
   OrderDetail,
   OrderMaterial,
   OrderMaterialBreakdown,
@@ -20,7 +21,7 @@ import { styles } from "@/styles/cloth-step-panel.styles";
 import { colors } from "@/styles/theme";
 
 const FABRIC_FORM_PATH = "/(app)/orders/[id]/fabric-form";
-const HEADERS = ["المقاس", "المطلوب", "المجهز", "المتبقي", "الحالة"];
+const HEADERS = ["المقاس", "المطلوب", "المجهز", "المسلم"];
 
 const norm = (s?: string | null) => (s ?? "").trim().toLowerCase();
 
@@ -29,7 +30,7 @@ interface TableRow {
   size: string;
   required: number;
   prepared: number;
-  remaining: number;
+  delivered: number;
 }
 
 interface ColorCard {
@@ -39,9 +40,10 @@ interface ColorCard {
   fabric?: OrderMaterial;
 }
 
-/** Build cards using Fabric Breakdowns for sizes, and merging ProductionLines for cuts. */
+/** Build cards using Fabric Breakdowns for sizes, merging Production (cut) and Fulfillment (delivered). */
 function buildCards(
   lines: ProductionLine[],
+  fulfillmentLines: FulfillmentLine[],
   fabrics: OrderMaterial[],
 ): ColorCard[] {
   const cards: ColorCard[] = [];
@@ -73,24 +75,21 @@ function buildCards(
     for (const [colorLower, breakdowns] of breakdownsByColor.entries()) {
       const colorName = breakdowns[0].color.trim();
 
-      // Create a row for every size in the breakdown
       const rows: TableRow[] = breakdowns.map((b) => {
         const size = b.size ?? "";
-        // Find matching production line for cut quantities
-        const match = lines.find(
+        const prodMatch = lines.find(
           (l) => norm(l.color) === colorLower && norm(l.size) === norm(size),
         );
-
-        const required = Number(b.quantity);
-        const prepared = match?.cutQty ?? 0;
-        const remaining = Math.max(0, required - prepared);
+        const fulfillMatch = fulfillmentLines.find(
+          (l) => norm(l.color) === colorLower && norm(l.size) === norm(size),
+        );
 
         return {
           id: b.id ?? `${f.id}-${colorLower}-${size}`,
           size,
-          required,
-          prepared,
-          remaining,
+          required: Number(b.quantity),
+          prepared: prodMatch?.cutQty ?? 0,
+          delivered: fulfillMatch?.deliveredQty ?? 0,
         };
       });
 
@@ -169,6 +168,12 @@ export function ClothStepPanel({ order }: { order: OrderDetail }) {
     queryFn: () => apiFetch<ProductionBoard>(`/orders/${orderId}/production`),
   });
 
+  const { data: fulfillment } = useQuery({
+    queryKey: ["fulfillment", orderId],
+    queryFn: () =>
+      apiFetch<FulfillmentSummary>(`/orders/${orderId}/fulfillment`),
+  });
+
   const { data: fabrics = [] } = useQuery({
     queryKey: ["order-materials", orderId, "FABRIC"],
     queryFn: () =>
@@ -202,7 +207,6 @@ export function ClothStepPanel({ order }: { order: OrderDetail }) {
     mutationFn: async (card: ColorCard) => {
       if (!card.fabric) return;
 
-      // Remove the specific color from the fabric's breakdowns
       const remaining = (card.fabric.breakdowns ?? [])
         .filter((b) => norm(b.color) !== norm(card.color))
         .map((b) => ({
@@ -224,6 +228,7 @@ export function ClothStepPanel({ order }: { order: OrderDetail }) {
     },
     onSettled: () => {
       qc.invalidateQueries({ queryKey: ["production", orderId] });
+      qc.invalidateQueries({ queryKey: ["fulfillment", orderId] });
       qc.invalidateQueries({ queryKey: ["order", orderId] });
       qc.invalidateQueries({ queryKey: ["order-materials", orderId] });
     },
@@ -235,8 +240,10 @@ export function ClothStepPanel({ order }: { order: OrderDetail }) {
   });
 
   const confirmRemove = (card: ColorCard) => {
-    const hasCut = card.rows.some((r) => r.prepared > 0);
-    if (hasCut) {
+    const hasActivity = card.rows.some(
+      (r) => r.prepared > 0 || r.delivered > 0,
+    );
+    if (hasActivity) {
       Alert.alert("لا يمكن الحذف", "تم قص قطع من هذا اللون");
       return;
     }
@@ -250,7 +257,11 @@ export function ClothStepPanel({ order }: { order: OrderDetail }) {
     ]);
   };
 
-  const cards = buildCards(board?.lines ?? [], fabrics);
+  const cards = buildCards(
+    board?.lines ?? [],
+    fulfillment?.lines ?? [],
+    fabrics,
+  );
 
   return (
     <View style={styles.panel}>
@@ -371,32 +382,25 @@ export function ClothStepPanel({ order }: { order: OrderDetail }) {
                   ))}
                 </View>
 
-                {card.rows.map((r) => {
-                  const complete = r.required > 0 && r.remaining === 0;
+                {card.rows.map((r, rowIdx) => {
+                  const isLast = rowIdx === card.rows.length - 1;
                   return (
-                    <View key={r.id} style={styles.tableRow}>
+                    <View
+                      key={r.id}
+                      style={[styles.tableRow, isLast && styles.tableRowLast]}
+                    >
                       <Text style={[styles.cell, styles.sizeText]}>
                         {r.size}
                       </Text>
-                      <Text style={styles.cell}>{r.required}</Text>
+                      <Text style={[styles.cell, styles.requiredText]}>
+                        {r.required}
+                      </Text>
                       <Text style={[styles.cell, styles.preparedText]}>
                         {r.prepared}
                       </Text>
-                      <Text style={styles.cell}>{r.remaining}</Text>
-                      <View style={styles.cellStatus}>
-                        {complete ? (
-                          <>
-                            <Text style={styles.statusComplete}>مكتمل</Text>
-                            <Ionicons
-                              name="checkmark"
-                              size={13}
-                              color={colors.cloth.complete}
-                            />
-                          </>
-                        ) : (
-                          <Text style={styles.statusPending}>قيد التجهيز</Text>
-                        )}
-                      </View>
+                      <Text style={[styles.cell, styles.deliveredText]}>
+                        {r.delivered}
+                      </Text>
                     </View>
                   );
                 })}

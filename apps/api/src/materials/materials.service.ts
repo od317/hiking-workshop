@@ -18,9 +18,107 @@ import { UpdateOrderMaterialDto } from './dto/update-order-material.dto';
 import { UpdateBreakdownLinkDto } from './dto/update-breakdown-link.dto';
 import { UpdateColorImageDto } from './dto/update-color-image.dto';
 
+const LINE_ACTIVITY_COUNTS = {
+  cuttingRecords: true,
+  holds: true,
+  workshopBatches: true,
+  ironingRecords: true,
+  accessoryFittingRecords: true,
+  qualityChecks: true,
+  deliveryItems: true,
+  returnItems: true,
+} as const;
+
 @Injectable()
 export class MaterialsService {
   constructor(private readonly prisma: PrismaService) {}
+
+  /**
+   * Syncs OrderColor and OrderLine rows from all active FABRIC breakdowns
+   * so Cutting, Workshop, Finishing, QC, and Delivery immediately see the sizes & quantities.
+   */
+  private async syncOrderLinesFromFabrics(
+    tx: Prisma.TransactionClient,
+    orderId: string,
+  ) {
+    const fabrics = await tx.orderMaterial.findMany({
+      where: { orderId, kind: MaterialKind.FABRIC, deletedAt: null },
+      include: { breakdowns: true },
+    });
+
+    const desired = new Map<
+      string,
+      { color: string; size: string; orderedQty: number }
+    >();
+    const colors = new Set<string>();
+
+    for (const f of fabrics) {
+      for (const b of f.breakdowns) {
+        const color = b.color.trim();
+        const size = b.size?.trim();
+        if (!color || !size) continue;
+
+        colors.add(color);
+        const key = `${color}\0${size}`;
+        const qty = Math.round(Number(b.quantity));
+        const prev = desired.get(key);
+        if (prev) {
+          prev.orderedQty += qty;
+        } else {
+          desired.set(key, { color, size, orderedQty: qty });
+        }
+      }
+    }
+
+    if (colors.size > 0) {
+      await tx.orderColor.createMany({
+        data: [...colors].map((name) => ({ orderId, name })),
+        skipDuplicates: true,
+      });
+    }
+
+    for (const line of desired.values()) {
+      if (line.orderedQty <= 0) continue;
+      await tx.orderLine.upsert({
+        where: {
+          orderId_color_size: {
+            orderId,
+            color: line.color,
+            size: line.size,
+          },
+        },
+        create: {
+          orderId,
+          color: line.color,
+          size: line.size,
+          orderedQty: line.orderedQty,
+        },
+        update: {
+          orderedQty: line.orderedQty,
+          version: { increment: 1 },
+        },
+      });
+    }
+
+    const existingLines = await tx.orderLine.findMany({
+      where: { orderId },
+      include: { _count: { select: LINE_ACTIVITY_COUNTS } },
+    });
+
+    const staleIds = existingLines
+      .filter((l) => {
+        const key = `${l.color.trim()}\0${l.size.trim()}`;
+        if (desired.has(key)) return false;
+        return Object.values(l._count).every((n) => n === 0);
+      })
+      .map((l) => l.id);
+
+    if (staleIds.length > 0) {
+      await tx.orderLine.deleteMany({
+        where: { id: { in: staleIds } },
+      });
+    }
+  }
 
   create(dto: CreateMaterialDto, userId: string) {
     return this.prisma.material.create({
@@ -472,7 +570,9 @@ export class MaterialsService {
       });
 
       await this.recalculateOrderAccessories(tx, orderId);
-
+      if (existing.kind === MaterialKind.FABRIC && hasBreakdowns) {
+        await this.syncOrderLinesFromFabrics(tx, orderId);
+      }
       return tx.orderMaterial.findUniqueOrThrow({
         where: { id },
         include: {
@@ -537,6 +637,9 @@ export class MaterialsService {
       }
 
       await this.recalculateOrderAccessories(tx, orderId);
+      if (existing.kind === MaterialKind.FABRIC) {
+        await this.syncOrderLinesFromFabrics(tx, orderId);
+      }
     });
     return { deleted: true };
   }

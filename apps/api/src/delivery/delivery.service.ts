@@ -224,7 +224,9 @@ export class DeliveryService {
 
       if (totalChecked > available) {
         throw new BadRequestException(
-          `Cannot check ${totalChecked} pieces. Only ${available} pieces ready for QC (after ironing / accessory fitting).`,
+          available === 0
+            ? 'لا توجد قطع جاهزة للفحص النهائي حالياً. يرجى تسجيل القطع في مرحلتي الكوي وتركيب الإكسسوارات أولاً (أو تخطي المرحلة غير المطلوبة).'
+            : `لا يمكن فحص ${totalChecked} قطعة. المتاح حالياً للفحص النهائي هو ${available} قطعة فقط.`,
         );
       }
 
@@ -304,7 +306,9 @@ export class DeliveryService {
           (passedAgg._sum.passedQty ?? 0) - (deliveredAgg._sum.quantity ?? 0);
         if (item.quantity > available) {
           throw new BadRequestException(
-            `Cannot deliver ${item.quantity} pieces for line ${item.orderLineId}. Only ${available} ready.`,
+            available === 0
+              ? 'لا توجد قطع ناجحة من الفحص النهائي جاهزة للتسليم حالياً.'
+              : `لا يمكن تسليم ${item.quantity} قطعة. الجاهز للتسليم حالياً هو ${available} قطعة فقط.`,
           );
         }
       }
@@ -377,7 +381,7 @@ export class DeliveryService {
           (deliveredAgg._sum.quantity ?? 0) - (returnedAgg._sum.quantity ?? 0);
         if (item.quantity > maxReturnable) {
           throw new BadRequestException(
-            `Cannot return ${item.quantity} pieces for line ${item.orderLineId}. Only ${maxReturnable} delivered.`,
+            `لا يمكن إرجاع ${item.quantity} قطعة. الحد الأقصى القابل للإرجاع هو ${maxReturnable} قطعة.`,
           );
         }
       }

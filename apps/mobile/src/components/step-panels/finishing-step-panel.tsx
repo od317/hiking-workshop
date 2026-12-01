@@ -238,7 +238,7 @@ export function FinishingStepPanel({
                   </View>
                 </View>
 
-                {/* Inputs: العدد & سعر القطعة */}
+                {/* Inputs: العدد (and سعر القطعة for IRONING only) */}
                 <View style={styles.fieldRow}>
                   <View style={styles.field}>
                     <Text style={styles.label}>العدد</Text>
@@ -257,23 +257,25 @@ export function FinishingStepPanel({
                     />
                   </View>
 
-                  <View style={styles.field}>
-                    <Text style={styles.label}>سعر القطعة</Text>
-                    <View style={styles.currencyInputWrap}>
-                      <TextInput
-                        style={styles.currencyInputInner}
-                        placeholder="0"
-                        placeholderTextColor={colors.textMuted}
-                        value={draft.price}
-                        onChangeText={(v) =>
-                          updateDraft(line.id, { price: digitsOnly(v) })
-                        }
-                        keyboardType="number-pad"
-                        textAlign="center"
-                      />
-                      <Text style={styles.currencySuffix}>ل.س</Text>
+                  {stage === "IRONING" ? (
+                    <View style={styles.field}>
+                      <Text style={styles.label}>سعر القطعة</Text>
+                      <View style={styles.currencyInputWrap}>
+                        <TextInput
+                          style={styles.currencyInputInner}
+                          placeholder="0"
+                          placeholderTextColor={colors.textMuted}
+                          value={draft.price}
+                          onChangeText={(v) =>
+                            updateDraft(line.id, { price: digitsOnly(v) })
+                          }
+                          keyboardType="number-pad"
+                          textAlign="center"
+                        />
+                        <Text style={styles.currencySuffix}>ل.س</Text>
+                      </View>
                     </View>
-                  </View>
+                  ) : null}
                 </View>
 
                 {exceedsAvailable ? (

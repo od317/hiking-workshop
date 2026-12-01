@@ -124,61 +124,57 @@ export const styles = StyleSheet.create({
   },
 
   // ── Sizes table ───────────────────────────────────────────
+  // ── Table ─────────────────────────────────────────────────
   table: {
     borderRadius: radius.md,
     overflow: "hidden",
-    borderWidth: 1,
-    borderColor: colors.cloth.cardBorder,
+    backgroundColor: "#F3F8FD",
   },
   tableRow: {
     flexDirection: rtl.row,
     alignItems: "center",
-    paddingVertical: 9,
-    paddingHorizontal: spacing.sm,
-    backgroundColor: colors.cloth.tableRowBg,
-    borderTopWidth: 1,
-    borderTopColor: colors.cloth.divider,
+    paddingVertical: 11,
+    paddingHorizontal: 6,
+    borderBottomWidth: 1,
+    borderBottomColor: "#E6EFF8",
+  },
+  tableRowLast: {
+    borderBottomWidth: 0,
   },
   tableHead: {
-    backgroundColor: colors.cloth.tableHeadBg,
-    borderTopWidth: 0,
+    backgroundColor: "#D6E6FD",
+    borderBottomWidth: 0,
+    paddingVertical: 10,
   },
   cell: {
     flex: 1,
     textAlign: "center",
-    fontFamily: fonts.regular,
-    fontSize: 12,
-    color: colors.cloth.tableText,
-  },
-  cellStatus: {
-    flex: 1.3,
-    flexDirection: rtl.row,
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 4,
+    fontSize: 13,
   },
   headText: {
-    fontFamily: fonts.medium,
-    fontSize: 10.5,
-    color: colors.cloth.tableHeadText,
+    fontFamily: fonts.bold,
+    fontSize: 12,
+    color: "#5C6B7A",
   },
   sizeText: {
     fontFamily: fonts.bold,
-    color: colors.cloth.tableText,
+    fontSize: 13.5,
+    color: colors.textPrimary,
+  },
+  requiredText: {
+    fontFamily: fonts.medium,
+    fontSize: 13.5,
+    color: colors.textPrimary,
   },
   preparedText: {
     fontFamily: fonts.bold,
-    color: colors.cloth.tablePrepared,
+    fontSize: 13.5,
+    color: colors.primary,
   },
-  statusComplete: {
-    fontFamily: fonts.medium,
-    fontSize: 11,
-    color: colors.cloth.complete,
-  },
-  statusPending: {
-    fontFamily: fonts.medium,
-    fontSize: 11,
-    color: colors.cloth.pending,
+  deliveredText: {
+    fontFamily: fonts.bold,
+    fontSize: 13.5,
+    color: "#10B981",
   },
   noSizes: {
     fontFamily: fonts.regular,

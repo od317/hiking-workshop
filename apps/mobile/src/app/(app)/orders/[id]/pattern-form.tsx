@@ -3,6 +3,7 @@ import {
   ActivityIndicator,
   Alert,
   Image,
+  Keyboard,
   KeyboardAvoidingView,
   Platform,
   Pressable,
@@ -82,6 +83,27 @@ export default function PatternFormScreen() {
   const [receivedAt, setReceivedAt] = useState<Date>(new Date());
   const [pickerMode, setPickerMode] = useState<"date" | "time" | null>(null);
   const [pendingUris, setPendingUris] = useState<string[]>([]);
+
+  const [keyboardVisible, setKeyboardVisible] = useState(false);
+
+  useEffect(() => {
+    const showEvent =
+      Platform.OS === "ios" ? "keyboardWillShow" : "keyboardDidShow";
+    const hideEvent =
+      Platform.OS === "ios" ? "keyboardWillHide" : "keyboardDidHide";
+
+    const showSub = Keyboard.addListener(showEvent, () =>
+      setKeyboardVisible(true),
+    );
+    const hideSub = Keyboard.addListener(hideEvent, () =>
+      setKeyboardVisible(false),
+    );
+
+    return () => {
+      showSub.remove();
+      hideSub.remove();
+    };
+  }, []);
 
   useEffect(() => {
     if (editing && !hydrated) {
@@ -454,37 +476,39 @@ export default function PatternFormScreen() {
       </ScrollView>
 
       {/* Bottom action bar */}
-      <View
-        style={[
-          styles.bottomBar,
-          { paddingBottom: Math.max(insets.bottom, spacing.lg) },
-        ]}
-      >
-        <Pressable
+      {!keyboardVisible ? (
+        <View
           style={[
-            styles.saveBtn,
-            savePattern.isPending && styles.saveBtnDisabled,
+            styles.bottomBar,
+            { paddingBottom: Math.max(insets.bottom, spacing.lg) },
           ]}
-          disabled={savePattern.isPending}
-          onPress={() => savePattern.mutate()}
         >
-          <Text style={styles.saveBtnText}>
-            {savePattern.isPending
-              ? "جاري الحفظ..."
-              : editingId
-                ? "حفظ التعديلات"
-                : "حفظ المحاولة"}
-          </Text>
-        </Pressable>
+          <Pressable
+            style={[
+              styles.saveBtn,
+              savePattern.isPending && styles.saveBtnDisabled,
+            ]}
+            disabled={savePattern.isPending}
+            onPress={() => savePattern.mutate()}
+          >
+            <Text style={styles.saveBtnText}>
+              {savePattern.isPending
+                ? "جاري الحفظ..."
+                : editingId
+                  ? "حفظ التعديلات"
+                  : "حفظ المحاولة"}
+            </Text>
+          </Pressable>
 
-        <Pressable
-          style={styles.closeBtn}
-          disabled={savePattern.isPending}
-          onPress={() => router.back()}
-        >
-          <Ionicons name="close" size={24} color={colors.textPrimary} />
-        </Pressable>
-      </View>
+          <Pressable
+            style={styles.closeBtn}
+            disabled={savePattern.isPending}
+            onPress={() => router.back()}
+          >
+            <Ionicons name="close" size={24} color={colors.textPrimary} />
+          </Pressable>
+        </View>
+      ) : null}
     </KeyboardAvoidingView>
   );
 }
