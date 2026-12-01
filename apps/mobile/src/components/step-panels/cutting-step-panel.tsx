@@ -184,7 +184,7 @@ export function CuttingStepPanel({ order }: { order: OrderDetail }) {
             <View key={line.id} style={styles.lineCard}>
               {/* Header */}
               <View style={styles.lineHeader}>
-                <Text style={styles.lineTitle}>دفعة قص</Text>
+                <Text style={styles.lineTitle}>دفعة قص  </Text>
                 <View style={styles.lineSubRow}>
                   <View
                     style={[
