@@ -3,7 +3,13 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { MaterialKind, Prisma, StockMovementType } from '@prisma/client';
+import {
+  MaterialKind,
+  OrderStepStatus,
+  OrderStepType,
+  Prisma,
+  StockMovementType,
+} from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { CreateMaterialDto } from './dto/create-material.dto';
 import { CreateMovementDto } from './dto/create-movement.dto';
@@ -255,6 +261,40 @@ export class MaterialsService {
           data: { quantity: new Prisma.Decimal(accTotal) },
         });
       }
+    }
+    await this.syncAccessoryFittingStep(tx, orderId, accessories.length > 0);
+  }
+
+  private async syncAccessoryFittingStep(
+    tx: Prisma.TransactionClient,
+    orderId: string,
+    hasAccessories: boolean,
+  ) {
+    const fittingStep = await tx.orderStep.findFirst({
+      where: { orderId, type: OrderStepType.ACCESSORY_FITTING },
+      select: { id: true, status: true },
+    });
+    if (!fittingStep) return;
+
+    if (hasAccessories && fittingStep.status === OrderStepStatus.SKIPPED) {
+      await tx.orderStep.update({
+        where: { id: fittingStep.id },
+        data: {
+          status: OrderStepStatus.NOT_STARTED,
+          version: { increment: 1 },
+        },
+      });
+    } else if (
+      !hasAccessories &&
+      fittingStep.status === OrderStepStatus.NOT_STARTED
+    ) {
+      await tx.orderStep.update({
+        where: { id: fittingStep.id },
+        data: {
+          status: OrderStepStatus.SKIPPED,
+          version: { increment: 1 },
+        },
+      });
     }
   }
 

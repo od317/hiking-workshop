@@ -10,26 +10,27 @@ import {
 import { Ionicons } from "@expo/vector-icons";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
-import { StepHeader } from "@/components/step-header";
 import { FulfillmentLine, FulfillmentSummary, OrderDetail } from "@/lib/api";
 import { ApiError, apiFetch } from "@/lib/api-client";
 import { colorDot } from "@/lib/color-dot";
-import { styles as panelStyles } from "@/styles/step-panel.styles";
 import { styles } from "@/styles/fulfillment-step.styles";
+import { styles as panelStyles } from "@/styles/step-panel.styles";
 import { colors } from "@/styles/theme";
 
 type Stage = "FINAL_CHECK" | "DELIVERY";
 type ActionMode = "QC" | "DELIVER" | "RETURN";
 
-const CONFIRM_LABEL: Record<ActionMode, string> = {
-  QC: "تأكيد وحفظ الفحص",
-  DELIVER: "تأكيد وحفظ التسليم",
-  RETURN: "تأكيد وحفظ المرتجع",
-};
+function digitsOnly(v: string) {
+  let out = "";
+  for (const ch of v) {
+    if (ch >= "0" && ch <= "9") out += ch;
+  }
+  return out;
+}
 
 /**
- * Same content as the old OrderDeliveryScreen, inside the expanded card.
- * FINAL_CHECK: quality checks. DELIVERY: deliveries and returns.
+ * FINAL_CHECK: quality checks (الجاهز / تعديل).
+ * DELIVERY: deliveries and returns (تسليم / مرتجع).
  */
 export function FulfillmentStepPanel({
   order,
@@ -48,7 +49,7 @@ export function FulfillmentStepPanel({
     mode: ActionMode;
   } | null>(null);
   const [qty, setQty] = useState("");
-  const [rejectedQty, setRejectedQty] = useState("0");
+  const [rejectedQty, setRejectedQty] = useState("");
 
   const { data, isLoading, isError, error, refetch } = useQuery({
     queryKey: ["fulfillment", id],
@@ -58,14 +59,14 @@ export function FulfillmentStepPanel({
   const invalidate = () => {
     setActive(null);
     setQty("");
-    setRejectedQty("0");
+    setRejectedQty("");
     qc.invalidateQueries({ queryKey: ["fulfillment", id] });
     qc.invalidateQueries({ queryKey: ["order", id] });
   };
 
   const runAction = useMutation({
     mutationFn: async (vars: { lineId: string; mode: ActionMode }) => {
-      const n = Number(qty);
+      const n = Number(qty) || 0;
       if (vars.mode === "QC") {
         return apiFetch(`/orders/${id}/quality-checks`, {
           method: "POST",
@@ -103,7 +104,6 @@ export function FulfillmentStepPanel({
   if (isLoading) {
     return (
       <View style={panelStyles.panel}>
-        <StepHeader orderId={id} stepType={stage} />
         <ActivityIndicator color={colors.primary} />
       </View>
     );
@@ -112,7 +112,6 @@ export function FulfillmentStepPanel({
   if (isError || !data) {
     return (
       <View style={panelStyles.panel}>
-        <StepHeader orderId={id} stepType={stage} />
         <Text style={styles.errorText}>
           {error instanceof ApiError ? error.message : "تعذر التحميل"}
         </Text>
@@ -123,7 +122,7 @@ export function FulfillmentStepPanel({
     );
   }
 
-  // Group the lines by color, keeping the server order
+  // Group lines by color while preserving server order
   const groups = new Map<string, FulfillmentLine[]>();
   for (const l of data.lines) {
     const g = groups.get(l.color) ?? [];
@@ -131,29 +130,8 @@ export function FulfillmentStepPanel({
     groups.set(l.color, g);
   }
 
-  const canSubmit = (mode: ActionMode) =>
-    !runAction.isPending &&
-    (mode === "QC"
-      ? Number(qty) + (Number(rejectedQty) || 0) > 0
-      : Number(qty) > 0);
-
   return (
     <View style={panelStyles.panel}>
-      <StepHeader orderId={id} stepType={stage} />
-
-      <View style={styles.sectionRow}>
-        <Ionicons
-          name={isCheck ? "checkmark-circle-outline" : "cube-outline"}
-          size={18}
-          color={colors.primary}
-        />
-        <Text style={styles.sectionText}>
-          {isCheck
-            ? "القسم الأول: الفحص النهائي"
-            : "القسم الثاني: التسليم والمرتجع"}
-        </Text>
-      </View>
-
       {data.lines.length === 0 ? (
         <Text style={styles.empty}>
           حدد الألوان والمقاسات والكميات في مرحلة القماش أولاً
@@ -168,27 +146,54 @@ export function FulfillmentStepPanel({
           const deliveredSum = lines.reduce((s, l) => s + l.deliveredQty, 0);
           const activeLine = lines.find((l) => l.id === active?.lineId);
 
+          const maxForActive =
+            active && activeLine
+              ? active.mode === "QC"
+                ? activeLine.readyForQcQty
+                : active.mode === "DELIVER"
+                  ? activeLine.readyToDeliverQty
+                  : Math.max(
+                      0,
+                      activeLine.deliveredQty - activeLine.returnedQty,
+                    )
+              : 0;
+
+          const enteredTotal =
+            active?.mode === "QC"
+              ? (Number(qty) || 0) + (Number(rejectedQty) || 0)
+              : Number(qty) || 0;
+
+          const exceedsMax = Boolean(active) && enteredTotal > maxForActive;
+          const canSubmit =
+            Boolean(active) &&
+            enteredTotal > 0 &&
+            !exceedsMax &&
+            !runAction.isPending;
+
           return (
             <View key={color} style={styles.colorCard}>
+              {/* Color Header */}
               <View style={styles.colorHeader}>
                 <View style={styles.colorTitleRow}>
                   <View
                     style={[styles.dot, { backgroundColor: colorDot(color) }]}
                   />
-                  <Text style={styles.colorTitle}>
+                  <Text style={styles.colorTitle} numberOfLines={1}>
                     {color} ({orderedSum} قطع)
                   </Text>
                 </View>
-                <View style={styles.badge}>
-                  <Text style={styles.badgeText}>
-                    {isCheck ? `${checkedSum} مفحوصة` : `${deliveredSum} مسلّمة`}
-                  </Text>
-                </View>
+
+                <Text style={styles.groupMetaText}>
+                  {isCheck ? `${checkedSum} مفحوصة` : `${deliveredSum} مسلّمة`}
+                </Text>
               </View>
 
+              {/* Size Cards (3 per row) */}
               <View style={styles.sizeWrap}>
                 {lines.map((l) => {
                   const isActive = l.id === active?.lineId;
+                  const checkedCount = l.qcPassedQty + l.qcRejectedQty;
+
                   return (
                     <Pressable
                       key={l.id}
@@ -198,54 +203,42 @@ export function FulfillmentStepPanel({
                       ]}
                       onPress={() => {
                         setQty("");
-                        setRejectedQty("0");
+                        setRejectedQty("");
                         setActive(
                           isActive ? null : { lineId: l.id, mode: defaultMode },
                         );
                       }}
                     >
                       <Text style={styles.sizeTitle}>مقاس {l.size}</Text>
+
                       {isCheck ? (
                         <>
                           <Text style={styles.sizeLine}>
-                            فحص: {l.qcPassedQty + l.qcRejectedQty} | ناجح:{" "}
-                            {l.qcPassedQty}
+                            فحص: {checkedCount}
                           </Text>
-                          <Text
-                            style={
-                              l.qcRejectedQty > 0
-                                ? styles.sizeLineDanger
-                                : styles.sizeLine
-                            }
-                          >
-                            مرفوض: {l.qcRejectedQty}
+                          <Text style={styles.sizeLineBlue}>
+                            تعديل: {l.qcRejectedQty}
                           </Text>
-                          <Text style={styles.sizeLine}>
-                            بانتظار: {l.readyForQcQty}
-                          </Text>
-                          <Text style={styles.sizeLineGood}>
-                            جاهز: {l.readyToDeliverQty}
+                          <Text style={styles.sizeLineStrong}>
+                            جاهز: {l.qcPassedQty}
                           </Text>
                         </>
                       ) : (
                         <>
-                          <Text style={styles.sizeLineGood}>
-                            جاهز: {l.readyToDeliverQty}
-                          </Text>
-                          <Text style={styles.sizeLineStrong}>
+                          <Text style={styles.sizeLine}>
                             مسلّم: {l.deliveredQty}
                           </Text>
                           <Text
                             style={
                               l.returnedQty > 0
                                 ? styles.sizeLineDanger
-                                : styles.sizeLine
+                                : styles.sizeLineBlue
                             }
                           >
                             مرتجع: {l.returnedQty}
                           </Text>
-                          <Text style={styles.sizeLine}>
-                            مطلوب: {l.orderedQty}
+                          <Text style={styles.sizeLineStrong}>
+                            جاهز: {l.readyToDeliverQty}
                           </Text>
                         </>
                       )}
@@ -254,11 +247,20 @@ export function FulfillmentStepPanel({
                 })}
               </View>
 
+              {/* Inline Action Form */}
               {active && activeLine ? (
                 <View style={styles.formBox}>
-                  <Text style={styles.formTitle}>
-                    {color} - مقاس {activeLine.size}
-                  </Text>
+                  <View style={styles.formHeaderRow}>
+                    <Text style={styles.formTitle}>
+                      {color} - مقاس {activeLine.size}
+                    </Text>
+
+                    <View style={styles.availPill}>
+                      <Text style={styles.availPillText}>
+                        متاح {maxForActive}
+                      </Text>
+                    </View>
+                  </View>
 
                   {!isCheck ? (
                     <View style={styles.segment}>
@@ -295,26 +297,27 @@ export function FulfillmentStepPanel({
                   {active.mode === "QC" ? (
                     <View style={styles.fieldRow}>
                       <View style={styles.field}>
-                        <Text style={styles.label}>الناجح</Text>
+                        <Text style={styles.label}>الجاهز</Text>
                         <TextInput
                           style={styles.input}
                           placeholder="0"
                           placeholderTextColor={colors.textMuted}
                           value={qty}
-                          onChangeText={setQty}
-                          keyboardType="numeric"
+                          onChangeText={(v) => setQty(digitsOnly(v))}
+                          keyboardType="number-pad"
                           textAlign="center"
                         />
                       </View>
+
                       <View style={styles.field}>
-                        <Text style={styles.label}>المرفوض</Text>
+                        <Text style={styles.label}>تعديل</Text>
                         <TextInput
                           style={styles.input}
                           placeholder="0"
                           placeholderTextColor={colors.textMuted}
                           value={rejectedQty}
-                          onChangeText={setRejectedQty}
-                          keyboardType="numeric"
+                          onChangeText={(v) => setRejectedQty(digitsOnly(v))}
+                          keyboardType="number-pad"
                           textAlign="center"
                         />
                       </View>
@@ -324,11 +327,13 @@ export function FulfillmentStepPanel({
                       <Text style={styles.label}>العدد</Text>
                       <TextInput
                         style={styles.input}
-                        placeholder="الكمية"
+                        placeholder={
+                          maxForActive > 0 ? `حتى ${maxForActive}` : "0"
+                        }
                         placeholderTextColor={colors.textMuted}
                         value={qty}
-                        onChangeText={setQty}
-                        keyboardType="numeric"
+                        onChangeText={(v) => setQty(digitsOnly(v))}
+                        keyboardType="number-pad"
                         textAlign="center"
                       />
                       {active.mode === "RETURN" ? (
@@ -339,13 +344,20 @@ export function FulfillmentStepPanel({
                     </View>
                   )}
 
+                  {exceedsMax ? (
+                    <Text style={styles.hintError}>
+                      {active.mode === "QC"
+                        ? `المتاح للفحص حالياً هو ${maxForActive} قطعة فقط`
+                        : active.mode === "DELIVER"
+                          ? `الجاهز للتسليم حالياً هو ${maxForActive} قطعة فقط`
+                          : `الحد الأقصى للمرتجع هو ${maxForActive} قطعة`}
+                    </Text>
+                  ) : null}
+
                   <View style={styles.actionsRow}>
                     <Pressable
-                      style={[
-                        styles.saveBtn,
-                        !canSubmit(active.mode) && { opacity: 0.5 },
-                      ]}
-                      disabled={!canSubmit(active.mode)}
+                      style={[styles.saveBtn, !canSubmit && { opacity: 0.5 }]}
+                      disabled={!canSubmit}
                       onPress={() =>
                         runAction.mutate({
                           lineId: active.lineId,
@@ -353,22 +365,21 @@ export function FulfillmentStepPanel({
                         })
                       }
                     >
-                      <Text style={styles.saveBtnText}>
-                        {runAction.isPending
-                          ? "جاري الحفظ..."
-                          : CONFIRM_LABEL[active.mode]}
-                      </Text>
                       <Ionicons
                         name="checkmark-circle-outline"
-                        size={16}
-                        color="#fff"
+                        size={18}
+                        color={colors.onPrimary}
                       />
+                      <Text style={styles.saveBtnText}>
+                        {runAction.isPending ? "جاري الحفظ..." : "تأكيد"}
+                      </Text>
                     </Pressable>
+
                     <Pressable
                       style={styles.cancelBtn}
                       onPress={() => {
                         setQty("");
-                        setRejectedQty("0");
+                        setRejectedQty("");
                         setActive(null);
                       }}
                     >
