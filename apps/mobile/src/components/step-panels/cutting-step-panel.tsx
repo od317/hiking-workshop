@@ -7,34 +7,32 @@ import {
   TextInput,
   View,
 } from "react-native";
-import { Ionicons } from "@expo/vector-icons";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
-import { StepHeader } from "@/components/step-header";
 import { OrderDetail, ProductionBoard } from "@/lib/api";
 import { ApiError, apiFetch } from "@/lib/api-client";
 import { colorDot } from "@/lib/color-dot";
-import { STEP_LABELS } from "@/lib/step-labels";
-import { styles as panelStyles } from "@/styles/step-panel.styles";
 import { styles } from "@/styles/cutting-step.styles";
+import { styles as panelStyles } from "@/styles/step-panel.styles";
 import { colors } from "@/styles/theme";
 
-/**
- * Same content as the old OrderProductionScreen, inside the expanded card.
- * Colors / sizes / quantities are entered in the Cloth step, so the old
- * "add / update line" form is gone from here.
- */
+type LineMode = "TOTAL" | "CUT";
+
+function digitsOnly(v: string) {
+  let out = "";
+  for (const ch of v) {
+    if (ch >= "0" && ch <= "9") out += ch;
+  }
+  return out;
+}
+
 export function CuttingStepPanel({ order }: { order: OrderDetail }) {
   const id = order.id;
   const qc = useQueryClient();
 
-  // Active inline action per line
-  const [activeAction, setActiveAction] = useState<{
-    lineId: string;
-    mode: "CUT" | "HOLD";
-  } | null>(null);
-  const [actionQty, setActionQty] = useState("");
-  const [actionReason, setActionReason] = useState("");
+  // Active mode per line: "CUT" (اضافة للقص) or "TOTAL" (اضافة للعدد الكلي)
+  const [modeMap, setModeMap] = useState<Record<string, LineMode>>({});
+  const [qtyMap, setQtyMap] = useState<Record<string, string>>({});
 
   const {
     data: board,
@@ -60,9 +58,8 @@ export function CuttingStepPanel({ order }: { order: OrderDetail }) {
           entries: [{ orderLineId: vars.orderLineId, quantity: vars.quantity }],
         },
       }),
-    onSuccess: () => {
-      setActiveAction(null);
-      setActionQty("");
+    onSuccess: (_data, vars) => {
+      setQtyMap((prev) => ({ ...prev, [vars.orderLineId]: "" }));
       invalidate();
     },
     onError: (err) => {
@@ -73,51 +70,40 @@ export function CuttingStepPanel({ order }: { order: OrderDetail }) {
     },
   });
 
-  const createHold = useMutation({
+  const updateOrderedQty = useMutation({
     mutationFn: (vars: {
       orderLineId: string;
-      quantity: number;
-      reason: string;
+      color: string;
+      size: string;
+      orderedQty: number;
     }) =>
-      apiFetch(`/orders/${id}/holds`, {
+      apiFetch(`/orders/${id}/lines`, {
         method: "POST",
         body: {
-          orderLineId: vars.orderLineId,
-          stage: "CUTTING",
-          quantity: vars.quantity,
-          reason: vars.reason,
+          lines: [
+            {
+              color: vars.color,
+              size: vars.size,
+              orderedQty: vars.orderedQty,
+            },
+          ],
         },
       }),
-    onSuccess: () => {
-      setActiveAction(null);
-      setActionQty("");
-      setActionReason("");
+    onSuccess: (_data, vars) => {
+      setQtyMap((prev) => ({ ...prev, [vars.orderLineId]: "" }));
       invalidate();
     },
     onError: (err) => {
       Alert.alert(
-        "خطأ",
-        err instanceof ApiError ? err.message : "تعذر تسجيل التعليق",
+        "تعذر تعديل العدد الكلي",
+        err instanceof ApiError ? err.message : "حدث خطأ",
       );
-    },
-  });
-
-  const resolveHold = useMutation({
-    mutationFn: (holdId: string) =>
-      apiFetch(`/holds/${holdId}/resolve`, {
-        method: "POST",
-        body: { resolutionNote: "تم الحل" },
-      }),
-    onSuccess: invalidate,
-    onError: (err) => {
-      Alert.alert("خطأ", err instanceof ApiError ? err.message : "تعذر الحل");
     },
   });
 
   if (isLoading) {
     return (
       <View style={panelStyles.panel}>
-        <StepHeader orderId={id} stepType="CUTTING" />
         <ActivityIndicator color={colors.primary} />
       </View>
     );
@@ -126,258 +112,170 @@ export function CuttingStepPanel({ order }: { order: OrderDetail }) {
   if (isError || !board) {
     return (
       <View style={panelStyles.panel}>
-        <StepHeader orderId={id} stepType="CUTTING" />
         <Text style={styles.errorText}>
           {error instanceof ApiError
             ? `خطأ ${error.status}: ${error.message}`
             : "تعذر تحميل بيانات الإنتاج"}
         </Text>
         <Pressable style={styles.saveBtn} onPress={() => refetch()}>
-          <Text style={styles.btnText}>إعادة المحاولة</Text>
+          <Text style={styles.saveBtnText}>إعادة المحاولة</Text>
         </Pressable>
       </View>
     );
   }
 
-  const { orderedQty, cutQty, openHoldQty } = board.totals;
-  const pct = orderedQty > 0 ? Math.round((cutQty / orderedQty) * 100) : 0;
+  const { orderedQty, cutQty } = board.totals;
+  const isBusy = recordCutting.isPending || updateOrderedQty.isPending;
 
   return (
     <View style={panelStyles.panel}>
-      <StepHeader orderId={id} stepType="CUTTING" />
-
-      {/* SUMMARY */}
+      {/* SUMMARY CARD */}
       <View style={styles.summaryCard}>
-        <View style={styles.summaryTop}>
-          <View style={styles.summaryTitleRow}>
-            <View style={styles.summaryIcon}>
-              <Ionicons name="cut-outline" size={20} color={colors.primary} />
-            </View>
-            <View style={{ flexShrink: 1 }}>
-              <Text style={styles.summaryTitle}>ملخص إنجاز عمليات القص</Text>
-              <Text style={styles.summarySub}>
-                تم قص {cutQty} من أصل {orderedQty} قطعة
-              </Text>
-            </View>
-          </View>
-          <View style={styles.percentPill}>
-            <Text style={styles.percentText}>
-              {pct}% <Text style={styles.percentLabel}>منجز</Text>
-            </Text>
-          </View>
+        <View style={styles.summaryHeader}>
+          <Text style={styles.summaryTitle}>ملخص إنجاز عمليات القص</Text>
+          <Text style={styles.summarySub}>
+            تم قص {cutQty} من أصل {orderedQty} قطعة
+          </Text>
         </View>
 
         <View style={styles.statsRow}>
-          <View style={styles.statBox}>
+          <View style={styles.statBoxTotal}>
             <Text style={styles.statLabel}>إجمالي المطلوب</Text>
             <Text style={styles.statValue}>{orderedQty} قطعة</Text>
           </View>
-          <View style={[styles.statBox, styles.statBoxCut]}>
+
+          <View style={styles.statBoxCut}>
             <Text style={styles.statLabelCut}>تم قصها</Text>
             <Text style={styles.statValueCut}>{cutQty} قطعة</Text>
           </View>
         </View>
-
-        {openHoldQty > 0 ? (
-          <Text style={styles.holdNote}>معلق: {openHoldQty} قطعة</Text>
-        ) : null}
       </View>
 
-      {/* LINES */}
+      {/* CUTTING BATCH CARDS */}
       {board.lines.length === 0 ? (
         <Text style={styles.empty}>
           حدد الألوان والمقاسات والكميات في مرحلة القماش أولاً
         </Text>
       ) : (
         board.lines.map((line) => {
-          const isCutting =
-            activeAction?.lineId === line.id && activeAction.mode === "CUT";
-          const isHolding =
-            activeAction?.lineId === line.id && activeAction.mode === "HOLD";
+          const mode: LineMode = modeMap[line.id] ?? "CUT";
+          const qtyValue = qtyMap[line.id] ?? "";
+          const numVal = Number(qtyValue);
+
+          const handleSave = () => {
+            if (!numVal || numVal <= 0) return;
+
+            if (mode === "CUT") {
+              recordCutting.mutate({
+                orderLineId: line.id,
+                quantity: numVal,
+              });
+            } else {
+              updateOrderedQty.mutate({
+                orderLineId: line.id,
+                color: line.color,
+                size: line.size,
+                orderedQty: numVal,
+              });
+            }
+          };
 
           return (
             <View key={line.id} style={styles.lineCard}>
+              {/* Header */}
               <View style={styles.lineHeader}>
-                <View style={{ flexShrink: 1 }}>
-                  <Text style={styles.lineTitle}>تسجيل دفعة قص سريعة</Text>
-                  <View style={styles.lineSubRow}>
-                    <View
-                      style={[
-                        styles.dot,
-                        { backgroundColor: colorDot(line.color) },
-                      ]}
-                    />
-                    <Text style={styles.lineSub}>
-                      {line.color} - مقاس {line.size}
-                    </Text>
-                  </View>
-                </View>
-                <Pressable
-                  style={[styles.plusBtn, isCutting && styles.plusBtnActive]}
-                  onPress={() => {
-                    setActionQty("");
-                    setActiveAction(
-                      isCutting ? null : { lineId: line.id, mode: "CUT" },
-                    );
-                  }}
-                >
-                  <Ionicons
-                    name={isCutting ? "close" : "add"}
-                    size={20}
-                    color="#fff"
+                <Text style={styles.lineTitle}>دفعة قص</Text>
+                <View style={styles.lineSubRow}>
+                  <View
+                    style={[
+                      styles.dot,
+                      { backgroundColor: colorDot(line.color) },
+                    ]}
                   />
-                </Pressable>
+                  <Text style={styles.lineSub}>
+                    {line.color} - مقاس {line.size}
+                  </Text>
+                </View>
               </View>
 
               <View style={styles.lineDivider} />
 
-              <View style={styles.lineStats}>
-                <View style={styles.lineStatCell}>
+              {/* Toggleable Stats Bar */}
+              <View style={styles.lineStatsBar}>
+                <Pressable
+                  style={[
+                    styles.lineStatCell,
+                    mode === "TOTAL" && styles.lineStatCellActive,
+                  ]}
+                  onPress={() => {
+                    setModeMap((prev) => ({ ...prev, [line.id]: "TOTAL" }));
+                    setQtyMap((prev) => ({
+                      ...prev,
+                      [line.id]: String(line.orderedQty),
+                    }));
+                  }}
+                >
                   <Text style={styles.lineStatLabel}>العدد الكلي</Text>
                   <Text style={styles.lineStatValue}>
                     {line.orderedQty} قطع
                   </Text>
-                </View>
-                <View style={styles.lineStatDivider} />
-                <View style={styles.lineStatCell}>
-                  <Text style={styles.lineStatLabel}>تم قصه</Text>
-                  <Text style={styles.lineStatValueCut}>{line.cutQty} قطع</Text>
-                </View>
-              </View>
+                </Pressable>
 
-              <View style={styles.metaRow}>
-                <Text style={styles.meta}>
-                  المتبقي للقص: {line.remainingToCut}
-                </Text>
-                {line.openHoldQty > 0 ? (
-                  <Text style={styles.metaHold}>معلق: {line.openHoldQty}</Text>
-                ) : null}
+                <View style={styles.lineStatDivider} />
+
                 <Pressable
-                  style={styles.holdLink}
+                  style={[
+                    styles.lineStatCell,
+                    mode === "CUT" && styles.lineStatCellActive,
+                  ]}
                   onPress={() => {
-                    setActionQty("");
-                    setActionReason("");
-                    setActiveAction(
-                      isHolding ? null : { lineId: line.id, mode: "HOLD" },
-                    );
+                    setModeMap((prev) => ({ ...prev, [line.id]: "CUT" }));
+                    setQtyMap((prev) => ({ ...prev, [line.id]: "" }));
                   }}
                 >
-                  <Text style={styles.holdLinkText}>
-                    {isHolding ? "إلغاء" : "تعليق نقص"}
-                  </Text>
+                  <Text style={styles.lineStatLabel}>تم قصه</Text>
+                  <Text style={styles.lineStatValue}>{line.cutQty} قطع</Text>
                 </Pressable>
               </View>
 
-              {isCutting ? (
-                <View style={styles.row}>
+              {/* Inline Input + Save */}
+              <View style={styles.inputBlock}>
+                <Text style={styles.inputLabel}>
+                  {mode === "TOTAL" ? "تعديل العدد الكلي :" : "اضافة للقص :"}
+                </Text>
+
+                <View style={styles.inputRow}>
                   <TextInput
-                    style={[styles.input, { flex: 1 }]}
-                    placeholder="الكمية المقصوصة"
+                    style={styles.input}
+                    placeholder="----"
                     placeholderTextColor={colors.textMuted}
-                    value={actionQty}
-                    onChangeText={setActionQty}
-                    keyboardType="numeric"
+                    value={qtyValue}
+                    onChangeText={(v) =>
+                      setQtyMap((prev) => ({
+                        ...prev,
+                        [line.id]: digitsOnly(v),
+                      }))
+                    }
+                    keyboardType="number-pad"
                     textAlign="right"
                   />
+
                   <Pressable
                     style={[
                       styles.saveBtn,
-                      (!Number(actionQty) || recordCutting.isPending) && {
-                        opacity: 0.5,
-                      },
+                      (!numVal || isBusy) && { opacity: 0.5 },
                     ]}
-                    disabled={!Number(actionQty) || recordCutting.isPending}
-                    onPress={() =>
-                      recordCutting.mutate({
-                        orderLineId: line.id,
-                        quantity: Number(actionQty),
-                      })
-                    }
+                    disabled={!numVal || isBusy}
+                    onPress={handleSave}
                   >
-                    <Text style={styles.btnText}>حفظ</Text>
+                    <Text style={styles.saveBtnText}>حفظ</Text>
                   </Pressable>
                 </View>
-              ) : null}
-
-              {isHolding ? (
-                <View style={{ gap: 8 }}>
-                  <View style={styles.row}>
-                    <TextInput
-                      style={[styles.input, { flex: 1 }]}
-                      placeholder="العدد الناقص"
-                      placeholderTextColor={colors.textMuted}
-                      value={actionQty}
-                      onChangeText={setActionQty}
-                      keyboardType="numeric"
-                      textAlign="right"
-                    />
-                    <TextInput
-                      style={[styles.input, { flex: 2 }]}
-                      placeholder="السبب (مثال: نقص قماش)"
-                      placeholderTextColor={colors.textMuted}
-                      value={actionReason}
-                      onChangeText={setActionReason}
-                      textAlign="right"
-                    />
-                  </View>
-                  <Pressable
-                    style={[
-                      styles.dangerBtn,
-                      (!Number(actionQty) ||
-                        !actionReason.trim() ||
-                        createHold.isPending) && { opacity: 0.5 },
-                    ]}
-                    disabled={
-                      !Number(actionQty) ||
-                      !actionReason.trim() ||
-                      createHold.isPending
-                    }
-                    onPress={() =>
-                      createHold.mutate({
-                        orderLineId: line.id,
-                        quantity: Number(actionQty),
-                        reason: actionReason.trim(),
-                      })
-                    }
-                  >
-                    <Text style={styles.btnText}>تأكيد التعليق</Text>
-                  </Pressable>
-                </View>
-              ) : null}
+              </View>
             </View>
           );
         })
       )}
-
-      {/* OPEN HOLDS */}
-      {board.openHolds.length > 0 ? (
-        <>
-          <Text style={styles.sectionTitle}>
-            القطع المعلقة ({board.openHolds.length})
-          </Text>
-          {board.openHolds.map((h) => (
-            <View key={h.id} style={styles.holdCard}>
-              <View style={styles.holdTop}>
-                <Text style={styles.holdTitle}>
-                  {h.quantity} × {h.orderLine.color} ({h.orderLine.size})
-                </Text>
-                <Text style={styles.meta}>{STEP_LABELS[h.stage]}</Text>
-              </View>
-              <Text style={styles.meta}>السبب: {h.reason}</Text>
-              <Pressable
-                style={[
-                  styles.resolveBtn,
-                  resolveHold.isPending && { opacity: 0.5 },
-                ]}
-                disabled={resolveHold.isPending}
-                onPress={() => resolveHold.mutate(h.id)}
-              >
-                <Text style={styles.btnText}>تم الحل</Text>
-              </Pressable>
-            </View>
-          ))}
-        </>
-      ) : null}
     </View>
   );
 }
