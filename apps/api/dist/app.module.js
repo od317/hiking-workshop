@@ -25,6 +25,7 @@ const delivery_module_1 = require("./delivery/delivery.module");
 const finance_module_1 = require("./finance/finance.module");
 const production_module_1 = require("./production/production.module");
 const attachments_module_1 = require("./attachments/attachments.module");
+const workshops_module_1 = require("./workshops/workshops.module");
 let AppModule = class AppModule {
 };
 exports.AppModule = AppModule;
@@ -55,6 +56,7 @@ exports.AppModule = AppModule = __decorate([
             finance_module_1.FinanceModule,
             production_module_1.ProductionModule,
             attachments_module_1.AttachmentsModule,
+            workshops_module_1.WorkshopsModule,
         ],
         controllers: [health_controller_1.HealthController],
         providers: [{ provide: core_1.APP_GUARD, useClass: throttler_1.ThrottlerGuard }],

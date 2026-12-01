@@ -16,6 +16,7 @@ import { DeliveryModule } from './delivery/delivery.module';
 import { FinanceModule } from './finance/finance.module';
 import { ProductionModule } from './production/production.module';
 import { AttachmentsModule } from './attachments/attachments.module';
+import { WorkshopsModule } from './workshops/workshops.module';
 
 @Module({
   imports: [
@@ -44,6 +45,7 @@ import { AttachmentsModule } from './attachments/attachments.module';
     FinanceModule,
     ProductionModule,
     AttachmentsModule,
+    WorkshopsModule,
   ],
   controllers: [HealthController],
   providers: [{ provide: APP_GUARD, useClass: ThrottlerGuard }],
