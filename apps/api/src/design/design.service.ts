@@ -10,6 +10,7 @@ import { CreatePatternDto } from './dto/create-pattern.dto';
 import { CreateSampleDto } from './dto/create-sample.dto';
 import { DecideSampleDto } from './dto/decide-sample.dto';
 import { UpdatePatternDto } from './dto/update-pattern.dto';
+import { UpdateSampleDto } from './dto/update-sample.dto';
 @Injectable()
 export class DesignService {
   constructor(private readonly prisma: PrismaService) {}
@@ -113,7 +114,7 @@ export class DesignService {
     });
     return { deleted: true };
   }
-  
+
   async createSample(orderId: string, dto: CreateSampleDto, userId: string) {
     const order = await this.prisma.order.findFirst({
       where: { id: orderId, deletedAt: null },
@@ -254,5 +255,72 @@ export class DesignService {
 
       return updated;
     });
+  }
+  async updateSample(id: string, dto: UpdateSampleDto) {
+    const existing = await this.prisma.sample.findFirst({
+      where: { id, deletedAt: null },
+      select: { id: true },
+    });
+    if (!existing) throw new NotFoundException('Sample not found');
+
+    return this.prisma.sample.update({
+      where: { id },
+      data: {
+        ...(dto.note !== undefined ? { note: dto.note?.trim() || null } : {}),
+        ...(dto.decisionNote !== undefined
+          ? { decisionNote: dto.decisionNote?.trim() || null }
+          : {}),
+        version: { increment: 1 },
+      },
+      include: { attachments: { include: { attachment: true } } },
+    });
+  }
+
+  async deleteSample(id: string) {
+    const existing = await this.prisma.sample.findFirst({
+      where: { id, deletedAt: null },
+      include: { order: { include: { steps: true } } },
+    });
+    if (!existing) throw new NotFoundException('Sample not found');
+
+    await this.prisma.$transaction(async (tx) => {
+      await tx.sample.update({
+        where: { id },
+        data: { deletedAt: new Date(), version: { increment: 1 } },
+      });
+
+      const remaining = await tx.sample.findMany({
+        where: { orderId: existing.orderId, deletedAt: null },
+        select: { status: true },
+      });
+
+      const sampleStep = existing.order.steps.find(
+        (s) => s.type === OrderStepType.SAMPLE,
+      );
+      if (sampleStep) {
+        const hasApproved = remaining.some(
+          (s) => s.status === SampleStatus.APPROVED,
+        );
+        const nextStatus = hasApproved
+          ? OrderStepStatus.DONE
+          : remaining.length > 0
+            ? OrderStepStatus.IN_PROGRESS
+            : OrderStepStatus.NOT_STARTED;
+
+        if (sampleStep.status !== nextStatus) {
+          await tx.orderStep.update({
+            where: { id: sampleStep.id },
+            data: {
+              status: nextStatus,
+              doneAt:
+                nextStatus === OrderStepStatus.DONE ? sampleStep.doneAt : null,
+              version: { increment: 1 },
+            },
+          });
+        }
+      }
+    });
+
+    return { deleted: true };
   }
 }

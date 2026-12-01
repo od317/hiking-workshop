@@ -3,6 +3,7 @@ import { Alert, Pressable, Text, TextInput, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 
+import { EditDeleteActions } from "@/components/edit-delete-actions";
 import { PhotoGallery } from "@/components/photo-gallery";
 import { StepHeader } from "@/components/step-header";
 import { OrderDetail } from "@/lib/api";
@@ -26,15 +27,15 @@ const SAMPLE_STATUS: Record<
   },
 };
 
-/**
- * Same content as the old SampleScreen, rendered inside the expanded
- * step card. It receives the order from the parent screen, so it shares
- * the already-loaded data instead of fetching again.
- */
 export function SampleStepPanel({ order }: { order: OrderDetail }) {
   const qc = useQueryClient();
   const [note, setNote] = useState("");
   const [decisionNote, setDecisionNote] = useState("");
+
+  // Inline edit state for a specific sample attempt
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [editNote, setEditNote] = useState("");
+  const [editDecisionNote, setEditDecisionNote] = useState("");
 
   const invalidate = () => {
     qc.invalidateQueries({ queryKey: ["order", order.id] });
@@ -74,6 +75,71 @@ export function SampleStepPanel({ order }: { order: OrderDetail }) {
         err instanceof ApiError ? err.message : "تعذر حفظ القرار",
       ),
   });
+
+  const updateSample = useMutation({
+    mutationFn: (v: {
+      sampleId: string;
+      note: string | null;
+      decisionNote?: string | null;
+    }) =>
+      apiFetch(`/samples/${v.sampleId}`, {
+        method: "PATCH",
+        body: {
+          note: v.note,
+          ...(v.decisionNote !== undefined
+            ? { decisionNote: v.decisionNote }
+            : {}),
+        },
+      }),
+    onSuccess: () => {
+      setEditingId(null);
+      setEditNote("");
+      setEditDecisionNote("");
+      invalidate();
+    },
+    onError: (err) =>
+      Alert.alert(
+        "خطأ",
+        err instanceof ApiError ? err.message : "تعذر تعديل العينة",
+      ),
+  });
+
+  const deleteSample = useMutation({
+    mutationFn: (sampleId: string) =>
+      apiFetch(`/samples/${sampleId}`, { method: "DELETE" }),
+    onSuccess: () => {
+      if (editingId) setEditingId(null);
+      invalidate();
+    },
+    onError: (err) =>
+      Alert.alert(
+        "خطأ",
+        err instanceof ApiError ? err.message : "تعذر حذف العينة",
+      ),
+  });
+
+  const confirmDelete = (sampleId: string, attemptNum: number) => {
+    Alert.alert("حذف العينة", `هل تريد حذف محاولة العينة #${attemptNum}؟`, [
+      { text: "إلغاء", style: "cancel" },
+      {
+        text: "حذف",
+        style: "destructive",
+        onPress: () => deleteSample.mutate(sampleId),
+      },
+    ]);
+  };
+
+  const startEdit = (s: OrderDetail["samples"][number]) => {
+    setEditingId(s.id);
+    setEditNote(s.note ?? "");
+    setEditDecisionNote(s.decisionNote ?? "");
+  };
+
+  const cancelEdit = () => {
+    setEditingId(null);
+    setEditNote("");
+    setEditDecisionNote("");
+  };
 
   const hasPending = order.samples.some((s) => s.status === "PENDING");
   const hasApproved = order.samples.some((s) => s.status === "APPROVED");
@@ -120,6 +186,8 @@ export function SampleStepPanel({ order }: { order: OrderDetail }) {
         order.samples.map((s) => {
           const st = SAMPLE_STATUS[s.status];
           const isApproved = s.status === "APPROVED";
+          const isEditing = editingId === s.id;
+
           return (
             <View
               key={s.id}
@@ -154,12 +222,55 @@ export function SampleStepPanel({ order }: { order: OrderDetail }) {
                 </View>
               </View>
 
-              {s.note ? <Text style={styles.itemNote}>{s.note}</Text> : null}
-              {s.decisionNote ? (
-                <Text style={styles.decisionNote}>
-                  ملاحظة القرار: {s.decisionNote}
-                </Text>
-              ) : null}
+              {isEditing ? (
+                <View style={styles.decisionBox}>
+                  <TextInput
+                    style={styles.input}
+                    placeholder="ملاحظة العينة..."
+                    placeholderTextColor={colors.textMuted}
+                    value={editNote}
+                    onChangeText={setEditNote}
+                    textAlign="right"
+                  />
+                  {s.status !== "PENDING" ? (
+                    <TextInput
+                      style={styles.input}
+                      placeholder="ملاحظة القرار..."
+                      placeholderTextColor={colors.textMuted}
+                      value={editDecisionNote}
+                      onChangeText={setEditDecisionNote}
+                      textAlign="right"
+                    />
+                  ) : null}
+                  <EditDeleteActions
+                    showDivider={false}
+                    editLabel={updateSample.isPending ? "جاري الحفظ..." : "حفظ"}
+                    deleteLabel="إلغاء"
+                    disabled={updateSample.isPending}
+                    onEdit={() =>
+                      updateSample.mutate({
+                        sampleId: s.id,
+                        note: editNote.trim() || null,
+                        ...(s.status !== "PENDING"
+                          ? { decisionNote: editDecisionNote.trim() || null }
+                          : {}),
+                      })
+                    }
+                    onDelete={cancelEdit}
+                  />
+                </View>
+              ) : (
+                <>
+                  {s.note ? (
+                    <Text style={styles.itemNote}>{s.note}</Text>
+                  ) : null}
+                  {s.decisionNote ? (
+                    <Text style={styles.decisionNote}>
+                      ملاحظة القرار: {s.decisionNote}
+                    </Text>
+                  ) : null}
+                </>
+              )}
 
               <PhotoGallery
                 entityType="SAMPLE"
@@ -167,7 +278,7 @@ export function SampleStepPanel({ order }: { order: OrderDetail }) {
                 label="صور العينة"
               />
 
-              {s.status === "PENDING" ? (
+              {s.status === "PENDING" && !isEditing ? (
                 <View style={styles.decisionBox}>
                   <TextInput
                     style={styles.input}
@@ -177,35 +288,27 @@ export function SampleStepPanel({ order }: { order: OrderDetail }) {
                     onChangeText={setDecisionNote}
                     textAlign="right"
                   />
-                  <View style={styles.decisionRow}>
-                    <Pressable
-                      style={[
-                        styles.decisionBtn,
-                        { backgroundColor: colors.status.completed.dot },
-                        decide.isPending && styles.decisionBtnDisabled,
-                      ]}
-                      disabled={decide.isPending}
-                      onPress={() =>
-                        decide.mutate({ sampleId: s.id, decision: "APPROVED" })
-                      }
-                    >
-                      <Text style={styles.decisionBtnText}>موافقة الزبون</Text>
-                    </Pressable>
-                    <Pressable
-                      style={[
-                        styles.decisionBtn,
-                        { backgroundColor: colors.step.blocked.dot },
-                        decide.isPending && styles.decisionBtnDisabled,
-                      ]}
-                      disabled={decide.isPending}
-                      onPress={() =>
-                        decide.mutate({ sampleId: s.id, decision: "REJECTED" })
-                      }
-                    >
-                      <Text style={styles.decisionBtnText}>رفض</Text>
-                    </Pressable>
-                  </View>
+                  <EditDeleteActions
+                    showDivider={false}
+                    editLabel="موافقة الزبون"
+                    deleteLabel="رفض"
+                    disabled={decide.isPending}
+                    onEdit={() =>
+                      decide.mutate({ sampleId: s.id, decision: "APPROVED" })
+                    }
+                    onDelete={() =>
+                      decide.mutate({ sampleId: s.id, decision: "REJECTED" })
+                    }
+                  />
                 </View>
+              ) : null}
+
+              {!isEditing ? (
+                <EditDeleteActions
+                  onEdit={() => startEdit(s)}
+                  onDelete={() => confirmDelete(s.id, s.attemptNum)}
+                  disabled={deleteSample.isPending}
+                />
               ) : null}
             </View>
           );

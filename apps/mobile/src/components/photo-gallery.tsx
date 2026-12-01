@@ -180,7 +180,7 @@ const styles = StyleSheet.create({
   },
   label: { fontSize: 12, fontWeight: "600", color: "#4b5563" },
   addBtn: {
-    backgroundColor: "#2563eb",
+    backgroundColor: "#347DB5",
     paddingHorizontal: 10,
     paddingVertical: 5,
     borderRadius: 6,

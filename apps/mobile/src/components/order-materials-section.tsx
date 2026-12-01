@@ -25,6 +25,7 @@ import { pickPhoto } from "@/lib/pick-photo";
 import { uploadAttachment } from "@/lib/upload-attachment";
 import { styles } from "@/styles/order-materials.styles";
 import { colors } from "@/styles/theme";
+import { EditDeleteActions } from "@/components/edit-delete-actions";
 
 interface FabricSizeRow {
   size: string;
@@ -324,34 +325,6 @@ export function OrderMaterialsSection({
                     {om.quantity} {om.unit}
                   </Text>
                 </View>
-
-                {!isFabric ? (
-                  <Pressable
-                    style={styles.iconBtn}
-                    onPress={() =>
-                      router.push(
-                        `/(app)/orders/${orderId}/accessory-form?materialId=${om.id}` as any,
-                      )
-                    }
-                  >
-                    <Ionicons
-                      name="create-outline"
-                      size={18}
-                      color={colors.primary}
-                    />
-                  </Pressable>
-                ) : null}
-
-                <Pressable
-                  style={styles.iconBtn}
-                  onPress={() => confirmDelete(om)}
-                >
-                  <Ionicons
-                    name="trash-outline"
-                    size={18}
-                    color={colors.step.blocked.dot}
-                  />
-                </Pressable>
               </View>
 
               {/* Breakdown display with per-color images */}
@@ -582,6 +555,19 @@ export function OrderMaterialsSection({
                   <Text style={styles.specText}>{om.note}</Text>
                 </View>
               ) : null}
+
+              {/* Unified Edit / Delete Actions */}
+              <EditDeleteActions
+                onEdit={() =>
+                  router.push(
+                    (isFabric
+                      ? `/(app)/orders/${orderId}/fabric-form?materialId=${om.id}`
+                      : `/(app)/orders/${orderId}/accessory-form?materialId=${om.id}`) as any,
+                  )
+                }
+                onDelete={() => confirmDelete(om)}
+                disabled={remove.isPending}
+              />
             </View>
           );
         })
@@ -634,7 +620,12 @@ export function OrderMaterialsSection({
                         onPress={() =>
                           linkBreakdown.mutate({
                             breakdownId: a.breakdown.id,
-                            clothColor: isLinkedHere ? null : linkingClothColor,
+                            clothColor: isLinkedHere
+                              ? null
+                              : (linkingClothColor?.color ?? null),
+                            clothMaterialId: isLinkedHere
+                              ? null
+                              : (linkingClothColor?.materialId ?? null),
                           })
                         }
                       >

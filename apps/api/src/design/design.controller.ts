@@ -14,6 +14,7 @@ import { DesignService } from './design.service';
 import { CreatePatternDto } from './dto/create-pattern.dto';
 import { CreateSampleDto } from './dto/create-sample.dto';
 import { DecideSampleDto } from './dto/decide-sample.dto';
+import { UpdateSampleDto } from './dto/update-sample.dto';
 
 @Controller()
 export class DesignController {
@@ -67,5 +68,17 @@ export class DesignController {
   @Delete('patterns/:id')
   deletePattern(@Param('id', ParseUUIDPipe) id: string) {
     return this.design.deletePattern(id);
+  }
+  @Patch('samples/:id')
+  updateSample(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: UpdateSampleDto,
+  ) {
+    return this.design.updateSample(id, dto);
+  }
+
+  @Delete('samples/:id')
+  deleteSample(@Param('id', ParseUUIDPipe) id: string) {
+    return this.design.deleteSample(id);
   }
 }

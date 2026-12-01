@@ -32,6 +32,7 @@ import Animated, {
 
 import { ScreenHeader } from "@/components/ScreenHeader";
 import { StepPanel } from "@/components/step-panels/step-panel";
+import { EditDeleteActions } from "@/components/edit-delete-actions";
 import { OrderDetail, OrderStep, OrderStepType } from "@/lib/api";
 import { ApiError, apiFetch } from "@/lib/api-client";
 import {
@@ -265,9 +266,7 @@ function DraggableStepRow({
               <View style={styles.stepNumberBadge}>
                 <Text style={styles.stepNumberText}>{index + 1}</Text>
               </View>
-            ) : (
-              <View style={[styles.stepDot, { backgroundColor: ui.dot }]} />
-            )}
+            ) : null}
 
             <View style={{ flex: 1 }}>
               <Text
@@ -719,6 +718,13 @@ export default function OrderDetailScreen() {
               </Text>
             </View>
           </View>
+
+          <View style={styles.cardDivider} />
+          <EditDeleteActions
+            onEdit={() => router.push(`/(app)/orders/${order.id}/edit` as any)}
+            onDelete={confirmDeleteOrder}
+            disabled={deleteOrder.isPending}
+          />
         </View>
 
         {/* 2. Current Stage & Pending Carry-over Card */}
@@ -873,29 +879,19 @@ export default function OrderDetailScreen() {
           </View>
 
           {isReordering ? (
-            <View style={styles.reorderActions}>
-              <Pressable
-                style={styles.reorderCancelBtn}
+            <View style={{ width: 170 }}>
+              <EditDeleteActions
+                showDivider={false}
+                editLabel={reorderSteps.isPending ? "جاري الحفظ..." : "تأكيد"}
+                deleteLabel="إلغاء"
                 disabled={reorderSteps.isPending}
-                onPress={cancelReordering}
-              >
-                <Text style={styles.reorderCancelText}>إلغاء</Text>
-              </Pressable>
-
-              <Pressable
-                style={[
-                  styles.reorderSaveBtn,
-                  (!isDirty || reorderSteps.isPending) && { opacity: 0.5 },
-                ]}
-                disabled={!isDirty || reorderSteps.isPending}
-                onPress={() =>
-                  reorderSteps.mutate(localSteps.map((s) => s.type))
+                onEdit={
+                  isDirty
+                    ? () => reorderSteps.mutate(localSteps.map((s) => s.type))
+                    : undefined
                 }
-              >
-                <Text style={styles.reorderSaveText}>
-                  {reorderSteps.isPending ? "جاري الحفظ..." : "تأكيد"}
-                </Text>
-              </Pressable>
+                onDelete={cancelReordering}
+              />
             </View>
           ) : (
             <Pressable style={styles.reorderBtn} onPress={startReordering}>

@@ -51,8 +51,8 @@ export const colors = {
   // destructive / remove
   remove: "#FB7185",
   dangerBg: "#FCE0E0",
-  dangerText: "#8C3C3C",
-
+  dangerText: "#B9382C",
+  dangerBorder: "#DC8278",
   // text
   textPrimary: "#3A302A",
   textSecondary: "#605850",
@@ -199,6 +199,7 @@ export const colors = {
     deleteBorder: figma.dangerSoft,
     deleteText: figma.danger,
     backdrop: "rgba(42, 36, 32, 0.45)", // inkDeep at 45%
+
     radioBorder: figma.stone40,
     linkText: figma.ink,
   },

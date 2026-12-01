@@ -3,11 +3,12 @@ import { useRouter } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 
+import { EditDeleteActions } from "@/components/edit-delete-actions";
 import { PhotoGallery } from "@/components/photo-gallery";
 import { StepHeader } from "@/components/step-header";
 import { OrderDetail, Pattern } from "@/lib/api";
 import { ApiError, apiFetch } from "@/lib/api-client";
-import { styles } from "@/styles/step-panel.styles";
+import { styles } from "@/styles/pattern-step-panel.styles";
 import { colors } from "@/styles/theme";
 
 const pad = (n: number) => String(n).padStart(2, "0");
@@ -78,7 +79,7 @@ export function PatternStepPanel({ order }: { order: OrderDetail }) {
         <Pressable style={styles.headerAddBtn} onPress={() => openForm()}>
           <Ionicons
             name="add-circle-outline"
-            size={16}
+            size={14}
             color={colors.primary}
           />
           <Text style={styles.headerAddBtnText}>إضافة نسخة جديدة</Text>
@@ -98,56 +99,52 @@ export function PatternStepPanel({ order }: { order: OrderDetail }) {
               key={p.id}
               style={[styles.itemCard, isLatest && styles.itemCardLatest]}
             >
+              {/* Header */}
               <View style={styles.itemHeader}>
-                <View
-                  style={[styles.itemBadge, isLatest && styles.itemBadgeLatest]}
-                >
-                  <Text
+                <View style={styles.itemHeaderRight}>
+                  <View
                     style={[
-                      styles.itemBadgeText,
-                      isLatest && styles.itemBadgeTextLatest,
+                      styles.itemBadge,
+                      isLatest && styles.itemBadgeLatest,
                     ]}
                   >
-                    {p.versionNum}
+                    <Text
+                      style={[
+                        styles.itemBadgeText,
+                        isLatest && styles.itemBadgeTextLatest,
+                      ]}
+                    >
+                      {p.versionNum}
+                    </Text>
+                  </View>
+
+                  <Text style={styles.itemTitle} numberOfLines={1}>
+                    {isLatest
+                      ? `نسخة ${p.versionNum}: نهائية معتمدة`
+                      : `نسخة ${p.versionNum}: مبدئية`}
                   </Text>
                 </View>
 
-                <Text style={styles.itemTitle}>
-                  نسخة {p.versionNum}
-                  {isLatest ? " (الأحدث)" : ""}
-                </Text>
-
-                <View style={styles.cardActions}>
-                  <Pressable
-                    style={styles.iconBtn}
-                    onPress={() => openForm(p.id)}
-                  >
+                {isLatest ? (
+                  <View style={styles.approvedPill}>
                     <Ionicons
-                      name="create-outline"
-                      size={18}
+                      name="checkmark-circle-outline"
+                      size={12}
                       color={colors.primary}
                     />
-                  </Pressable>
-                  <Pressable
-                    style={styles.iconBtn}
-                    onPress={() => confirmDelete(p)}
-                  >
-                    <Ionicons
-                      name="trash-outline"
-                      size={18}
-                      color={colors.step.blocked.dot}
-                    />
-                  </Pressable>
-                </View>
+                    <Text style={styles.approvedPillText}>معتمدة للإنتاج</Text>
+                  </View>
+                ) : null}
               </View>
 
+              {/* Meta chips */}
               {p.designerName || formattedDate ? (
                 <View style={styles.metaGrid}>
                   {p.designerName ? (
                     <View style={styles.metaChip}>
                       <Ionicons
                         name="person-outline"
-                        size={13}
+                        size={12}
                         color={colors.primary}
                       />
                       <Text style={styles.metaChipText}>
@@ -160,7 +157,7 @@ export function PatternStepPanel({ order }: { order: OrderDetail }) {
                     <View style={styles.metaChip}>
                       <Ionicons
                         name="time-outline"
-                        size={13}
+                        size={12}
                         color={colors.primary}
                       />
                       <Text style={styles.metaChipText}>
@@ -177,6 +174,12 @@ export function PatternStepPanel({ order }: { order: OrderDetail }) {
                 entityType="PATTERN"
                 entityId={p.id}
                 label="صور النسخة"
+              />
+
+              <EditDeleteActions
+                onEdit={() => openForm(p.id)}
+                onDelete={() => confirmDelete(p)}
+                disabled={deletePattern.isPending}
               />
             </View>
           );
