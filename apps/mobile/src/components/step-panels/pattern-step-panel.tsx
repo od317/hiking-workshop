@@ -1,13 +1,12 @@
-import { Alert, Pressable, Text, View } from "react-native";
+import { useState } from "react";
+import { Alert, Image, Modal, Pressable, Text, View } from "react-native";
 import { useRouter } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { EditDeleteActions } from "@/components/edit-delete-actions";
-import { PhotoGallery } from "@/components/photo-gallery";
-import { StepHeader } from "@/components/step-header";
-import { OrderDetail, Pattern } from "@/lib/api";
-import { ApiError, apiFetch } from "@/lib/api-client";
+import { Attachment, OrderDetail, Pattern } from "@/lib/api";
+import { API_URL, ApiError, apiFetch } from "@/lib/api-client";
 import { styles } from "@/styles/pattern-step-panel.styles";
 import { colors } from "@/styles/theme";
 
@@ -18,7 +17,51 @@ function formatDateTime(iso?: string | null) {
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return null;
   const date = `${pad(d.getDate())}/${pad(d.getMonth() + 1)}/${d.getFullYear()}`;
-  return `${date} — ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  return `${date} - ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+
+function resolveUrl(url: string) {
+  return url.startsWith("http") ? url : `${API_URL}${url}`;
+}
+
+function PatternThumbnail({
+  patternId,
+  onPressPreview,
+  onPressAdd,
+}: {
+  patternId: string;
+  onPressPreview: (urls: string[]) => void;
+  onPressAdd: () => void;
+}) {
+  const { data: photos = [] } = useQuery({
+    queryKey: ["attachments", "PATTERN", patternId],
+    queryFn: () =>
+      apiFetch<Attachment[]>(
+        `/attachments?entityType=PATTERN&entityId=${patternId}`,
+      ),
+  });
+
+  if (photos.length === 0) {
+    return (
+      <Pressable style={styles.emptyPhotoTile} onPress={onPressAdd}>
+        <Ionicons name="camera-outline" size={20} color={colors.primary} />
+        <Text style={styles.emptyPhotoText}>إضافة صور</Text>
+      </Pressable>
+    );
+  }
+
+  const urls = photos.map((att) => resolveUrl(att.url));
+
+  return (
+    <Pressable style={styles.thumbWrap} onPress={() => onPressPreview(urls)}>
+      <Image source={{ uri: urls[0] }} style={styles.thumbImg} />
+      {urls.length > 1 ? (
+        <View style={styles.thumbMoreOverlay}>
+          <Text style={styles.thumbMoreText}>+{urls.length - 1}</Text>
+        </View>
+      ) : null}
+    </Pressable>
+  );
 }
 
 /**
@@ -28,6 +71,19 @@ function formatDateTime(iso?: string | null) {
 export function PatternStepPanel({ order }: { order: OrderDetail }) {
   const router = useRouter();
   const qc = useQueryClient();
+
+  const [previewUrls, setPreviewUrls] = useState<string[]>([]);
+  const [previewIdx, setPreviewIdx] = useState(0);
+
+  const openPreview = (urls: string[]) => {
+    setPreviewUrls(urls);
+    setPreviewIdx(0);
+  };
+
+  const closePreview = () => {
+    setPreviewUrls([]);
+    setPreviewIdx(0);
+  };
 
   const openForm = (patternId?: string) =>
     router.push(
@@ -69,9 +125,7 @@ export function PatternStepPanel({ order }: { order: OrderDetail }) {
 
   return (
     <View style={styles.panel}>
-      <StepHeader orderId={order.id} stepType="PATTERN" hidePhotos />
-
-      {/* Section header */}
+      {/* Section Header */}
       <View style={styles.sectionHeaderRow}>
         <Text style={styles.sectionTitle}>
           سجل نسخ الباترون ({order.patterns.length})
@@ -86,7 +140,7 @@ export function PatternStepPanel({ order }: { order: OrderDetail }) {
         </Pressable>
       </View>
 
-      {/* Pattern version cards */}
+      {/* Pattern Version Cards */}
       {order.patterns.length === 0 ? (
         <Text style={styles.empty}>لا يوجد باترون بعد</Text>
       ) : (
@@ -99,9 +153,9 @@ export function PatternStepPanel({ order }: { order: OrderDetail }) {
               key={p.id}
               style={[styles.itemCard, isLatest && styles.itemCardLatest]}
             >
-              {/* Header */}
-              <View style={styles.itemHeader}>
-                <View style={styles.itemHeaderRight}>
+              {/* Header: Badge + Title, with Approved Pill on its own row */}
+              <View style={styles.headerBlock}>
+                <View style={styles.itemHeader}>
                   <View
                     style={[
                       styles.itemBadge,
@@ -118,7 +172,7 @@ export function PatternStepPanel({ order }: { order: OrderDetail }) {
                     </Text>
                   </View>
 
-                  <Text style={styles.itemTitle} numberOfLines={1}>
+                  <Text style={styles.itemTitle}>
                     {isLatest
                       ? `نسخة ${p.versionNum}: نهائية معتمدة`
                       : `نسخة ${p.versionNum}: مبدئية`}
@@ -126,20 +180,45 @@ export function PatternStepPanel({ order }: { order: OrderDetail }) {
                 </View>
 
                 {isLatest ? (
-                  <View style={styles.approvedPill}>
-                    <Ionicons
-                      name="checkmark-circle-outline"
-                      size={12}
-                      color={colors.primary}
-                    />
-                    <Text style={styles.approvedPillText}>معتمدة للإنتاج</Text>
+                  <View style={styles.approvedRow}>
+                    <View style={styles.approvedPill}>
+                      <Ionicons
+                        name="checkmark-circle-outline"
+                        size={12}
+                        color={colors.primary}
+                      />
+                      <Text style={styles.approvedPillText}>
+                        معتمدة للإنتاج
+                      </Text>
+                    </View>
                   </View>
                 ) : null}
               </View>
 
-              {/* Meta chips */}
+              {/* Body: Square Thumbnail + Notes */}
+              <View style={styles.bodyRow}>
+                <PatternThumbnail
+                  patternId={p.id}
+                  onPressPreview={openPreview}
+                  onPressAdd={() => openForm(p.id)}
+                />
+
+                <View style={styles.bodyTextCol}>
+                  <Text style={styles.noteLabel}>ملاحظة الفحص</Text>
+
+                  {p.note?.trim() ? (
+                    <Text style={styles.itemNote}>{p.note.trim()}</Text>
+                  ) : (
+                    <Text style={styles.itemNoteEmpty}>
+                      لا توجد ملاحظات مسجلة
+                    </Text>
+                  )}
+                </View>
+              </View>
+
+              {/* Full-width Meta Chips (Designer & Received Date) */}
               {p.designerName || formattedDate ? (
-                <View style={styles.metaGrid}>
+                <View style={styles.metaRow}>
                   {p.designerName ? (
                     <View style={styles.metaChip}>
                       <Ionicons
@@ -147,7 +226,7 @@ export function PatternStepPanel({ order }: { order: OrderDetail }) {
                         size={12}
                         color={colors.primary}
                       />
-                      <Text style={styles.metaChipText}>
+                      <Text style={styles.metaText}>
                         المصمم: {p.designerName}
                       </Text>
                     </View>
@@ -160,7 +239,7 @@ export function PatternStepPanel({ order }: { order: OrderDetail }) {
                         size={12}
                         color={colors.primary}
                       />
-                      <Text style={styles.metaChipText}>
+                      <Text style={styles.metaText}>
                         الاستلام: {formattedDate}
                       </Text>
                     </View>
@@ -168,14 +247,7 @@ export function PatternStepPanel({ order }: { order: OrderDetail }) {
                 </View>
               ) : null}
 
-              {p.note ? <Text style={styles.itemNote}>{p.note}</Text> : null}
-
-              <PhotoGallery
-                entityType="PATTERN"
-                entityId={p.id}
-                label="صور النسخة"
-              />
-
+              {/* Footer: Edit / Delete */}
               <EditDeleteActions
                 onEdit={() => openForm(p.id)}
                 onDelete={() => confirmDelete(p)}
@@ -185,6 +257,45 @@ export function PatternStepPanel({ order }: { order: OrderDetail }) {
           );
         })
       )}
+
+      {/* Full-screen Image Preview Modal */}
+      <Modal
+        visible={previewUrls.length > 0}
+        transparent
+        animationType="fade"
+        onRequestClose={closePreview}
+      >
+        <View style={styles.previewBackdrop}>
+          <Pressable style={styles.previewCloseBtn} onPress={closePreview}>
+            <Ionicons name="close" size={22} color={colors.onPrimary} />
+          </Pressable>
+
+          {previewUrls[previewIdx] ? (
+            <Image
+              source={{ uri: previewUrls[previewIdx] }}
+              style={styles.previewImg}
+              resizeMode="contain"
+            />
+          ) : null}
+
+          {previewUrls.length > 1 ? (
+            <View style={styles.previewThumbsRow}>
+              {previewUrls.map((uri, idx) => (
+                <Pressable
+                  key={uri}
+                  style={[
+                    styles.previewThumbBtn,
+                    idx === previewIdx && styles.previewThumbBtnActive,
+                  ]}
+                  onPress={() => setPreviewIdx(idx)}
+                >
+                  <Image source={{ uri }} style={styles.thumbImg} />
+                </Pressable>
+              ))}
+            </View>
+          ) : null}
+        </View>
+      </Modal>
     </View>
   );
 }
