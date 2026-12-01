@@ -27,16 +27,18 @@ export class DeliveryService {
     dto: RecordStageDto,
     userId: string,
   ) {
+    const stageLabel = stage === 'IRONING' ? 'الكوي' : 'تركيب الإكسسوارات';
+
     const order = await this.prisma.order.findFirst({
       where: { id: orderId, deletedAt: null },
       include: { steps: true },
     });
-    if (!order) throw new NotFoundException('Order not found');
+    if (!order) throw new NotFoundException('الطلب غير موجود');
 
     const step = order.steps.find((s) => s.type === stage);
     if (step?.status === OrderStepStatus.SKIPPED) {
       throw new BadRequestException(
-        `Cannot record ${stage}; this step is marked as skipped for the order`,
+        `لا يمكن التسجيل في مرحلة ${stageLabel} لأنها محددة كمرحلة متخطاة لهذا الطلب`,
       );
     }
 
@@ -47,7 +49,7 @@ export class DeliveryService {
     );
     if (unmet.length > 0) {
       throw new BadRequestException(
-        `Cannot record ${stage}; unmet prerequisites: ${unmet.join(', ')}`,
+        `لا يمكن التسجيل في مرحلة ${stageLabel} قبل إكمال المراحل السابقة المطلوبة`,
       );
     }
 
@@ -55,15 +57,25 @@ export class DeliveryService {
       const line = await tx.orderLine.findFirst({
         where: { id: dto.orderLineId, orderId },
       });
-      if (!line) throw new NotFoundException('Order line not found on order');
+      if (!line) throw new NotFoundException('بند الطلب غير موجود');
 
       const sourceQty = await this.getWorkshopOutputQty(tx, dto.orderLineId);
       const doneQty = await this.getStageQty(tx, stage, dto.orderLineId);
-      const available = sourceQty - doneQty;
+      const available = Math.max(0, sourceQty - doneQty);
 
       if (dto.quantity > available) {
+        if (sourceQty === 0) {
+          throw new BadRequestException(
+            'لا توجد قطع مستلمة من الخياطة أو الإصلاح بعد. يرجى استلام القطع من المشغل أولاً.',
+          );
+        }
+        if (available === 0) {
+          throw new BadRequestException(
+            `تم إنجاز جميع القطع المستلمة من الخياطة بالكامل (المتاح حالياً: 0 قطعة).`,
+          );
+        }
         throw new BadRequestException(
-          `Cannot record ${dto.quantity} pieces. Only ${available} available from workshop/repair.`,
+          `لا يمكن تسجيل ${dto.quantity} قطعة. المتاح حالياً من الخياطة/الإصلاح هو ${available} قطعة فقط.`,
         );
       }
 
@@ -409,11 +421,17 @@ export class DeliveryService {
         },
       },
     });
-    if (!order) throw new NotFoundException('Order not found');
+    if (!order) throw new NotFoundException('الطلب غير موجود');
 
     const lineIds = order.lines.map((l) => l.id);
     if (lineIds.length === 0) {
-      return { orderId, lines: [], deliveries: [], returns: [] };
+      return {
+        orderId,
+        steps: order.steps.map((st) => ({ type: st.type, status: st.status })),
+        lines: [],
+        deliveries: [],
+        returns: [],
+      };
     }
 
     const [ironingSums, fittingSums, qcSums, deliveredSums, returnSums] =
@@ -464,12 +482,15 @@ export class DeliveryService {
       returnSums.map((r) => [r.orderLineId, r._sum.quantity ?? 0]),
     );
 
+    const workshopOutputMap = new Map<string, number>();
     const readyMap = new Map<string, number>();
     for (const l of order.lines) {
-      readyMap.set(
-        l.id,
-        await this.getReadyForQcQty(this.prisma, l.id, order.steps),
-      );
+      const [workshopOut, readyQc] = await Promise.all([
+        this.getWorkshopOutputQty(this.prisma, l.id),
+        this.getReadyForQcQty(this.prisma, l.id, order.steps),
+      ]);
+      workshopOutputMap.set(l.id, workshopOut);
+      readyMap.set(l.id, readyQc);
     }
 
     return {
@@ -478,13 +499,20 @@ export class DeliveryService {
       lines: order.lines.map((l) => {
         const qc = qcMap.get(l.id) ?? { passed: 0, rejected: 0 };
         const deliveredQty = delMap.get(l.id) ?? 0;
+        const workshopOutputQty = workshopOutputMap.get(l.id) ?? 0;
+        const ironedQty = ironMap.get(l.id) ?? 0;
+        const fittedQty = fitMap.get(l.id) ?? 0;
+
         return {
           id: l.id,
           color: l.color,
           size: l.size,
           orderedQty: l.orderedQty,
-          ironedQty: ironMap.get(l.id) ?? 0,
-          fittedQty: fitMap.get(l.id) ?? 0,
+          workshopOutputQty,
+          ironedQty,
+          fittedQty,
+          availableForIroningQty: Math.max(0, workshopOutputQty - ironedQty),
+          availableForFittingQty: Math.max(0, workshopOutputQty - fittedQty),
           readyForQcQty: Math.max(
             0,
             readyMap.get(l.id)! - (qc.passed + qc.rejected),

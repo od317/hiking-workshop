@@ -11,42 +11,44 @@ import { Ionicons } from "@expo/vector-icons";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { StepHeader } from "@/components/step-header";
-import { FulfillmentSummary, OrderDetail } from "@/lib/api";
+import { FulfillmentLine, FulfillmentSummary, OrderDetail } from "@/lib/api";
 import { ApiError, apiFetch } from "@/lib/api-client";
 import { colorDot } from "@/lib/color-dot";
-import { styles as panelStyles } from "@/styles/step-panel.styles";
 import { styles } from "@/styles/finishing-step.styles";
+import { styles as panelStyles } from "@/styles/step-panel.styles";
 import { colors } from "@/styles/theme";
 
 type StageType = "IRONING" | "ACCESSORY_FITTING";
 
 const STAGE_CONFIG: Record<
   StageType,
-  { endpoint: string; title: string; confirm: string }
+  { endpoint: string; readyLabel: string }
 > = {
   IRONING: {
     endpoint: "ironing",
-    title: "تسجيل دفعة كوي",
-    confirm: "تأكيد وحفظ دفعة الكوي",
+    readyLabel: "المستلم للكوي:",
   },
   ACCESSORY_FITTING: {
     endpoint: "accessory-fitting",
-    title: "تسجيل دفعة تركيب",
-    confirm: "تأكيد وحفظ دفعة التركيب",
+    readyLabel: "المستلم للتركيب:",
   },
 };
 
-const fmtTime = (d: Date) => {
-  const h = d.getHours();
-  const m = String(d.getMinutes()).padStart(2, "0");
-  const h12 = String(h % 12 || 12).padStart(2, "0");
-  return `${h12}:${m} ${h < 12 ? "ص" : "م"}`;
-};
+interface LineDraft {
+  qty: string;
+  price: string;
+}
 
-/**
- * Same content as the old OrderFinishingScreen, inside the expanded card.
- * Used for both IRONING and ACCESSORY_FITTING (pass `stage`).
- */
+const EMPTY_DRAFT: LineDraft = { qty: "", price: "" };
+
+function digitsOnly(v: string) {
+  let out = "";
+  for (const ch of v) {
+    if (ch >= "0" && ch <= "9") out += ch;
+  }
+  return out;
+}
+
 export function FinishingStepPanel({
   order,
   stage,
@@ -58,8 +60,16 @@ export function FinishingStepPanel({
   const cfg = STAGE_CONFIG[stage];
   const qc = useQueryClient();
 
-  const [activeLineId, setActiveLineId] = useState<string | null>(null);
-  const [qty, setQty] = useState("");
+  const [drafts, setDrafts] = useState<Record<string, LineDraft>>({});
+
+  const getDraft = (lineId: string): LineDraft => drafts[lineId] ?? EMPTY_DRAFT;
+
+  const updateDraft = (lineId: string, patch: Partial<LineDraft>) => {
+    setDrafts((prev) => ({
+      ...prev,
+      [lineId]: { ...(prev[lineId] ?? EMPTY_DRAFT), ...patch },
+    }));
+  };
 
   const { data, isLoading, isError, error, refetch } = useQuery({
     queryKey: ["fulfillment", id],
@@ -67,14 +77,16 @@ export function FinishingStepPanel({
   });
 
   const record = useMutation({
-    mutationFn: (lineId: string) =>
+    mutationFn: (vars: { lineId: string; quantity: number }) =>
       apiFetch(`/orders/${id}/${cfg.endpoint}`, {
         method: "POST",
-        body: { orderLineId: lineId, quantity: Number(qty) },
+        body: {
+          orderLineId: vars.lineId,
+          quantity: vars.quantity,
+        },
       }),
-    onSuccess: () => {
-      setActiveLineId(null);
-      setQty("");
+    onSuccess: (_data, vars) => {
+      setDrafts((prev) => ({ ...prev, [vars.lineId]: EMPTY_DRAFT }));
       qc.invalidateQueries({ queryKey: ["fulfillment", id] });
       qc.invalidateQueries({ queryKey: ["order", id] });
     },
@@ -89,7 +101,7 @@ export function FinishingStepPanel({
   if (isLoading) {
     return (
       <View style={panelStyles.panel}>
-        <StepHeader orderId={id} stepType={stage} />
+        <StepHeader orderId={id} stepType={stage} hidePhotos />
         <ActivityIndicator color={colors.primary} />
       </View>
     );
@@ -98,7 +110,7 @@ export function FinishingStepPanel({
   if (isError || !data) {
     return (
       <View style={panelStyles.panel}>
-        <StepHeader orderId={id} stepType={stage} />
+        <StepHeader orderId={id} stepType={stage} hidePhotos />
         <Text style={styles.errorText}>
           {error instanceof ApiError ? error.message : "تعذر التحميل"}
         </Text>
@@ -112,14 +124,27 @@ export function FinishingStepPanel({
   const skipped =
     data.steps.find((s) => s.type === stage)?.status === "SKIPPED";
 
-  const doneOf = (l: (typeof data.lines)[number]) =>
+  const doneOf = (l: FulfillmentLine) =>
     stage === "IRONING" ? l.ironedQty : l.fittedQty;
+
+  const availableOf = (l: FulfillmentLine) =>
+    stage === "IRONING"
+      ? (l.availableForIroningQty ??
+        Math.max(0, (l.workshopOutputQty ?? 0) - l.ironedQty))
+      : (l.availableForFittingQty ??
+        Math.max(0, (l.workshopOutputQty ?? 0) - l.fittedQty));
+
   const orderedTotal = data.lines.reduce((s, l) => s + l.orderedQty, 0);
+  const receivedTotal = data.lines.reduce(
+    (s, l) => s + (l.workshopOutputQty ?? 0),
+    0,
+  );
   const doneTotal = data.lines.reduce((s, l) => s + doneOf(l), 0);
 
   return (
     <View style={panelStyles.panel}>
-      <StepHeader orderId={id} stepType={stage} />
+      {/* Step Note Only (Photos Hidden) */}
+      <StepHeader orderId={id} stepType={stage} hidePhotos />
 
       {skipped ? (
         <Text style={styles.empty}>
@@ -131,43 +156,70 @@ export function FinishingStepPanel({
         </Text>
       ) : (
         <>
-          {/* SUMMARY */}
+          {/* SUMMARY CARD */}
           <View style={styles.summaryCard}>
-            <Text style={styles.summaryText}>
-              إجمالي المطلوب كلياً:{" "}
-              <Text style={styles.summaryValue}>{orderedTotal} قطعة</Text>
-            </Text>
-            <Text style={styles.summaryDone}>
-              المنجز:{" "}
+            <View style={styles.summaryTotalWrap}>
+              <Text style={styles.summaryText}>{cfg.readyLabel}</Text>
+              <Text style={styles.summaryValue}>
+                {receivedTotal} / {orderedTotal} قطعة
+              </Text>
+            </View>
+
+            <View style={styles.summaryDoneWrap}>
+              <Text style={styles.summaryText}>المنجز:</Text>
               <Text style={styles.summaryDoneValue}>{doneTotal} قطعة</Text>
-            </Text>
+            </View>
           </View>
 
-          {/* LINES */}
+          {receivedTotal === 0 ? (
+            <View style={styles.warningBanner}>
+              <Ionicons
+                name="information-circle-outline"
+                size={16}
+                color={colors.warning.icon}
+              />
+              <Text style={styles.warningText}>
+                لم يتم استلام أي قطع من الخياطة بعد — استلم القطع من مرحلة
+                الخياطة أولاً.
+              </Text>
+            </View>
+          ) : null}
+
+          {/* LINE CARDS */}
           {data.lines.map((line) => {
             const doneQty = doneOf(line);
-            const isOpen = activeLineId === line.id;
+            const receivedQty = line.workshopOutputQty ?? 0;
+            const availableQty = availableOf(line);
             const complete = doneQty >= line.orderedQty;
-            const canSave = Number(qty) > 0 && !record.isPending;
+            const draft = getDraft(line.id);
+            const qtyNum = Number(draft.qty);
+            const exceedsAvailable = qtyNum > availableQty;
+            const canSave =
+              qtyNum > 0 && !exceedsAvailable && !record.isPending;
 
             return (
               <View key={line.id} style={styles.card}>
-                <View style={styles.cardHeader}>
-                  <View style={{ flexShrink: 1 }}>
-                    <Text style={styles.cardTitle}>{cfg.title}</Text>
-                    <View style={styles.subRow}>
-                      <View
-                        style={[
-                          styles.dot,
-                          { backgroundColor: colorDot(line.color) },
-                        ]}
-                      />
-                      <Text style={styles.sub}>
-                        {line.color} - مقاس {line.size}
+                {/* Line Header with accurate workshop-received & available counts */}
+                <View style={styles.lineMetaRow}>
+                  <View style={styles.subRow}>
+                    <View
+                      style={[
+                        styles.dot,
+                        { backgroundColor: colorDot(line.color) },
+                      ]}
+                    />
+                    <Text style={styles.sub}>
+                      {line.color} - مقاس {line.size}
+                    </Text>
+                  </View>
+
+                  <View style={styles.pillsRow}>
+                    <View style={styles.availPill}>
+                      <Text style={styles.availPillText}>
+                        متاح {availableQty}
                       </Text>
                     </View>
-                  </View>
-                  <View style={styles.headerActions}>
+
                     <View
                       style={[
                         styles.progressPill,
@@ -180,83 +232,87 @@ export function FinishingStepPanel({
                           complete && styles.progressTextDone,
                         ]}
                       >
-                        {doneQty} / {line.orderedQty}
+                        {doneQty} / {receivedQty}
                       </Text>
                     </View>
-                    <Pressable
-                      style={[styles.plusBtn, isOpen && styles.plusBtnActive]}
-                      onPress={() => {
-                        setQty("");
-                        setActiveLineId(isOpen ? null : line.id);
-                      }}
-                    >
-                      <Ionicons
-                        name={isOpen ? "close" : "add"}
-                        size={20}
-                        color="#fff"
-                      />
-                    </Pressable>
                   </View>
                 </View>
 
-                {isOpen ? (
-                  <View style={styles.formBox}>
-                    <View style={styles.field}>
-                      <Text style={styles.label}>العدد</Text>
+                {/* Inputs: العدد & سعر القطعة */}
+                <View style={styles.fieldRow}>
+                  <View style={styles.field}>
+                    <Text style={styles.label}>العدد</Text>
+                    <TextInput
+                      style={styles.input}
+                      placeholder={
+                        availableQty > 0 ? `حتى ${availableQty}` : "0"
+                      }
+                      placeholderTextColor={colors.textMuted}
+                      value={draft.qty}
+                      onChangeText={(v) =>
+                        updateDraft(line.id, { qty: digitsOnly(v) })
+                      }
+                      keyboardType="number-pad"
+                      textAlign="center"
+                    />
+                  </View>
+
+                  <View style={styles.field}>
+                    <Text style={styles.label}>سعر القطعة</Text>
+                    <View style={styles.currencyInputWrap}>
                       <TextInput
-                        style={styles.input}
-                        placeholder="الكمية"
+                        style={styles.currencyInputInner}
+                        placeholder="0"
                         placeholderTextColor={colors.textMuted}
-                        value={qty}
-                        onChangeText={setQty}
-                        keyboardType="numeric"
+                        value={draft.price}
+                        onChangeText={(v) =>
+                          updateDraft(line.id, { price: digitsOnly(v) })
+                        }
+                        keyboardType="number-pad"
                         textAlign="center"
                       />
-                    </View>
-
-                    <View style={styles.timeRow}>
-                      <View style={styles.timeLabelRow}>
-                        <Ionicons
-                          name="time-outline"
-                          size={14}
-                          color={colors.textMuted}
-                        />
-                        <Text style={styles.timeLabel}>
-                          توقيت العملية المسجل:
-                        </Text>
-                      </View>
-                      <Text style={styles.timeValue}>
-                        اليوم {fmtTime(new Date())} (تلقائي)
-                      </Text>
-                    </View>
-
-                    <View style={styles.actionsRow}>
-                      <Pressable
-                        style={[styles.saveBtn, !canSave && { opacity: 0.5 }]}
-                        disabled={!canSave}
-                        onPress={() => record.mutate(line.id)}
-                      >
-                        <Text style={styles.saveBtnText}>
-                          {record.isPending ? "جاري الحفظ..." : cfg.confirm}
-                        </Text>
-                        <Ionicons
-                          name="checkmark-circle-outline"
-                          size={16}
-                          color="#fff"
-                        />
-                      </Pressable>
-                      <Pressable
-                        style={styles.cancelBtn}
-                        onPress={() => {
-                          setQty("");
-                          setActiveLineId(null);
-                        }}
-                      >
-                        <Text style={styles.cancelText}>إلغاء</Text>
-                      </Pressable>
+                      <Text style={styles.currencySuffix}>ل.س</Text>
                     </View>
                   </View>
+                </View>
+
+                {exceedsAvailable ? (
+                  <Text style={styles.hintError}>
+                    المتاح حالياً من الخياطة هو {availableQty} قطعة فقط
+                  </Text>
                 ) : null}
+
+                {/* Actions: تأكيد & إلغاء */}
+                <View style={styles.actionsRow}>
+                  <Pressable
+                    style={[styles.saveBtn, !canSave && { opacity: 0.5 }]}
+                    disabled={!canSave}
+                    onPress={() =>
+                      record.mutate({ lineId: line.id, quantity: qtyNum })
+                    }
+                  >
+                    <Ionicons
+                      name="checkmark-circle-outline"
+                      size={18}
+                      color={colors.onPrimary}
+                    />
+                    <Text style={styles.saveBtnText}>
+                      {record.isPending ? "جاري الحفظ..." : "تأكيد"}
+                    </Text>
+                  </Pressable>
+
+                  <Pressable
+                    style={styles.cancelBtn}
+                    onPress={() =>
+                      setDrafts((prev) => ({
+                        ...prev,
+                        [line.id]: EMPTY_DRAFT,
+                      }))
+                    }
+                  >
+                    <Text style={styles.cancelText}>إلغاء</Text>
+                  </Pressable>
+                </View>
               </View>
             );
           })}

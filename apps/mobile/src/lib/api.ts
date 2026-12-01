@@ -148,8 +148,11 @@ export interface FulfillmentLine {
   color: string;
   size: string;
   orderedQty: number;
+  workshopOutputQty: number;
   ironedQty: number;
   fittedQty: number;
+  availableForIroningQty: number;
+  availableForFittingQty: number;
   readyForQcQty: number;
   qcPassedQty: number;
   qcRejectedQty: number;
