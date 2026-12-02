@@ -17,14 +17,13 @@ export const styles = StyleSheet.create({
   // ── Section Header ────────────────────────────────────────
   sectionHeaderRow: {
     flexDirection: rtl.row,
-    flexWrap: "wrap",
     alignItems: "center",
     justifyContent: "space-between",
     gap: spacing.sm,
   },
   sectionTitle: {
     fontFamily: fonts.bold,
-    fontSize: 12.5,
+    fontSize: 10.5,
     color: colors.textSecondary,
     flexShrink: 1,
   },
@@ -42,12 +41,12 @@ export const styles = StyleSheet.create({
   },
   headerAddBtnText: {
     fontFamily: fonts.bold,
-    fontSize: 11,
+    fontSize: 9,
     color: colors.primary,
   },
   empty: {
     fontFamily: fonts.regular,
-    fontSize: 12,
+    fontSize: 10,
     color: colors.textMuted,
     textAlign: "center",
     paddingVertical: spacing.md,
@@ -86,12 +85,10 @@ export const styles = StyleSheet.create({
     justifyContent: "center",
     flexShrink: 0,
   },
-  itemBadgeLatest: {
-    backgroundColor: colors.primary,
-  },
+  itemBadgeLatest: {},
   itemBadgeText: {
     fontFamily: fonts.bold,
-    fontSize: 11,
+    fontSize: 9.5,
     color: colors.textPrimary,
   },
   itemBadgeTextLatest: {
@@ -100,8 +97,7 @@ export const styles = StyleSheet.create({
   itemTitle: {
     flex: 1,
     fontFamily: fonts.bold,
-    fontSize: 12.5,
-    lineHeight: 19,
+    fontSize: 11,
     color: colors.textPrimary,
   },
   approvedRow: {
@@ -121,7 +117,7 @@ export const styles = StyleSheet.create({
   },
   approvedPillText: {
     fontFamily: fonts.bold,
-    fontSize: 10.5,
+    fontSize: 9.5,
     color: colors.primary,
   },
 
@@ -157,7 +153,7 @@ export const styles = StyleSheet.create({
   },
   thumbMoreText: {
     fontFamily: fonts.bold,
-    fontSize: 10,
+    fontSize: 8,
     color: colors.onPrimary,
   },
   emptyPhotoTile: {
@@ -175,7 +171,7 @@ export const styles = StyleSheet.create({
   },
   emptyPhotoText: {
     fontFamily: fonts.medium,
-    fontSize: 10,
+    fontSize: 8,
     color: colors.primary,
   },
 
@@ -186,18 +182,18 @@ export const styles = StyleSheet.create({
   },
   noteLabel: {
     fontFamily: fonts.bold,
-    fontSize: 11.5,
+    fontSize: 10,
     color: colors.textSecondary,
   },
   itemNote: {
     fontFamily: fonts.regular,
-    fontSize: 11.5,
-    lineHeight: 18,
+    fontSize: 10,
+    lineHeight: 17,
     color: colors.textSecondary,
   },
   itemNoteEmpty: {
     fontFamily: fonts.regular,
-    fontSize: 11.5,
+    fontSize: 10.5,
     color: colors.textMuted,
   },
 
@@ -222,7 +218,7 @@ export const styles = StyleSheet.create({
   metaText: {
     flexShrink: 1,
     fontFamily: fonts.medium,
-    fontSize: 11,
+    fontSize: 8,
     color: colors.textSecondary,
   },
 

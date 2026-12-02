@@ -1,3 +1,5 @@
+@import url('https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800;900&display=swap');
+
 :root {
   /* existing */
   --font-display:
@@ -10,7 +12,6 @@
 
   /* app font (matches src/styles/theme.ts) */
   --font-app: 'Cairo', ui-sans-serif, system-ui, sans-serif;
-
   /* surfaces */
   --color-background: #f7f9fd;
   --color-surface: #ffffff;
@@ -54,4 +55,21 @@ body {
   background: var(--color-background);
   color: var(--color-text-primary);
   font-family: var(--font-app);
+}
+
+/* Form controls don't inherit the page font by default */
+button,
+input,
+select,
+textarea,
+optgroup {
+  font-family: inherit;
+}
+
+/* Keep monospace where it's meant to be */
+code,
+pre,
+kbd,
+samp {
+  font-family: var(--font-mono);
 }

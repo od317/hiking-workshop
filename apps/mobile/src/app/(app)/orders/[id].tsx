@@ -699,23 +699,29 @@ export default function OrderDetailScreen() {
             <View style={styles.dateMetaItem}>
               <Ionicons
                 name="calendar-outline"
-                size={12}
+                size={14}
                 color={colors.textSecondary}
               />
-              <Text style={styles.dateMetaText}>
-                تاريخ الإنشاء: {formatOrderDate(order.createdAt)}
-              </Text>
+              <View style={styles.dateMetaContent}>
+                <Text style={styles.dateMetaLabel}>تاريخ الإنشاء</Text>
+                <Text style={styles.dateMetaText}>
+                  {formatOrderDate(order.createdAt)}
+                </Text>
+              </View>
             </View>
 
             <View style={styles.dateMetaItem}>
               <Ionicons
                 name="time-outline"
-                size={12}
+                size={14}
                 color={colors.textSecondary}
               />
-              <Text style={styles.dateMetaText}>
-                آخر تحديث: {formatLastUpdate(updatedAt)}
-              </Text>
+              <View style={styles.dateMetaContent}>
+                <Text style={styles.dateMetaLabel}>آخر تحديث</Text>
+                <Text style={styles.dateMetaText}>
+                  {formatLastUpdate(updatedAt)}
+                </Text>
+              </View>
             </View>
           </View>
 
@@ -846,7 +852,7 @@ export default function OrderDetailScreen() {
                             {item.message}
                           </Text>
                         </View>
-                        <Text style={styles.pendingActionText}>عرض</Text>
+                        {/* <Text style={styles.pendingActionText}>عرض</Text> */}
                       </Pressable>
                     ))}
                   </View>
@@ -871,11 +877,6 @@ export default function OrderDetailScreen() {
         <View style={styles.sectionHeader}>
           <View style={styles.sectionTitleBlock}>
             <Text style={styles.sectionTitle}>مراحل الطلب</Text>
-            <Text style={styles.sectionHint}>
-              {isReordering
-                ? "اسحب المراحل من المقبض لإعادة الترتيب"
-                : "اضغط على أي مرحلة لعرض تفاصيلها"}
-            </Text>
           </View>
 
           {isReordering ? (

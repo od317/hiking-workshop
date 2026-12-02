@@ -70,10 +70,9 @@ export const styles = StyleSheet.create({
   },
   addCardTitle: {
     fontFamily: fonts.bold,
-    fontSize: 12.5,
+    fontSize: 11.5,
     color: colors.textPrimary,
   },
-
   // ── Attempt Card ──────────────────────────────────────────
   itemCard: {
     backgroundColor: colors.surface,
@@ -206,7 +205,7 @@ export const styles = StyleSheet.create({
   },
   decisionPillText: {
     fontFamily: fonts.bold,
-    fontSize: 11,
+    fontSize: 10,
   },
   decisionPillTextRejected: {
     color: figma.rejectedText,
@@ -219,13 +218,13 @@ export const styles = StyleSheet.create({
   },
   itemNote: {
     fontFamily: fonts.regular,
-    fontSize: 11.5,
-    lineHeight: 18,
+    fontSize: 10.5,
+    lineHeight: 17,
     color: colors.textSecondary,
   },
   itemNoteEmpty: {
     fontFamily: fonts.regular,
-    fontSize: 11.5,
+    fontSize: 10.5,
     color: colors.textMuted,
   },
 
@@ -245,13 +244,13 @@ export const styles = StyleSheet.create({
   },
   customerNotesTitle: {
     fontFamily: fonts.bold,
-    fontSize: 12,
+    fontSize: 11,
     color: colors.primary,
   },
   customerNotesText: {
     fontFamily: fonts.regular,
-    fontSize: 11.5,
-    lineHeight: 18,
+    fontSize: 10.5,
+    lineHeight: 17,
     color: colors.textSecondary,
   },
 
@@ -264,7 +263,7 @@ export const styles = StyleSheet.create({
   },
   fieldLabel: {
     fontFamily: fonts.bold,
-    fontSize: 11.5,
+    fontSize: 10.5,
     color: colors.textSecondary,
   },
   input: {
@@ -276,7 +275,7 @@ export const styles = StyleSheet.create({
     borderColor: colors.inputBorder,
     borderRadius: radius.sm,
     fontFamily: fonts.regular,
-    fontSize: 12,
+    fontSize: 11,
     color: colors.textPrimary,
   },
 
@@ -350,7 +349,7 @@ export const styles = StyleSheet.create({
   },
   createPhotoAddText: {
     fontFamily: fonts.medium,
-    fontSize: 10,
+    fontSize: 9,
     color: colors.primary,
   },
 });

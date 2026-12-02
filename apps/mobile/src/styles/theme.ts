@@ -1,210 +1,217 @@
 import { I18nManager, Platform } from "react-native";
 
-// Raw palette, named after the Figma styles. Screens use colors.* only, never hex.
-export const figma = {
-  strokeSubtle: "rgba(52, 125, 181, 0.10)", // SUBULSTRKColor
-  card: "#E9F1F7", // SUBILCARDColor
-  primary: "#347DB5", // SUBULPRIMARYColor
-  warnStrong: "#92400E", // WARN-Color 2
-  ink: "#3A302A",
-  inkDeep: "#2A2420",
-  textSecondary: "#605850",
-  textWarm: "#78706A",
-  placeholder: "#9A9088",
+// ── 1. Core Palette (blue2563 — single source of truth) ──────────────────
+const palette = {
+  // Main colors
+  bg: "#F3F7FF",
+  surface: "#FFFFFF",
+  panel: "#E8EFFD",
+  tx: "#0F1B3D",
+  tx2: "#3B4A72",
+  mu: "#6573A0",
+  pr: "#2563EB",
+  ok: "#0F9D58",
+  wn: "#b55b00",
+  bad: "#C81E1E",
+
+  // Derived colors
+  prt: "rgba(37, 99, 235, 0.12)", // #2563EB at 12%
+  okb: "#E2F3EB",
+  wnb: "#FAE5DD",
+  badb: "#F8E4E4",
+  badt: "#9d4a13",
+  pb: "#D0D8E8",
+  bd: "#ECEDEF",
+  idle: "#CACDD4",
+  okon: "#FFFFFF",
+
+  // Utility
+  transparent: "transparent",
   white: "#FFFFFF",
-  paper: "#FDFCF7",
-  surfaceTint: "#EAF2F9",
-  sand: "#D2B48C",
-  sandSoft: "#EAE2DA",
-  stone40: "rgba(216, 208, 200, 0.40)", // D8D0C8 40%
-  tableBlue: "rgba(50, 134, 255, 0.22)", // 3286FF 22%
-  danger: "#C0392B",
-  dangerSoft: "rgba(192, 57, 43, 0.66)", // C0392B 66%
-  success: "#15B37E",
-  orange: "#C2652A",
+  black: "#000000",
+  backdrop: "rgba(15, 27, 61, 0.45)", // --tx at 45%
 } as const;
 
-/**
- * Global design tokens. Every screen imports from here so the whole app
- * shares one look.
- */
+// ── 2. Global Design Tokens ──────────────────────────────────────────────
 export const colors = {
-  // surfaces
-  background: "#F7F9FC",
-  surface: "#FFFFFF",
-  headerBackground: "#F7F9FC",
-  headerBorder: "#E3E8EF",
-  headerText: "#334155",
-  border: "#EBF0F5",
-  borderStrong: "#D3E0EE",
+  // Surfaces & containers
+  background: palette.bg,
+  surface: palette.surface,
+  headerBackground: palette.bg,
+  headerBorder: palette.pb,
+  headerText: palette.tx,
+  border: palette.bd,
+  borderStrong: palette.pb,
 
-  // brand
-  primary: "#347DB5",
-  primaryTint: "rgba(52, 125, 181, 0.11)", // #347DB5 at 11% (attempt/version pill)
-  onPrimary: "#FFFFFF",
+  // Brand & primary
+  primary: palette.pr,
+  primaryTint: palette.prt,
+  onPrimary: palette.okon,
 
-  // tinted surfaces & inputs (from Figma)
-  softSurface: "rgba(234, 242, 249, 0.77)", // #EAF2F9 at 77% (top order banner, subtle tiles)
-  inputBackground: "#EAF2F9",
-  inputBorder: "rgba(52, 125, 181, 0.10)", // #347DB5 at 10% stroke
+  // Tinted surfaces & inputs
+  softSurface: palette.panel,
+  inputBackground: palette.surface,
+  inputBorder: palette.pb,
 
-  // destructive / remove
-  remove: "#FB7185",
-  dangerBg: "#FCE0E0",
-  dangerText: "#B9382C",
-  dangerBorder: "#DC8278",
-  // text
-  textPrimary: "#3A302A",
-  textSecondary: "#605850",
-  textMuted: "#6A625B",
-  textSubtle: "#746D66",
-  placeholder: "#9A9088",
+  // Destructive / remove
+  remove: palette.bad,
+  dangerBg: palette.badb,
+  dangerText: palette.badt,
+  dangerBorder: palette.badb,
 
-  // chips / buttons
-  chipBackground: "#EDF2F8",
-  chipBorder: "#D5DFEA",
-  iconCircle: "#EBF2F8",
-  subtleBtnBg: "#F5F7F8",
-  subtleBtnBorder: "#E5EAF0",
-  progressTrack: "#EFEEE7",
+  // Text
+  textPrimary: palette.tx,
+  textSecondary: palette.tx2,
+  textMuted: palette.mu,
+  textSubtle: palette.mu,
+  placeholder: palette.idle,
 
-  // order thumbnails (pastel tiles)
-  thumbBlue: "#E8EEFD",
-  thumbYellow: "#FFF6E0",
-  thumbMint: "#DDF8EF",
-  thumbBorder: "#E9EDF4",
+  // Chips / buttons
+  chipBackground: palette.panel,
+  chipBorder: palette.pb,
+  iconCircle: palette.panel,
+  subtleBtnBg: palette.panel,
+  subtleBtnBorder: palette.pb,
+  progressTrack: palette.pb,
 
-  // tinted panels (order summary, etc.)
-  panel: "#EFF5FA",
-  panelBorder: "#DEEBF4",
-  expandedBorder: "#A9C8E4",
+  // Order thumbnails
+  thumbBlue: palette.prt,
+  thumbYellow: palette.wnb,
+  thumbMint: palette.okb,
+  thumbBorder: palette.bd,
 
-  // warm accent pill ("فتح المرحلة")
-  warmPillBg: "#F2ECE4",
-  warmPillText: "#C2652A",
+  // Tinted panels
+  panel: palette.panel,
+  panelBorder: palette.pb,
+  expandedBorder: palette.pr,
+
+  // Accent pill ("فتح المرحلة")
+  warmPillBg: palette.prt,
+  warmPillText: palette.pr,
 
   // KPI stat boxes
   kpi: {
     total: {
-      bg: "#EFF5FA",
-      border: "#DEEBF4",
-      label: "#69625B",
-      value: "#3A302A",
+      bg: palette.panel,
+      border: palette.pb,
+      label: palette.mu,
+      value: palette.tx,
     },
     done: {
-      bg: "#CCF2E5",
-      border: "#A3E6CF",
-      label: "#15B37E",
-      value: "#3A1F0D",
+      bg: palette.okb,
+      border: palette.pb,
+      label: palette.ok,
+      value: palette.tx,
     },
   },
 
-  // pending carry-over warning box
+  // Warning box
   warning: {
-    bg: "#FFFDF2",
-    dropdownBg: "rgba(252, 211, 77, 0.22)",
-    border: "#FDE68A",
-    divider: "#FDE68A",
-    icon: "#B45309",
-    title: "#78350F",
-    itemBorder: "#F1DCCE",
-    text: "#451A03",
-    dot: "#D97706",
-    action: "#C2652A",
+    bg: palette.wnb,
+    dropdownBg: palette.wnb,
+    border: palette.wn,
+    divider: palette.wn,
+    icon: palette.wn,
+    title: palette.wn,
+    itemBorder: palette.pb,
+    text: palette.wn,
+    dot: palette.wn,
+    action: palette.pr,
   },
 
-  // production step rows (order detail)
+  // Production step rows
   step: {
     done: {
-      dot: "#347DB5",
-      pillBg: "#E3EEF8",
-      pillText: "#347DB5",
-      rowBg: "#FFFFFF",
-      chevron: "#7B8794",
+      dot: palette.ok,
+      pillBg: palette.okb,
+      pillText: palette.ok,
+      rowBg: palette.surface,
+      chevron: palette.idle,
     },
     inProgress: {
-      dot: "#6FA3D0",
-      pillBg: "#FDE6CC",
-      pillText: "#5A3A14",
-      rowBg: "#EEF5FB",
-      chevron: "#347DB5",
+      dot: palette.wn,
+      pillBg: palette.wnb,
+      pillText: palette.wn,
+      rowBg: palette.panel,
+      chevron: palette.pr,
     },
     notStarted: {
-      dot: "#D8CFC8",
-      pillBg: "#EFE8E2",
-      pillText: "#6B625B",
-      rowBg: "#FFFFFF",
-      chevron: "#7B8794",
+      dot: palette.idle,
+      pillBg: palette.panel,
+      pillText: palette.mu,
+      rowBg: palette.surface,
+      chevron: palette.idle,
     },
     skipped: {
-      dot: "#D8CFC8",
-      pillBg: "#EFE8E2",
-      pillText: "#6B625B",
-      rowBg: "#FFFFFF",
-      chevron: "#7B8794",
+      dot: palette.idle,
+      pillBg: palette.panel,
+      pillText: palette.mu,
+      rowBg: palette.surface,
+      chevron: palette.idle,
     },
     blocked: {
-      dot: "#D9534F",
-      pillBg: "#FBE3E1",
-      pillText: "#B42318",
-      rowBg: "#FFFFFF",
-      chevron: "#7B8794",
+      dot: palette.bad,
+      pillBg: palette.badb,
+      pillText: palette.badt,
+      rowBg: palette.surface,
+      chevron: palette.idle,
     },
   },
 
-  // order status badges
+  // Order status badges
   status: {
     completed: {
-      bg: "#E9FBF3",
-      border: "#A9EBCF",
-      text: "#0B8F5E",
-      dot: "#12A66E",
+      bg: palette.okb,
+      border: palette.bd,
+      text: palette.ok,
+      dot: palette.ok,
     },
     inProgress: {
-      bg: "#FBE8D8",
-      border: "#EBC5AB",
-      text: "#4C2715",
-      dot: "#C2652A",
+      bg: palette.wnb,
+      border: palette.bd,
+      text: palette.wn,
+      dot: palette.wn,
     },
     stopped: {
-      bg: "#EEF1F6",
-      border: "#CBD3DF",
-      text: "#5E6A7C",
-      dot: "#9AA5B5",
+      bg: palette.panel,
+      border: palette.bd,
+      text: palette.mu,
+      dot: palette.idle,
     },
   },
+
   // Cloth step panel (القماش والألوان)
   cloth: {
-    cardBg: figma.white,
-    cardBorder: figma.strokeSubtle,
-    divider: figma.stone40,
-    indexBadgeBg: figma.sandSoft,
-    indexBadgeText: figma.ink,
-    swatchDefault: figma.sand,
-    photoBg: figma.sandSoft,
-    photoAddBorder: figma.stone40,
-    linkBg: figma.card,
-    linkHint: figma.placeholder,
-    addBg: figma.surfaceTint,
-    addText: figma.primary,
-    tableHeadBg: figma.tableBlue,
-    tableHeadText: figma.textSecondary,
-    tableRowBg: figma.surfaceTint,
-    tableText: figma.ink,
-    tablePrepared: figma.primary,
-    complete: figma.success,
-    pending: figma.orange,
-    editBg: figma.primary,
-    editText: figma.white,
-    deleteBorder: figma.dangerSoft,
-    deleteText: figma.danger,
-    backdrop: "rgba(42, 36, 32, 0.45)", // inkDeep at 45%
-
-    radioBorder: figma.stone40,
-    linkText: figma.ink,
+    cardBg: palette.surface,
+    cardBorder: palette.bd,
+    divider: palette.pb,
+    indexBadgeBg: palette.panel,
+    indexBadgeText: palette.tx,
+    swatchDefault: palette.idle,
+    photoBg: palette.panel,
+    photoAddBorder: palette.idle,
+    linkBg: palette.panel,
+    linkHint: palette.mu,
+    addBg: palette.prt,
+    addText: palette.pr,
+    tableHeadBg: palette.prt,
+    tableHeadText: palette.tx2,
+    tableRowBg: palette.surface,
+    tableText: palette.tx,
+    tablePrepared: palette.pr,
+    complete: palette.ok,
+    pending: palette.wn,
+    editBg: palette.pr,
+    editText: palette.okon,
+    deleteBorder: palette.badb,
+    deleteText: palette.bad,
+    backdrop: palette.backdrop,
+    radioBorder: palette.pb,
+    linkText: palette.tx,
   },
 } as const;
 
+// ── 3. Layout, Typography & Shadows ──────────────────────────────────────
 export const spacing = {
   xs: 4,
   sm: 8,
@@ -226,42 +233,45 @@ export const fonts = {
   regular: "Cairo_400Regular",
   medium: "Cairo_600SemiBold",
   bold: "Cairo_700Bold",
+  extraBold: "Cairo_800ExtraBold",
+  black: "Cairo_900Black",
 } as const;
 
 export const typography = {
   screenTitle: {
     fontFamily: fonts.bold,
-    fontSize: 18,
+    fontSize: 13.5,
     color: colors.headerText,
   },
-  orderNumber: { fontFamily: fonts.bold, fontSize: 17 },
-  stageTitle: { fontFamily: fonts.bold, fontSize: 15.5 },
-  kpiValue: { fontFamily: fonts.bold, fontSize: 18 },
-  cardTitle: { fontFamily: fonts.bold, fontSize: 14.5 },
-  sectionTitle: { fontFamily: fonts.bold, fontSize: 16 },
-  body: { fontFamily: fonts.regular, fontSize: 13.5 },
-  caption: { fontFamily: fonts.regular, fontSize: 11.5 },
-  smallMeta: { fontFamily: fonts.regular, fontSize: 10.5 },
-  chip: { fontFamily: fonts.medium, fontSize: 13 },
-  badge: { fontFamily: fonts.bold, fontSize: 11 },
+  orderNumber: { fontFamily: fonts.black, fontSize: 11 },
+  stageTitle: { fontFamily: fonts.extraBold, fontSize: 10.5 },
+  kpiValue: { fontFamily: fonts.bold, fontSize: 14.5 },
+  cardTitle: { fontFamily: fonts.bold, fontSize: 13 },
+  sectionTitle: { fontFamily: fonts.bold, fontSize: 13 },
+  body: { fontFamily: fonts.regular, fontSize: 12 },
+  caption: { fontFamily: fonts.regular, fontSize: 11 },
+  caption2: { fontFamily: fonts.regular, fontSize: 9 },
+  smallMeta: { fontFamily: fonts.regular, fontSize: 7.5 },
+  chip: { fontFamily: fonts.medium, fontSize: 11.5 },
+  badge: { fontFamily: fonts.bold, fontSize: 8 },
 } as const;
 
 export const shadows = {
   card: Platform.select({
     ios: {
-      shadowColor: "#3A302A",
+      shadowColor: palette.tx,
       shadowOpacity: 0.03,
       shadowRadius: 14,
       shadowOffset: { width: 0, height: 2 },
     },
     default: {
       elevation: 1,
-      shadowColor: "#3A302A",
+      shadowColor: palette.tx,
     },
   }),
   fab: Platform.select({
     ios: {
-      shadowColor: "#347DB5",
+      shadowColor: palette.pr,
       shadowOpacity: 0.35,
       shadowRadius: 12,
       shadowOffset: { width: 0, height: 6 },

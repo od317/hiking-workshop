@@ -28,6 +28,7 @@ export const styles = StyleSheet.create({
   },
   headerTitle: {
     ...typography.screenTitle,
+    fontWeight: 800,
     color: colors.textPrimary,
   },
 

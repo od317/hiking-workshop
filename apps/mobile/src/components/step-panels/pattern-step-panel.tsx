@@ -127,16 +127,14 @@ export function PatternStepPanel({ order }: { order: OrderDetail }) {
     <View style={styles.panel}>
       {/* Section Header */}
       <View style={styles.sectionHeaderRow}>
-        <Text style={styles.sectionTitle}>
-          سجل نسخ الباترون ({order.patterns.length})
-        </Text>
+        <Text style={styles.sectionTitle}>سجل نسخ الباترون</Text>
         <Pressable style={styles.headerAddBtn} onPress={() => openForm()}>
           <Ionicons
             name="add-circle-outline"
             size={14}
             color={colors.primary}
           />
-          <Text style={styles.headerAddBtnText}>إضافة نسخة جديدة</Text>
+          <Text style={styles.headerAddBtnText}>إضافة نسخة </Text>
         </Pressable>
       </View>
 
@@ -156,43 +154,12 @@ export function PatternStepPanel({ order }: { order: OrderDetail }) {
               {/* Header: Badge + Title, with Approved Pill on its own row */}
               <View style={styles.headerBlock}>
                 <View style={styles.itemHeader}>
-                  <View
-                    style={[
-                      styles.itemBadge,
-                      isLatest && styles.itemBadgeLatest,
-                    ]}
-                  >
-                    <Text
-                      style={[
-                        styles.itemBadgeText,
-                        isLatest && styles.itemBadgeTextLatest,
-                      ]}
-                    >
-                      {p.versionNum}
-                    </Text>
-                  </View>
-
                   <Text style={styles.itemTitle}>
                     {isLatest
-                      ? `نسخة ${p.versionNum}: نهائية معتمدة`
+                      ? `نسخة ${p.versionNum}:  معتمدة`
                       : `نسخة ${p.versionNum}: مبدئية`}
                   </Text>
                 </View>
-
-                {isLatest ? (
-                  <View style={styles.approvedRow}>
-                    <View style={styles.approvedPill}>
-                      <Ionicons
-                        name="checkmark-circle-outline"
-                        size={12}
-                        color={colors.primary}
-                      />
-                      <Text style={styles.approvedPillText}>
-                        معتمدة للإنتاج
-                      </Text>
-                    </View>
-                  </View>
-                ) : null}
               </View>
 
               {/* Body: Square Thumbnail + Notes */}

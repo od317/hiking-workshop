@@ -303,7 +303,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     justifyContent: "center",
   },
-  btnText: { color: "#fff", fontWeight: "700", fontSize: 13 },
+  btnText: { color: "#fff", fontWeight: "700", fontSize: 11 },
   title: { fontSize: 15, fontWeight: "700" },
   meta: { fontSize: 13, color: "#4b5563" },
 });

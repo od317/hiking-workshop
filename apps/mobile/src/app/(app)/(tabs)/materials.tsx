@@ -333,7 +333,7 @@ const styles = StyleSheet.create({
     paddingVertical: 10,
     alignItems: "center",
   },
-  submitText: { color: "#fff", fontWeight: "700" },
+  submitText: { color: "#fff", fontWeight: "700", fontSize: 13 },
   card: {
     backgroundColor: "#fff",
     borderRadius: 10,

@@ -62,6 +62,10 @@ export const styles = StyleSheet.create({
     alignItems: "center",
     gap: 6,
   },
+  summaryLabel1: {
+    ...typography.caption,
+    color: colors.textMuted,
+  },
   summaryLabel: {
     ...typography.caption,
     color: colors.textMuted,
@@ -69,6 +73,7 @@ export const styles = StyleSheet.create({
   orderNumber: {
     ...typography.orderNumber,
     color: colors.textPrimary,
+    fontWeight: 800,
   },
   moreBtn: {
     width: 32,
@@ -97,7 +102,7 @@ export const styles = StyleSheet.create({
     textAlign: "right",
   },
   meta: {
-    ...typography.caption,
+    ...typography.caption2,
     color: colors.textSecondary,
     textAlign: "right",
   },
@@ -122,12 +127,19 @@ export const styles = StyleSheet.create({
     flexDirection: rtl.row,
     alignItems: "center",
     justifyContent: "space-between",
-    gap: spacing.sm,
     paddingTop: 2,
+  },
+  dateMetaContent: {
+    display: "flex",
+    flexDirection: "row",
+  },
+  dateMetaLabel: {
+    fontFamily: fonts.medium,
+    fontSize: 9,
+    color: colors.textSecondary,
   },
   dateMetaItem: {
     flexDirection: rtl.row,
-    alignItems: "center",
     gap: 4,
     flexShrink: 1,
   },
@@ -273,7 +285,7 @@ export const styles = StyleSheet.create({
   },
   pendingTitle: {
     fontFamily: fonts.bold,
-    fontSize: 12,
+    fontSize: 9,
     color: colors.warning.title,
     textAlign: "right",
   },
@@ -313,12 +325,12 @@ export const styles = StyleSheet.create({
     lineHeight: 18,
     color: colors.warning.text,
     flex: 1,
-    textAlign: "right",
   },
   pendingActionText: {
-    fontFamily: fonts.bold,
-    fontSize: 11.5,
-    color: colors.warning.action,
+    fontFamily: fonts.extraBold,
+    textDecorationLine: "underline",
+    fontSize: 13.5,
+    color: "#0F1B3D",
   },
 
   // ── Notes card ────────────────────────────────────────────
@@ -368,8 +380,8 @@ export const styles = StyleSheet.create({
   reorderBtn: {
     flexDirection: rtl.row,
     alignItems: "center",
-    gap: 5,
-    paddingHorizontal: 11,
+    gap: 0,
+    paddingHorizontal: 6,
     paddingVertical: 6,
     borderRadius: radius.pill,
     backgroundColor: colors.panel,
@@ -378,7 +390,7 @@ export const styles = StyleSheet.create({
   },
   reorderBtnText: {
     fontFamily: fonts.bold,
-    fontSize: 11.5,
+    fontSize: 8,
     color: colors.primary,
   },
   reorderActions: {

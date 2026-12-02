@@ -353,7 +353,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     justifyContent: "center",
   },
-  btnText: { color: "#fff", fontWeight: "700", fontSize: 13 },
+  btnText: { color: "#fff", fontWeight: "700", fontSize: 11 },
   batchNote: { fontSize: 13, color: "#1f2937" },
   history: {
     backgroundColor: "#f9fafb",

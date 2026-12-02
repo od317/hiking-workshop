@@ -171,10 +171,11 @@ export const styles = StyleSheet.create({
   },
   segmentText: {
     fontFamily: fonts.bold,
-    fontSize: 13,
+    fontSize: 10,
     color: colors.textSecondary,
   },
   segmentTextActive: {
+    fontFamily: fonts.extraBold,
     color: colors.onPrimary,
   },
 
@@ -233,7 +234,7 @@ export const styles = StyleSheet.create({
   },
   saveBtnText: {
     fontFamily: fonts.bold,
-    fontSize: 14,
+    fontSize: 11,
     color: colors.onPrimary,
   },
   cancelBtn: {
@@ -247,7 +248,7 @@ export const styles = StyleSheet.create({
   },
   cancelText: {
     fontFamily: fonts.bold,
-    fontSize: 13,
+    fontSize: 11,
     color: colors.textSecondary,
   },
 
