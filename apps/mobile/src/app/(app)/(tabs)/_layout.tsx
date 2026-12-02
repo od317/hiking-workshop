@@ -10,6 +10,9 @@ export default function TabsLayout() {
     <Tabs
       screenOptions={{
         headerTitleAlign: "center",
+        tabBarStyle: {
+          height: 80,
+        },
         headerRight: () => (
           <Pressable onPress={logout} style={{ paddingHorizontal: 14 }}>
             <Text style={{ color: "#dc2626", fontWeight: "600" }}>خروج</Text>

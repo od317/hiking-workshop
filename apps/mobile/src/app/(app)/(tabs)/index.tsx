@@ -274,7 +274,7 @@ export default function OrdersListScreen() {
       <Pressable
         style={[
           styles.fab,
-          { bottom: insets.bottom + spacing.xxl },
+          { bottom: insets.bottom + spacing.xxl - 50 },
           rtl.leftEdge(spacing.xl),
         ]}
         onPress={() => router.push("/(app)/orders/new")}

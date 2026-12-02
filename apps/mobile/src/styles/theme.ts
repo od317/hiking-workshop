@@ -24,7 +24,7 @@ const palette = {
   bd: "#ECEDEF",
   idle: "#CACDD4",
   okon: "#FFFFFF",
-
+  homeCard: "#EFF3FB",
   // Utility
   transparent: "transparent",
   white: "#FFFFFF",
@@ -42,7 +42,7 @@ export const colors = {
   headerText: palette.tx,
   border: palette.bd,
   borderStrong: palette.pb,
-
+  homeCard: palette.homeCard,
   // Brand & primary
   primary: palette.pr,
   primaryTint: palette.prt,

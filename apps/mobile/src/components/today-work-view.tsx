@@ -24,7 +24,7 @@ import {
 } from "@/lib/today-board";
 import { styles } from "@/styles/today-work.styles";
 import { colors } from "@/styles/theme";
-
+import Svg, { Circle } from "react-native-svg";
 if (
   Platform.OS === "android" &&
   UIManager.setLayoutAnimationEnabledExperimental
@@ -34,64 +34,44 @@ if (
 
 type FilterMode = "all" | "todo" | "done";
 
+const RING_SIZE = 66;
+const RING_STROKE = 6;
+const RING_HALF = RING_SIZE / 2;
+const RING_RADIUS = (RING_SIZE - RING_STROKE) / 2;
+const RING_CIRCUMFERENCE = 2 * Math.PI * RING_RADIUS;
+
 function ProgressRing({ pct }: { pct: number }) {
-  const clamped = Math.max(0, Math.min(100, pct));
-  const deg = (clamped / 100) * 360;
-  const rightDeg = Math.min(deg, 180) - 180;
-  const leftDeg = Math.max(0, deg - 180) - 180;
+  const clamped = Math.max(0, Math.min(100, Math.round(pct)));
+  const offset = RING_CIRCUMFERENCE * (1 - clamped / 100);
 
   return (
     <View style={styles.ringWrap}>
-      <View style={styles.ringTrack} />
-
-      {/* Right half (0% -> 50%) */}
-      {clamped > 0 ? (
-        <View style={styles.ringHalfRightMask}>
-          <View
-            style={[
-              styles.ringRotatorRight,
-              { transform: [{ rotate: `${rightDeg}deg` }] },
-            ]}
-          >
-            <View style={styles.ringArcRightClip}>
-              <View style={styles.ringArcCircleRight} />
-            </View>
-          </View>
-        </View>
-      ) : null}
-
-      {/* Left half (50% -> 100%) */}
-      {clamped > 50 ? (
-        <View style={styles.ringHalfLeftMask}>
-          <View
-            style={[
-              styles.ringRotatorLeft,
-              { transform: [{ rotate: `${leftDeg}deg` }] },
-            ]}
-          >
-            <View style={styles.ringArcLeftClip}>
-              <View style={styles.ringArcCircleLeft} />
-            </View>
-          </View>
-        </View>
-      ) : null}
-
-      {/* Rounded line caps */}
-      {clamped > 0 && clamped < 100 ? (
-        <>
-          <View style={styles.ringCapLayer}>
-            <View style={styles.ringCapDot} />
-          </View>
-          <View
-            style={[
-              styles.ringCapLayer,
-              { transform: [{ rotate: `${deg}deg` }] },
-            ]}
-          >
-            <View style={styles.ringCapDot} />
-          </View>
-        </>
-      ) : null}
+      <Svg width={RING_SIZE} height={RING_SIZE} style={styles.ringSvg}>
+        <Circle
+          cx={RING_HALF}
+          cy={RING_HALF}
+          r={RING_RADIUS}
+          stroke={colors.panel}
+          strokeWidth={RING_STROKE}
+          fill="none"
+        />
+        {clamped > 0 ? (
+          <Circle
+            cx={RING_HALF}
+            cy={RING_HALF}
+            r={RING_RADIUS}
+            stroke={colors.primary}
+            strokeWidth={RING_STROKE}
+            strokeLinecap="round"
+            strokeDasharray={`${RING_CIRCUMFERENCE} ${RING_CIRCUMFERENCE}`}
+            strokeDashoffset={offset}
+            rotation={-90}
+            originX={RING_HALF}
+            originY={RING_HALF}
+            fill="none"
+          />
+        ) : null}
+      </Svg>
 
       <Text style={styles.ringPctText}>{clamped}%</Text>
     </View>
@@ -418,38 +398,38 @@ export function TodayWorkView({
 
       {/* Summary Card */}
       <View style={styles.summaryCard}>
-        <ProgressRing pct={summary.pct} />
-
-        <View style={styles.summaryBody}>
-          <Text style={styles.summaryTitle}>تقدم اليوم</Text>
-          <Text style={styles.summarySubtitle}>
-            أنجزت <Text style={styles.summaryNum}>{summary.doneQty}</Text> من{" "}
-            <Text style={styles.summaryNum}>{summary.totalQty}</Text> قطعة
-          </Text>
-
-          <View style={styles.summaryChips}>
-            <View style={styles.summaryChip}>
-              <Text style={styles.summaryChipText}>
-                باقي {summary.leftQty} قطعة
-              </Text>
-            </View>
-
-            <View style={styles.summaryChip}>
-              <Text style={styles.summaryChipText}>
-                {summary.activeStations} مراحل مفتوحة
-              </Text>
-            </View>
-
-            {summary.alerts > 0 ? (
-              <View style={[styles.summaryChip, styles.summaryChipBad]}>
-                <Text
-                  style={[styles.summaryChipText, styles.summaryChipBadText]}
-                >
-                  {arCount(summary.alerts, "تنبيه واحد", "تنبيهان", "تنبيهات")}
-                </Text>
-              </View>
-            ) : null}
+        <View style={styles.summaryTopRow}>
+          <View style={styles.summaryBody}>
+            <Text style={styles.summaryTitle}>تقدم اليوم</Text>
+            <Text style={styles.summarySubtitle}>
+              أنجزت <Text style={styles.summaryNum}>{summary.doneQty}</Text> من{" "}
+              <Text style={styles.summaryNum}>{summary.totalQty}</Text> قطعة
+            </Text>
           </View>
+
+          <ProgressRing pct={summary.pct} />
+        </View>
+
+        <View style={styles.summaryChips}>
+          <View style={styles.summaryChip}>
+            <Text style={styles.summaryChipText}>
+              باقي {summary.leftQty} قطعة
+            </Text>
+          </View>
+
+          <View style={styles.summaryChip}>
+            <Text style={styles.summaryChipText}>
+              {summary.activeStations} مراحل مفتوحة
+            </Text>
+          </View>
+
+          {summary.alerts > 0 ? (
+            <View style={[styles.summaryChip, styles.summaryChipBad]}>
+              <Text style={[styles.summaryChipText, styles.summaryChipBadText]}>
+                {arCount(summary.alerts, "تنبيه واحد", "تنبيهان", "تنبيهات")}
+              </Text>
+            </View>
+          ) : null}
         </View>
       </View>
 

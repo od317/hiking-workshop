@@ -1,7 +1,8 @@
-import { StyleSheet } from "react-native";
-
 import { colors, fonts, radius, rtl, shadows, spacing } from "@/styles/theme";
+import { I18nManager, StyleSheet } from "react-native";
 
+const physRight = I18nManager.isRTL ? { start: 0 } : { right: 0 };
+const physLeft = I18nManager.isRTL ? { end: 0 } : { left: 0 };
 const RING_SIZE = 66;
 const RING_STROKE = 7;
 
@@ -24,16 +25,124 @@ export const styles = StyleSheet.create({
 
   // ── Summary Card ──────────────────────────────────────────
   summaryCard: {
-    flexDirection: rtl.row,
-    alignItems: "center",
-    gap: 14,
     padding: 14,
+    gap: 12,
     backgroundColor: colors.surface,
     borderWidth: 1,
     borderColor: colors.border,
     borderRadius: radius.lg,
     ...shadows.card,
   },
+  summaryTopRow: {
+    flexDirection: rtl.row,
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 14,
+  },
+  summaryBody: {
+    flex: 1,
+    minWidth: 0,
+    alignItems: rtl.alignStart,
+  },
+  summaryTitle: {
+    fontFamily: fonts.bold,
+    fontSize: 13.5,
+    lineHeight: 21,
+    color: colors.textPrimary,
+    textAlign: "right",
+  },
+  summarySubtitle: {
+    fontFamily: fonts.regular,
+    fontSize: 11.5,
+    lineHeight: 19,
+    color: colors.textSecondary,
+    textAlign: "right",
+    marginTop: 2,
+  },
+  summaryNum: {
+    fontFamily: fonts.extraBold,
+    fontSize: 12.5,
+    color: colors.textPrimary,
+  },
+  ringTrack: {
+    position: "absolute",
+    top: 0,
+    left: 0,
+    width: RING_SIZE,
+    height: RING_SIZE,
+    borderRadius: RING_SIZE / 2,
+    borderWidth: RING_STROKE,
+    borderColor: colors.panel,
+  },
+  ringFull: {
+    position: "absolute",
+    top: 0,
+    left: 0,
+    width: RING_SIZE,
+    height: RING_SIZE,
+    borderRadius: RING_SIZE / 2,
+    borderWidth: RING_STROKE,
+    borderColor: colors.primary,
+  },
+  ringRightMask: {
+    position: "absolute",
+    top: 0,
+    ...physRight,
+    width: RING_SIZE / 2,
+    height: RING_SIZE,
+    overflow: "hidden",
+  },
+  ringLeftMask: {
+    position: "absolute",
+    top: 0,
+    ...physLeft,
+    width: RING_SIZE / 2,
+    height: RING_SIZE,
+    overflow: "hidden",
+  },
+  ringRightArc: {
+    position: "absolute",
+    top: 0,
+    ...physRight,
+    width: RING_SIZE,
+    height: RING_SIZE,
+    borderRadius: RING_SIZE / 2,
+    borderWidth: RING_STROKE,
+    borderTopColor: colors.primary,
+    borderRightColor: colors.primary,
+    borderBottomColor: "transparent",
+    borderLeftColor: "transparent",
+  },
+  ringLeftArc: {
+    position: "absolute",
+    top: 0,
+    ...physLeft,
+    width: RING_SIZE,
+    height: RING_SIZE,
+    borderRadius: RING_SIZE / 2,
+    borderWidth: RING_STROKE,
+    borderBottomColor: colors.primary,
+    borderLeftColor: colors.primary,
+    borderTopColor: "transparent",
+    borderRightColor: "transparent",
+  },
+  ringCapLayer: {
+    position: "absolute",
+    top: 0,
+    left: 0,
+    width: RING_SIZE,
+    height: RING_SIZE,
+  },
+  ringCapDot: {
+    position: "absolute",
+    top: 0,
+    left: (RING_SIZE - RING_STROKE) / 2,
+    width: RING_STROKE,
+    height: RING_STROKE,
+    borderRadius: RING_STROKE / 2,
+    backgroundColor: colors.primary,
+  },
+  // ── Progress Ring (Left Side) ─────────────────────────────
   ringWrap: {
     width: RING_SIZE,
     height: RING_SIZE,
@@ -42,15 +151,46 @@ export const styles = StyleSheet.create({
     justifyContent: "center",
     flexShrink: 0,
   },
-  ringTrack: {
+  ringSvg: {
     position: "absolute",
-    inset: 0,
-    width: RING_SIZE,
-    height: RING_SIZE,
-    borderRadius: RING_SIZE / 2,
-    borderWidth: RING_STROKE,
-    borderColor: colors.panel,
+    top: 0,
+    left: 0,
   },
+  ringPctText: {
+    fontFamily: fonts.extraBold,
+    fontSize: 14,
+    color: colors.textPrimary,
+  },
+
+  // ── Summary Chips (Full Width Under Top Row) ──────────────
+  summaryChips: {
+    flexDirection: rtl.row,
+    flexWrap: "wrap",
+    gap: 6,
+  },
+  summaryChip: {
+    paddingHorizontal: 10,
+    paddingVertical: 3,
+    borderRadius: radius.pill,
+    backgroundColor: colors.panel,
+    borderWidth: 1,
+    borderColor: colors.borderStrong,
+  },
+  summaryChipText: {
+    fontFamily: fonts.medium,
+    fontSize: 10,
+    lineHeight: 16,
+    color: colors.textSecondary,
+  },
+
+  summaryChipBad: {
+    backgroundColor: colors.dangerBg,
+    borderColor: "transparent",
+  },
+  summaryChipBadText: {
+    color: colors.dangerText,
+  },
+
   ringHalfRightMask: {
     position: "absolute",
     top: 0,
@@ -116,77 +256,6 @@ export const styles = StyleSheet.create({
     borderRadius: RING_SIZE / 2,
     borderWidth: RING_STROKE,
     borderColor: colors.primary,
-  },
-  ringCapLayer: {
-    position: "absolute",
-    top: 0,
-    left: 0,
-    width: RING_SIZE,
-    height: RING_SIZE,
-  },
-  ringCapDot: {
-    position: "absolute",
-    top: 0,
-    left: RING_SIZE / 2 - RING_STROKE / 2,
-    width: RING_STROKE,
-    height: RING_STROKE,
-    borderRadius: RING_STROKE / 2,
-    backgroundColor: colors.primary,
-  },
-  ringPctText: {
-    fontFamily: fonts.extraBold,
-    fontSize: 14.5,
-    color: colors.textPrimary,
-  },
-
-  summaryBody: {
-    flex: 1,
-    minWidth: 0,
-  },
-  summaryTitle: {
-    fontFamily: fonts.bold,
-    fontSize: 13,
-    lineHeight: 20,
-    color: colors.textPrimary,
-  },
-  summarySubtitle: {
-    fontFamily: fonts.regular,
-    fontSize: 11.5,
-    lineHeight: 18,
-    color: colors.textSecondary,
-    marginTop: 1,
-  },
-  summaryNum: {
-    fontFamily: fonts.extraBold,
-    fontSize: 12.5,
-    color: colors.textPrimary,
-  },
-  summaryChips: {
-    flexDirection: rtl.row,
-    flexWrap: "wrap",
-    gap: 5,
-    marginTop: 8,
-  },
-  summaryChip: {
-    paddingHorizontal: 9,
-    paddingVertical: 2,
-    borderRadius: radius.pill,
-    backgroundColor: colors.panel,
-    borderWidth: 1,
-    borderColor: colors.borderStrong,
-  },
-  summaryChipText: {
-    fontFamily: fonts.medium,
-    fontSize: 10,
-    lineHeight: 16,
-    color: colors.textSecondary,
-  },
-  summaryChipBad: {
-    backgroundColor: colors.dangerBg,
-    borderColor: "transparent",
-  },
-  summaryChipBadText: {
-    color: colors.dangerText,
   },
 
   // ── Segmented Filter ──────────────────────────────────────
@@ -355,13 +424,13 @@ export const styles = StyleSheet.create({
     gap: 9,
     paddingVertical: 9,
     paddingHorizontal: 10,
-    backgroundColor: colors.panel,
+    backgroundColor: colors.homeCard,
     borderWidth: 1,
     borderColor: colors.borderStrong,
     borderRadius: radius.md,
   },
   rowCardDone: {
-    backgroundColor: colors.surface,
+    backgroundColor: colors.homeCard,
   },
   dot: {
     width: 9,
