@@ -29,11 +29,16 @@ import Animated, {
   useSharedValue,
   withTiming,
 } from "react-native-reanimated";
-
+import { exportOrderToPdf } from "@/lib/export-order-pdf";
 import { ScreenHeader } from "@/components/ScreenHeader";
 import { StepPanel } from "@/components/step-panels/step-panel";
 import { EditDeleteActions } from "@/components/edit-delete-actions";
-import { OrderDetail, OrderStep, OrderStepType } from "@/lib/api";
+import {
+  OrderDetail,
+  OrderStep,
+  OrderStepType,
+  ProductionBoard,
+} from "@/lib/api";
 import { ApiError, apiFetch } from "@/lib/api-client";
 import {
   getOrderStatus,
@@ -146,6 +151,7 @@ interface DraggableStepRowProps {
   isBeingDragged: boolean;
   isExpanded: boolean;
   isReordering: boolean;
+  reworkCount?: number;
   onToggle: () => void;
   onBodyLayout: (height: number) => void;
   onDragStart: (index: number) => void;
@@ -162,13 +168,14 @@ function DraggableStepRow({
   dragY,
   isBeingDragged,
   isExpanded,
+  isReordering,
+  reworkCount,
   onToggle,
   onBodyLayout,
   onDragStart,
   onDragMove,
   onDragEnd,
   children,
-  isReordering,
 }: DraggableStepRowProps) {
   const ui = STEP_STATUS_UI[step.status];
 
@@ -280,6 +287,21 @@ function DraggableStepRow({
               </Text>
             </View>
 
+            {reworkCount ? (
+              <View
+                style={[
+                  styles.stepPill,
+                  { backgroundColor: colors.dangerBg, marginRight: 6 },
+                ]}
+              >
+                <Text
+                  style={[styles.stepPillText, { color: colors.dangerText }]}
+                >
+                  تعديل ({reworkCount})
+                </Text>
+              </View>
+            ) : null}
+
             <View style={[styles.stepPill, { backgroundColor: ui.pillBg }]}>
               <Text style={[styles.stepPillText, { color: ui.pillText }]}>
                 {STATUS_LABELS[step.status]}
@@ -342,6 +364,32 @@ export default function OrderDetailScreen() {
   const bodyHeightRef = useRef(0);
   const [menuOpen, setMenuOpen] = useState(false);
 
+  const {
+    data: order,
+    isLoading,
+    isError,
+    error,
+    refetch,
+  } = useQuery({
+    queryKey: ["order", id],
+    queryFn: () => apiFetch<OrderDetail>(`/orders/${id}`),
+    enabled: Boolean(id),
+  });
+
+  const { data: board } = useQuery({
+    queryKey: ["production", id],
+    queryFn: () => apiFetch<ProductionBoard>(`/orders/${id}/production`),
+    enabled: Boolean(id),
+  });
+
+  const reworkCountByStage = useMemo(() => {
+    const map = new Map<OrderStepType, number>();
+    for (const h of board?.openHolds ?? []) {
+      map.set(h.stage, (map.get(h.stage) ?? 0) + 1);
+    }
+    return map;
+  }, [board?.openHolds]);
+
   const deleteOrder = useMutation({
     mutationFn: () => apiFetch(`/orders/${id}`, { method: "DELETE" }),
     onSuccess: () => {
@@ -352,6 +400,16 @@ export default function OrderDetailScreen() {
       Alert.alert(
         "خطأ",
         err instanceof ApiError ? err.message : "تعذر حذف الطلب",
+      );
+    },
+  });
+
+  const exportPdf = useMutation({
+    mutationFn: () => exportOrderToPdf(id),
+    onError: (err) => {
+      Alert.alert(
+        "تعذر التصدير",
+        err instanceof ApiError ? err.message : "حدث خطأ أثناء إنشاء ملف PDF",
       );
     },
   });
@@ -387,18 +445,6 @@ export default function OrderDetailScreen() {
       ),
     [],
   );
-
-  const {
-    data: order,
-    isLoading,
-    isError,
-    error,
-    refetch,
-  } = useQuery({
-    queryKey: ["order", id],
-    queryFn: () => apiFetch<OrderDetail>(`/orders/${id}`),
-    enabled: Boolean(id),
-  });
 
   useEffect(() => {
     if (order?.steps && !isDirty) {
@@ -654,14 +700,36 @@ export default function OrderDetailScreen() {
         }}
       >
         {/* 1. Summary Card */}
-        <View style={styles.summaryCard}>
-          <View style={styles.summaryHeaderRow}>
-            <View style={styles.orderNumberRow}>
-              <Text style={styles.summaryLabel}>رقم الطلب</Text>
-              <Text style={styles.orderNumber}>
-                {formatOrderNumber(order.orderNumber)}
+        <View style={styles.summaryHeaderRow}>
+          <View style={styles.orderNumberRow}>
+            <Text style={styles.summaryLabel}>رقم الطلب</Text>
+            <Text style={styles.orderNumber}>
+              {formatOrderNumber(order.orderNumber)}
+            </Text>
+          </View>
+
+          <View style={styles.summaryHeaderActions}>
+            <Pressable
+              style={[
+                styles.exportPdfBtn,
+                exportPdf.isPending && { opacity: 0.6 },
+              ]}
+              disabled={exportPdf.isPending}
+              onPress={() => exportPdf.mutate()}
+            >
+              {exportPdf.isPending ? (
+                <ActivityIndicator size="small" color={colors.primary} />
+              ) : (
+                <Ionicons
+                  name="document-text-outline"
+                  size={14}
+                  color={colors.primary}
+                />
+              )}
+              <Text style={styles.exportPdfBtnText}>
+                {exportPdf.isPending ? "جاري التصدير..." : "تصدير PDF"}
               </Text>
-            </View>
+            </Pressable>
 
             <Pressable style={styles.moreBtn} onPress={() => setMenuOpen(true)}>
               <Ionicons
@@ -671,66 +739,6 @@ export default function OrderDetailScreen() {
               />
             </Pressable>
           </View>
-
-          <View style={styles.summaryMiddleRow}>
-            <View style={styles.summaryTitleCol}>
-              <Text style={styles.title} numberOfLines={1}>
-                {order.title || "بدون عنوان"}
-              </Text>
-              <Text style={styles.meta}>الزبون : {order.customer.name}</Text>
-            </View>
-
-            <View
-              style={[
-                styles.badge,
-                { backgroundColor: status.bg, borderColor: status.border },
-              ]}
-            >
-              <View
-                style={[styles.badgeDot, { backgroundColor: status.dot }]}
-              />
-              <Text style={[styles.badgeText, { color: status.text }]}>
-                {status.label}
-              </Text>
-            </View>
-          </View>
-
-          <View style={styles.summaryDatesRow}>
-            <View style={styles.dateMetaItem}>
-              <Ionicons
-                name="calendar-outline"
-                size={14}
-                color={colors.textSecondary}
-              />
-              <View style={styles.dateMetaContent}>
-                <Text style={styles.dateMetaLabel}>تاريخ الإنشاء</Text>
-                <Text style={styles.dateMetaText}>
-                  {formatOrderDate(order.createdAt)}
-                </Text>
-              </View>
-            </View>
-
-            <View style={styles.dateMetaItem}>
-              <Ionicons
-                name="time-outline"
-                size={14}
-                color={colors.textSecondary}
-              />
-              <View style={styles.dateMetaContent}>
-                <Text style={styles.dateMetaLabel}>آخر تحديث</Text>
-                <Text style={styles.dateMetaText}>
-                  {formatLastUpdate(updatedAt)}
-                </Text>
-              </View>
-            </View>
-          </View>
-
-          <View style={styles.cardDivider} />
-          <EditDeleteActions
-            onEdit={() => router.push(`/(app)/orders/${order.id}/edit` as any)}
-            onDelete={confirmDeleteOrder}
-            disabled={deleteOrder.isPending}
-          />
         </View>
 
         {/* 2. Current Stage & Pending Carry-over Card */}
@@ -852,7 +860,6 @@ export default function OrderDetailScreen() {
                             {item.message}
                           </Text>
                         </View>
-                        {/* <Text style={styles.pendingActionText}>عرض</Text> */}
                       </Pressable>
                     ))}
                   </View>
@@ -925,6 +932,7 @@ export default function OrderDetailScreen() {
                 isBeingDragged={draggingIndex === index}
                 isExpanded={isExpanded}
                 isReordering={isReordering}
+                reworkCount={reworkCountByStage.get(step.type) ?? 0}
                 onToggle={() => setExpanded(isExpanded ? null : step.id)}
                 onBodyLayout={(h) => {
                   bodyHeightRef.current = h;
@@ -933,7 +941,11 @@ export default function OrderDetailScreen() {
                 onDragMove={handleDragMove}
                 onDragEnd={handleDragEnd}
               >
-                <StepPanel order={order} step={step} />
+                <StepPanel
+                  order={order}
+                  step={step}
+                  onOpenStep={openStepByType}
+                />
               </DraggableStepRow>
             );
           })}

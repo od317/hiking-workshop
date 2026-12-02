@@ -79,7 +79,10 @@ export class ProductionService {
         : [],
       this.prisma.hold.findMany({
         where: { orderId, status: HoldStatus.OPEN },
-        include: { orderLine: { select: { color: true, size: true } } },
+        include: {
+          orderLine: { select: { color: true, size: true } },
+          createdBy: { select: { fullName: true } },
+        },
         orderBy: { createdAt: 'desc' },
       }),
     ]);
@@ -198,38 +201,66 @@ export class ProductionService {
   }
 
   async createHold(orderId: string, dto: CreateHoldDto, userId: string) {
+    if (
+      dto.stage === OrderStepType.PATTERN ||
+      dto.stage === OrderStepType.SAMPLE
+    ) {
+      throw new BadRequestException(
+        'لا يمكن إرجاع القطع إلى مرحلة الباترون أو المسطرة',
+      );
+    }
+
+    if (dto.fromStage && dto.fromStage === dto.stage) {
+      throw new BadRequestException('لا يمكن إرجاع القطع إلى نفس المرحلة');
+    }
+
+    const reason = dto.reason?.trim();
+    if (!reason) {
+      throw new BadRequestException('يرجى كتابة ملاحظة توضح سبب الإرجاع');
+    }
+
     const line = await this.prisma.orderLine.findFirst({
       where: { id: dto.orderLineId, orderId },
     });
     if (!line) {
-      throw new NotFoundException('Order line not found on this order');
+      throw new NotFoundException('بند الطلب غير موجود');
+    }
+
+    if (dto.quantity <= 0 || dto.quantity > line.orderedQty) {
+      throw new BadRequestException(
+        `الكمية يجب أن تكون بين 1 و ${line.orderedQty} قطعة`,
+      );
     }
 
     return this.prisma.hold.create({
       data: {
         orderId,
         orderLineId: dto.orderLineId,
+        fromStage: dto.fromStage ?? null,
         stage: dto.stage,
         quantity: dto.quantity,
-        reason: dto.reason.trim(),
+        reason,
         createdById: userId,
       },
-      include: { orderLine: { select: { color: true, size: true } } },
+      include: {
+        orderLine: { select: { color: true, size: true } },
+        createdBy: { select: { fullName: true } },
+      },
     });
   }
 
   async resolveHold(holdId: string, dto: ResolveHoldDto, userId: string) {
     const hold = await this.prisma.hold.findUnique({ where: { id: holdId } });
-    if (!hold) throw new NotFoundException('Hold not found');
+    if (!hold) throw new NotFoundException('سجل التعديل غير موجود');
     if (hold.status === HoldStatus.RESOLVED) {
-      throw new BadRequestException('Hold is already resolved');
+      throw new BadRequestException('تمت معالجة هذا المرتجع مسبقاً');
     }
 
     return this.prisma.hold.update({
       where: { id: holdId },
       data: {
         status: HoldStatus.RESOLVED,
-        resolutionNote: dto.resolutionNote?.trim(),
+        resolutionNote: dto.resolutionNote?.trim() || null,
         resolvedAt: new Date(),
         resolvedById: userId,
         version: { increment: 1 },

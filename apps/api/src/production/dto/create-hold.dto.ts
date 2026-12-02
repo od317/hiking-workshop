@@ -2,24 +2,29 @@ import { OrderStepType } from '@prisma/client';
 import {
   IsEnum,
   IsInt,
+  IsNotEmpty,
+  IsOptional,
   IsString,
   IsUUID,
   Min,
-  MinLength,
 } from 'class-validator';
 
 export class CreateHoldDto {
-  @IsUUID('4')
-  orderLineId!: string;
+  @IsUUID()
+  orderLineId: string;
+
+  @IsOptional()
+  @IsEnum(OrderStepType)
+  fromStage?: OrderStepType;
 
   @IsEnum(OrderStepType)
-  stage!: OrderStepType;
+  stage: OrderStepType;
 
   @IsInt()
   @Min(1)
-  quantity!: number;
+  quantity: number;
 
   @IsString()
-  @MinLength(2)
-  reason!: string;
+  @IsNotEmpty()
+  reason: string;
 }

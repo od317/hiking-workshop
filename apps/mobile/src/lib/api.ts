@@ -94,11 +94,13 @@ export interface ProductionHold {
   id: string;
   orderId: string;
   orderLineId: string;
+  fromStage?: OrderStepType | null;
   stage: OrderStepType;
   quantity: number;
   reason: string;
   status: "OPEN" | "RESOLVED";
   orderLine: { color: string; size: string };
+  createdBy?: { fullName: string } | null;
   createdAt: string;
 }
 

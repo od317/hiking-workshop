@@ -554,4 +554,25 @@ export const styles = StyleSheet.create({
     height: 1,
     backgroundColor: colors.border,
   },
+  summaryHeaderActions: {
+    flexDirection: rtl.row,
+    alignItems: "center",
+    gap: 8,
+  },
+  exportPdfBtn: {
+    flexDirection: rtl.row,
+    alignItems: "center",
+    gap: 5,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: radius.pill,
+    backgroundColor: colors.primaryTint,
+    borderWidth: 1,
+    borderColor: colors.borderStrong,
+  },
+  exportPdfBtnText: {
+    fontFamily: fonts.bold,
+    fontSize: 11,
+    color: colors.primary,
+  },
 });

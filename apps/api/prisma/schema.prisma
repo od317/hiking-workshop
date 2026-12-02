@@ -380,24 +380,25 @@ model CuttingRecord {
 }
 
 model Hold {
-  id             String        @id @default(uuid()) @db.Uuid
-  orderId        String        @db.Uuid
-  order          Order         @relation(fields: [orderId], references: [id])
-  orderLineId    String        @db.Uuid
-  orderLine      OrderLine     @relation(fields: [orderLineId], references: [id])
+  id             String         @id @default(uuid()) @db.Uuid
+  orderId        String         @db.Uuid
+  order          Order          @relation(fields: [orderId], references: [id])
+  orderLineId    String         @db.Uuid
+  orderLine      OrderLine      @relation(fields: [orderLineId], references: [id])
+  fromStage      OrderStepType?
   stage          OrderStepType
   quantity       Int
   reason         String
-  status         HoldStatus    @default(OPEN)
+  status         HoldStatus     @default(OPEN)
   resolutionNote String?
   resolvedAt     DateTime?
-  resolvedById   String?       @db.Uuid
-  resolvedBy     User?         @relation("HoldResolvedBy", fields: [resolvedById], references: [id])
-  createdById    String        @db.Uuid
-  createdBy      User          @relation("HoldCreatedBy", fields: [createdById], references: [id])
-  createdAt      DateTime      @default(now())
-  updatedAt      DateTime      @updatedAt
-  version        Int           @default(1)
+  resolvedById   String?        @db.Uuid
+  resolvedBy     User?          @relation("HoldResolvedBy", fields: [resolvedById], references: [id])
+  createdById    String         @db.Uuid
+  createdBy      User           @relation("HoldCreatedBy", fields: [createdById], references: [id])
+  createdAt      DateTime       @default(now())
+  updatedAt      DateTime       @updatedAt
+  version        Int            @default(1)
 
   @@index([orderId, status])
   @@index([orderLineId])

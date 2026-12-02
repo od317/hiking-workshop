@@ -1,7 +1,8 @@
-import { Pressable, Text } from "react-native";
+import { Pressable, Text, View } from "react-native";
 import { useRouter } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 
+import { StepFlowBar } from "@/components/step-flow-bar";
 import { AccessoriesStepPanel } from "@/components/step-panels/accessories-step-panel";
 import { ClothStepPanel } from "@/components/step-panels/cloth-step-panel";
 import { CuttingStepPanel } from "@/components/step-panels/cutting-step-panel";
@@ -10,67 +11,63 @@ import { FulfillmentStepPanel } from "@/components/step-panels/fulfillment-step-
 import { PatternStepPanel } from "@/components/step-panels/pattern-step-panel";
 import { SampleStepPanel } from "@/components/step-panels/sample-step-panel";
 import { WorkshopStepPanel } from "@/components/step-panels/workshop-step-panel";
-import { OrderDetail, OrderStep } from "@/lib/api";
+import { OrderDetail, OrderStep, OrderStepType } from "@/lib/api";
 import { getStepRoute } from "@/lib/step-labels";
 import { styles } from "@/styles/step-panel.styles";
 import { colors } from "@/styles/theme";
 
-/**
- * Content of an expanded step card.
- *
- * To convert another step: build `<XxxStepPanel order={order} />` from that
- * step's screen, then add a `case` below. Steps without a panel yet show a
- * button that opens their existing full screen, so nothing is lost.
- */
 export function StepPanel({
   order,
   step,
+  onOpenStep,
 }: {
   order: OrderDetail;
   step: OrderStep;
+  onOpenStep?: (stepType: OrderStepType) => void;
 }) {
   const router = useRouter();
 
-  switch (step.type) {
-    case "PATTERN":
-      return <PatternStepPanel order={order} />;
+  const renderBody = () => {
+    switch (step.type) {
+      case "PATTERN":
+        return <PatternStepPanel order={order} />;
+      case "SAMPLE":
+        return <SampleStepPanel order={order} />;
+      case "ACCESSORIES":
+        return <AccessoriesStepPanel order={order} />;
+      case "CLOTH":
+        return <ClothStepPanel order={order} />;
+      case "CUTTING":
+        return <CuttingStepPanel order={order} />;
+      case "WORKSHOP":
+        return <WorkshopStepPanel order={order} />;
+      case "IRONING":
+        return <FinishingStepPanel order={order} stage="IRONING" />;
+      case "ACCESSORY_FITTING":
+        return <FinishingStepPanel order={order} stage="ACCESSORY_FITTING" />;
+      case "FINAL_CHECK":
+        return <FulfillmentStepPanel order={order} stage="FINAL_CHECK" />;
+      case "DELIVERY":
+        return <FulfillmentStepPanel order={order} stage="DELIVERY" />;
+      default:
+        return (
+          <Pressable
+            style={styles.openBtn}
+            onPress={() =>
+              router.push(getStepRoute(order.id, step.type) as any)
+            }
+          >
+            <Text style={styles.openBtnText}>فتح المرحلة</Text>
+            <Ionicons name="chevron-back" size={16} color={colors.primary} />
+          </Pressable>
+        );
+    }
+  };
 
-    case "SAMPLE":
-      return <SampleStepPanel order={order} />;
-
-    case "ACCESSORIES":
-      return <AccessoriesStepPanel order={order} />;
-
-    case "CLOTH":
-      return <ClothStepPanel order={order} />;
-
-    case "CUTTING":
-      return <CuttingStepPanel order={order} />;
-
-    case "WORKSHOP":
-      return <WorkshopStepPanel order={order} />;
-
-    case "IRONING":
-      return <FinishingStepPanel order={order} stage="IRONING" />;
-
-    case "ACCESSORY_FITTING":
-      return <FinishingStepPanel order={order} stage="ACCESSORY_FITTING" />;
-
-    case "FINAL_CHECK":
-      return <FulfillmentStepPanel order={order} stage="FINAL_CHECK" />;
-
-    case "DELIVERY":
-      return <FulfillmentStepPanel order={order} stage="DELIVERY" />;
-
-    default:
-      return (
-        <Pressable
-          style={styles.openBtn}
-          onPress={() => router.push(getStepRoute(order.id, step.type) as any)}
-        >
-          <Text style={styles.openBtnText}>فتح المرحلة</Text>
-          <Ionicons name="chevron-back" size={16} color={colors.primary} />
-        </Pressable>
-      );
-  }
+  return (
+    <View style={{ gap: 10 }}>
+      <StepFlowBar order={order} step={step} onOpenStep={onOpenStep} />
+      {renderBody()}
+    </View>
+  );
 }
