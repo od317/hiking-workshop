@@ -66,4 +66,8 @@ export class OrdersController {
   ) {
     return this.orders.updateStepNote(id, stepType, dto.note);
   }
+  @Get('today')
+  getTodayBoard() {
+    return this.orders.getTodayBoard(); // replace `this.orders` with whatever your constructor uses
+  }
 }

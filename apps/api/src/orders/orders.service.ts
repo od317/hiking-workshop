@@ -3,7 +3,12 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { OrderStepStatus, OrderStepType } from '@prisma/client';
+import {
+  HoldStatus,
+  OrderStepStatus,
+  OrderStepType,
+  SampleStatus,
+} from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { CreateOrderDto } from './dto/create-order.dto';
 import { UpdateStepDto } from './dto/update-step.dto';
@@ -205,5 +210,382 @@ export class OrdersService {
       where: { id: step.id },
       data: { note: note.trim(), version: { increment: 1 } },
     });
+  }
+  async getTodayBoard() {
+    const startOfToday = new Date();
+    startOfToday.setHours(0, 0, 0, 0);
+
+    const isToday = (d?: Date | null) => Boolean(d && d >= startOfToday);
+
+    const orders = await this.prisma.order.findMany({
+      where: {
+        deletedAt: null,
+        OR: [
+          {
+            steps: {
+              some: {
+                status: {
+                  in: [
+                    OrderStepStatus.NOT_STARTED,
+                    OrderStepStatus.IN_PROGRESS,
+                    OrderStepStatus.BLOCKED,
+                  ],
+                },
+              },
+            },
+          },
+          { steps: { some: { doneAt: { gte: startOfToday } } } },
+          { deliveries: { some: { createdAt: { gte: startOfToday } } } },
+        ],
+      },
+      include: {
+        customer: { select: { name: true } },
+        steps: { orderBy: { sortOrder: 'asc' } },
+        patterns: {
+          where: { deletedAt: null },
+          orderBy: { versionNum: 'desc' },
+          take: 1,
+          select: { versionNum: true, note: true },
+        },
+        samples: {
+          where: { deletedAt: null },
+          orderBy: { attemptNum: 'desc' },
+          take: 1,
+          select: { attemptNum: true, status: true, note: true },
+        },
+        holds: {
+          where: { status: HoldStatus.OPEN },
+          select: { stage: true, quantity: true, reason: true },
+        },
+        lines: {
+          include: {
+            cuttingRecords: { select: { quantity: true, createdAt: true } },
+            workshopBatches: {
+              select: {
+                sentQty: true,
+                createdAt: true,
+                workshop: { select: { name: true } },
+                receipts: { select: { quantity: true, createdAt: true } },
+              },
+            },
+            ironingRecords: { select: { quantity: true, createdAt: true } },
+            accessoryFittingRecords: {
+              select: { quantity: true, createdAt: true },
+            },
+            qualityChecks: {
+              select: { passedQty: true, rejectedQty: true, createdAt: true },
+            },
+            deliveryItems: {
+              select: {
+                quantity: true,
+                delivery: { select: { createdAt: true } },
+              },
+            },
+          },
+        },
+      },
+      orderBy: { updatedAt: 'desc' },
+    });
+
+    const STATIONS: Array<{
+      key: OrderStepType;
+      name: string;
+      kind: 'task' | 'qty';
+      verb?: string;
+    }> = [
+      { key: OrderStepType.PATTERN, name: 'الباترون', kind: 'task' },
+      { key: OrderStepType.SAMPLE, name: 'العينة', kind: 'task' },
+      { key: OrderStepType.ACCESSORIES, name: 'الإكسسوارات', kind: 'task' },
+      { key: OrderStepType.CLOTH, name: 'القماش', kind: 'task' },
+      { key: OrderStepType.CUTTING, name: 'القص', kind: 'qty', verb: 'للقص' },
+      {
+        key: OrderStepType.WORKSHOP,
+        name: 'المشغل',
+        kind: 'qty',
+        verb: 'للاستلام',
+      },
+      { key: OrderStepType.IRONING, name: 'الكوي', kind: 'qty', verb: 'للكوي' },
+      {
+        key: OrderStepType.ACCESSORY_FITTING,
+        name: 'تركيب الإكسسوارات',
+        kind: 'qty',
+        verb: 'للتركيب',
+      },
+      {
+        key: OrderStepType.FINAL_CHECK,
+        name: 'الفحص النهائي',
+        kind: 'qty',
+        verb: 'للفحص',
+      },
+      {
+        key: OrderStepType.DELIVERY,
+        name: 'التسليم',
+        kind: 'qty',
+        verb: 'للتسليم',
+      },
+    ];
+
+    const buckets = new Map<OrderStepType, any[]>();
+    for (const st of STATIONS) buckets.set(st.key, []);
+
+    for (const order of orders) {
+      const title = order.title?.trim() || order.customer.name;
+      const stepMap = new Map(order.steps.map((s) => [s.type, s]));
+
+      const holdLabel = (stage: OrderStepType) => {
+        const list = order.holds.filter((h) => h.stage === stage);
+        if (list.length === 0) return null;
+        const totalHold = list.reduce((s, h) => s + h.quantity, 0);
+        return `${list[0].reason} (${totalHold} قطع)`;
+      };
+
+      // Aggregate quantities across all order lines
+      let orderedTotal = 0;
+      let cutTotal = 0;
+      let workshopSentTotal = 0;
+      let workshopReceivedTotal = 0;
+      let ironedTotal = 0;
+      let fittedTotal = 0;
+      let qcPassedTotal = 0;
+      let deliveredTotal = 0;
+
+      let cutToday = false;
+      let workshopToday = false;
+      let ironToday = false;
+      let fitToday = false;
+      let qcToday = false;
+      let deliverToday = false;
+
+      const workshopNames = new Set<string>();
+
+      for (const line of order.lines) {
+        orderedTotal += line.orderedQty;
+
+        for (const r of line.cuttingRecords) {
+          cutTotal += r.quantity;
+          if (isToday(r.createdAt)) cutToday = true;
+        }
+        for (const b of line.workshopBatches) {
+          workshopSentTotal += b.sentQty;
+          workshopNames.add(b.workshop.name);
+          if (isToday(b.createdAt)) workshopToday = true;
+          for (const rec of b.receipts) {
+            workshopReceivedTotal += rec.quantity;
+            if (isToday(rec.createdAt)) workshopToday = true;
+          }
+        }
+        for (const r of line.ironingRecords) {
+          ironedTotal += r.quantity;
+          if (isToday(r.createdAt)) ironToday = true;
+        }
+        for (const r of line.accessoryFittingRecords) {
+          fittedTotal += r.quantity;
+          if (isToday(r.createdAt)) fitToday = true;
+        }
+        for (const q of line.qualityChecks) {
+          qcPassedTotal += q.passedQty;
+          if (isToday(q.createdAt)) qcToday = true;
+        }
+        for (const d of line.deliveryItems) {
+          deliveredTotal += d.quantity;
+          if (isToday(d.delivery.createdAt)) deliverToday = true;
+        }
+      }
+
+      const who = [...workshopNames].join('، ') || null;
+
+      // ── Task stations (PATTERN, SAMPLE, ACCESSORIES, CLOTH) ──
+      const taskSteps: OrderStepType[] = [
+        OrderStepType.PATTERN,
+        OrderStepType.SAMPLE,
+        OrderStepType.ACCESSORIES,
+        OrderStepType.CLOTH,
+      ];
+
+      // Find first unstarted task step so new orders surface in their current station
+      const firstOpenTask = taskSteps.find((t) => {
+        const st = stepMap.get(t);
+        return (
+          st &&
+          st.status !== OrderStepStatus.DONE &&
+          st.status !== OrderStepStatus.SKIPPED
+        );
+      });
+
+      for (const type of taskSteps) {
+        const step = stepMap.get(type);
+        if (!step || step.status === OrderStepStatus.SKIPPED) continue;
+
+        const completedToday =
+          step.status === OrderStepStatus.DONE && isToday(step.doneAt);
+        const isActive =
+          step.status === OrderStepStatus.IN_PROGRESS ||
+          step.status === OrderStepStatus.BLOCKED;
+        const isNextTodo =
+          step.status === OrderStepStatus.NOT_STARTED && type === firstOpenTask;
+
+        if (!completedToday && !isActive && !isNextTodo) continue;
+
+        let note = step.note?.trim() || null;
+        if (!note) {
+          if (type === OrderStepType.PATTERN) {
+            const latest = order.patterns[0];
+            note = latest
+              ? `إصدار باترون v${latest.versionNum}`
+              : 'إصدار الباترون';
+          } else if (type === OrderStepType.SAMPLE) {
+            const latest = order.samples[0];
+            note =
+              latest?.status === SampleStatus.PENDING
+                ? 'بانتظار موافقة الزبون'
+                : 'تجهيز واعتماد العينة';
+          } else if (type === OrderStepType.ACCESSORIES) {
+            note = 'تجهيز الإكسسوارات';
+          } else if (type === OrderStepType.CLOTH) {
+            note = 'تحديد الألوان والمقاسات';
+          }
+        }
+
+        buckets.get(type)!.push({
+          orderId: order.id,
+          orderNumber: order.orderNumber,
+          title,
+          note,
+          status:
+            step.status === OrderStepStatus.DONE
+              ? 'done'
+              : step.status === OrderStepStatus.IN_PROGRESS
+                ? 'doing'
+                : 'todo',
+          hold:
+            holdLabel(type) ??
+            (step.status === OrderStepStatus.BLOCKED ? 'المرحلة متوقفة' : null),
+        });
+      }
+
+      // ── Quantity stations (CUTTING -> DELIVERY) ──────────────
+      if (orderedTotal === 0) continue;
+
+      const pushQtyRow = (
+        type: OrderStepType,
+        done: number,
+        total: number,
+        hasWorkAvailable: boolean,
+        touchedToday: boolean,
+        extra?: { who?: string | null },
+      ) => {
+        const step = stepMap.get(type);
+        if (!step || step.status === OrderStepStatus.SKIPPED || total <= 0) {
+          return;
+        }
+
+        const clampedDone = Math.max(0, Math.min(done, total));
+        const isComplete =
+          clampedDone >= total || step.status === OrderStepStatus.DONE;
+
+        if (isComplete) {
+          // Only show finished rows if they were completed today
+          if (!isToday(step.doneAt) && !touchedToday) return;
+          buckets.get(type)!.push({
+            orderId: order.id,
+            orderNumber: order.orderNumber,
+            title,
+            total,
+            done: total,
+            who: extra?.who ?? null,
+          });
+          return;
+        }
+
+        const isActive =
+          step.status === OrderStepStatus.IN_PROGRESS ||
+          step.status === OrderStepStatus.BLOCKED ||
+          clampedDone > 0 ||
+          hasWorkAvailable;
+
+        if (!isActive) return;
+
+        buckets.get(type)!.push({
+          orderId: order.id,
+          orderNumber: order.orderNumber,
+          title,
+          total,
+          done: clampedDone,
+          hold:
+            holdLabel(type) ??
+            (step.status === OrderStepStatus.BLOCKED ? 'المرحلة متوقفة' : null),
+          who: extra?.who ?? null,
+        });
+      };
+
+      const clothDone =
+        stepMap.get(OrderStepType.CLOTH)?.status === OrderStepStatus.DONE;
+      const ironingSkipped =
+        stepMap.get(OrderStepType.IRONING)?.status === OrderStepStatus.SKIPPED;
+      const fittingSkipped =
+        stepMap.get(OrderStepType.ACCESSORY_FITTING)?.status ===
+        OrderStepStatus.SKIPPED;
+
+      const finishingReady =
+        !ironingSkipped && !fittingSkipped
+          ? Math.min(ironedTotal, fittedTotal)
+          : !ironingSkipped
+            ? ironedTotal
+            : !fittingSkipped
+              ? fittedTotal
+              : workshopReceivedTotal;
+
+      pushQtyRow(
+        OrderStepType.CUTTING,
+        cutTotal,
+        orderedTotal,
+        clothDone,
+        cutToday,
+      );
+      pushQtyRow(
+        OrderStepType.WORKSHOP,
+        workshopReceivedTotal,
+        Math.max(orderedTotal, workshopSentTotal),
+        cutTotal > 0 || workshopSentTotal > 0,
+        workshopToday,
+        { who },
+      );
+      pushQtyRow(
+        OrderStepType.IRONING,
+        ironedTotal,
+        orderedTotal,
+        workshopReceivedTotal > 0,
+        ironToday,
+      );
+      pushQtyRow(
+        OrderStepType.ACCESSORY_FITTING,
+        fittedTotal,
+        orderedTotal,
+        workshopReceivedTotal > 0,
+        fitToday,
+      );
+      pushQtyRow(
+        OrderStepType.FINAL_CHECK,
+        qcPassedTotal,
+        orderedTotal,
+        finishingReady > 0,
+        qcToday,
+      );
+      pushQtyRow(
+        OrderStepType.DELIVERY,
+        deliveredTotal,
+        orderedTotal,
+        qcPassedTotal > 0,
+        deliverToday,
+      );
+    }
+
+    return STATIONS.map((st) => ({
+      key: st.key,
+      name: st.name,
+      kind: st.kind,
+      verb: st.verb,
+      rows: buckets.get(st.key) ?? [],
+    }));
   }
 }

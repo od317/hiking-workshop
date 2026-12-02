@@ -4,6 +4,7 @@ import {
   FlatList,
   Pressable,
   RefreshControl,
+  StyleSheet,
   Text,
   TextInput,
   View,
@@ -13,6 +14,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { useQuery } from "@tanstack/react-query";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { TodayWorkView } from "@/components/today-work-view";
 import { OrderSummary } from "@/lib/api";
 import { apiFetch } from "@/lib/api-client";
 import {
@@ -21,9 +23,15 @@ import {
   OrderStatus,
   STATUS_META,
 } from "@/lib/order-status";
+import {
+  buildStationsFromOrders,
+  normalizeStations,
+  TodayStationInput,
+} from "@/lib/today-board";
 import { styles } from "@/styles/orders-list.styles";
-import { colors, rtl, spacing } from "@/styles/theme";
+import { colors, fonts, radius, rtl, shadows, spacing } from "@/styles/theme";
 
+type HomeTab = "TODAY" | "ORDERS";
 type FilterKey = "ALL" | OrderStatus;
 
 const FILTERS: { key: Exclude<FilterKey, "ALL">; label: string }[] = [
@@ -35,6 +43,7 @@ const FILTERS: { key: Exclude<FilterKey, "ALL">; label: string }[] = [
 export default function OrdersListScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
+  const [homeTab, setHomeTab] = useState<HomeTab>("TODAY");
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState<FilterKey>("ALL");
 
@@ -48,7 +57,25 @@ export default function OrdersListScreen() {
       ),
   });
 
+  // Uses GET /orders/today when available; falls back cleanly to order steps if not yet deployed
+  const todayQuery = useQuery({
+    queryKey: ["orders", "today"],
+    queryFn: async () => {
+      try {
+        return await apiFetch<TodayStationInput[]>("/orders/today");
+      } catch {
+        return null;
+      }
+    },
+    enabled: homeTab === "TODAY",
+  });
+
   const orders = data ?? [];
+
+  const stations = useMemo(() => {
+    if (todayQuery.data) return normalizeStations(todayQuery.data);
+    return buildStationsFromOrders(orders);
+  }, [todayQuery.data, orders]);
 
   const visibleOrders = useMemo(
     () =>
@@ -58,141 +85,192 @@ export default function OrdersListScreen() {
     [orders, filter],
   );
 
+  const handleRefreshToday = () => {
+    refetch();
+    todayQuery.refetch();
+  };
+
   return (
     <View style={styles.container}>
       <Stack.Screen options={{ headerShown: false }} />
 
-      {/* Header */}
+      {/* Header + Home Mode Switcher */}
       <View style={[styles.header, { paddingTop: insets.top + spacing.lg }]}>
-        <Pressable
-          hitSlop={12}
-          onPress={() => (router.canGoBack() ? router.back() : undefined)}
-        >
-          <Ionicons name="arrow-forward" size={24} color={colors.textPrimary} />
-        </Pressable>
-        <Text style={styles.headerTitle}>طلباتي</Text>
-      </View>
+        <Text style={styles.headerTitle}>
+          {homeTab === "TODAY" ? "عمل اليوم" : "طلباتي"}
+        </Text>
 
-      {/* Search */}
-      <View style={styles.searchBox}>
-        <Ionicons name="search" size={22} color={colors.textSecondary} />
-        <TextInput
-          style={styles.searchInput}
-          placeholder="ابحث برقم الطلب"
-          placeholderTextColor={colors.textMuted}
-          value={search}
-          onChangeText={setSearch}
-          textAlign="right"
-          returnKeyType="search"
-        />
-      </View>
-
-      {/* Filters */}
-      <View style={styles.chipsRow}>
-        <Pressable
-          onPress={() => setFilter("ALL")}
-          style={[styles.chip, filter === "ALL" && styles.chipActive]}
-        >
-          <Text
-            style={[styles.chipText, filter === "ALL" && styles.chipTextActive]}
-          >
-            الكل ({orders.length})
-          </Text>
-        </Pressable>
-        {FILTERS.map((f) => (
-          <Pressable
-            key={f.key}
-            onPress={() => setFilter(f.key)}
-            style={[styles.chip, filter === f.key && styles.chipActive]}
-          >
-            <Text
-              style={[
-                styles.chipText,
-                filter === f.key && styles.chipTextActive,
-              ]}
-            >
-              {f.label}
-            </Text>
-          </Pressable>
-        ))}
-      </View>
-
-      {/* List */}
-      {isLoading ? (
-        <ActivityIndicator
-          style={styles.loader}
-          size="large"
-          color={colors.primary}
-        />
-      ) : (
-        <FlatList
-          data={visibleOrders}
-          keyExtractor={(item) => item.id}
-          contentContainerStyle={styles.listContent}
-          refreshControl={
-            <RefreshControl
-              refreshing={isRefetching}
-              onRefresh={refetch}
-              tintColor={colors.primary}
-            />
-          }
-          ListEmptyComponent={
-            <Text style={styles.empty}>لا توجد طلبات بعد</Text>
-          }
-          renderItem={({ item }) => {
-            const status = STATUS_META[getOrderStatus(item.steps)];
-            const thumb = getOrderThumb(item.orderNumber);
+        <View style={switchStyles.wrap}>
+          {(
+            [
+              ["TODAY", "عمل اليوم"],
+              ["ORDERS", "طلباتي"],
+            ] as const
+          ).map(([key, label]) => {
+            const active = homeTab === key;
             return (
               <Pressable
-                style={({ pressed }) => [
-                  styles.card,
-                  pressed && styles.cardPressed,
-                ]}
-                onPress={() => router.push(`/(app)/orders/${item.id}`)}
+                key={key}
+                style={[switchStyles.btn, active && switchStyles.btnActive]}
+                onPress={() => setHomeTab(key)}
               >
-                <View style={[styles.thumb, { backgroundColor: thumb.bg }]}>
-                  <Text style={styles.thumbEmoji}>{thumb.emoji}</Text>
-                </View>
-
-                <View style={styles.cardBody}>
-                  <Text style={styles.orderNumber} numberOfLines={1}>
-                    {item.orderNumber}
-                  </Text>
-                  <Text style={styles.customer} numberOfLines={1}>
-                    {item.title || item.customer.name}
-                  </Text>
-                  <View
-                    style={[
-                      styles.badge,
-                      {
-                        backgroundColor: status.bg,
-                        borderColor: status.border,
-                      },
-                    ]}
-                  >
-                    <View
-                      style={[styles.badgeDot, { backgroundColor: status.dot }]}
-                    />
-                    <Text style={[styles.badgeText, { color: status.text }]}>
-                      {status.label}
-                    </Text>
-                  </View>
-                </View>
-
-                <View style={styles.chevron}>
-                  <Ionicons
-                    name="chevron-back"
-                    size={18}
-                    color={colors.textPrimary}
-                  />
-                </View>
+                <Text
+                  style={[switchStyles.text, active && switchStyles.textActive]}
+                >
+                  {label}
+                </Text>
               </Pressable>
             );
-          }}
-        />
+          })}
+        </View>
+      </View>
+
+      {homeTab === "TODAY" ? (
+        isLoading && todayQuery.isLoading ? (
+          <ActivityIndicator
+            style={styles.loader}
+            size="large"
+            color={colors.primary}
+          />
+        ) : (
+          <TodayWorkView
+            stations={stations}
+            refreshing={isRefetching || todayQuery.isRefetching}
+            onRefresh={handleRefreshToday}
+          />
+        )
+      ) : (
+        <>
+          {/* Search */}
+          <View style={styles.searchBox}>
+            <Ionicons name="search" size={22} color={colors.textSecondary} />
+            <TextInput
+              style={styles.searchInput}
+              placeholder="ابحث برقم الطلب"
+              placeholderTextColor={colors.textMuted}
+              value={search}
+              onChangeText={setSearch}
+              textAlign="right"
+              returnKeyType="search"
+            />
+          </View>
+
+          {/* Filters */}
+          <View style={styles.chipsRow}>
+            <Pressable
+              onPress={() => setFilter("ALL")}
+              style={[styles.chip, filter === "ALL" && styles.chipActive]}
+            >
+              <Text
+                style={[
+                  styles.chipText,
+                  filter === "ALL" && styles.chipTextActive,
+                ]}
+              >
+                الكل ({orders.length})
+              </Text>
+            </Pressable>
+            {FILTERS.map((f) => (
+              <Pressable
+                key={f.key}
+                onPress={() => setFilter(f.key)}
+                style={[styles.chip, filter === f.key && styles.chipActive]}
+              >
+                <Text
+                  style={[
+                    styles.chipText,
+                    filter === f.key && styles.chipTextActive,
+                  ]}
+                >
+                  {f.label}
+                </Text>
+              </Pressable>
+            ))}
+          </View>
+
+          {/* List */}
+          {isLoading ? (
+            <ActivityIndicator
+              style={styles.loader}
+              size="large"
+              color={colors.primary}
+            />
+          ) : (
+            <FlatList
+              data={visibleOrders}
+              keyExtractor={(item) => item.id}
+              contentContainerStyle={styles.listContent}
+              refreshControl={
+                <RefreshControl
+                  refreshing={isRefetching}
+                  onRefresh={refetch}
+                  tintColor={colors.primary}
+                />
+              }
+              ListEmptyComponent={
+                <Text style={styles.empty}>لا توجد طلبات بعد</Text>
+              }
+              renderItem={({ item }) => {
+                const status = STATUS_META[getOrderStatus(item.steps)];
+                const thumb = getOrderThumb(item.orderNumber);
+                return (
+                  <Pressable
+                    style={({ pressed }) => [
+                      styles.card,
+                      pressed && styles.cardPressed,
+                    ]}
+                    onPress={() => router.push(`/(app)/orders/${item.id}`)}
+                  >
+                    <View style={[styles.thumb, { backgroundColor: thumb.bg }]}>
+                      <Text style={styles.thumbEmoji}>{thumb.emoji}</Text>
+                    </View>
+
+                    <View style={styles.cardBody}>
+                      <Text style={styles.orderNumber} numberOfLines={1}>
+                        {item.orderNumber}
+                      </Text>
+                      <Text style={styles.customer} numberOfLines={1}>
+                        {item.title || item.customer.name}
+                      </Text>
+                      <View
+                        style={[
+                          styles.badge,
+                          {
+                            backgroundColor: status.bg,
+                            borderColor: status.border,
+                          },
+                        ]}
+                      >
+                        <View
+                          style={[
+                            styles.badgeDot,
+                            { backgroundColor: status.dot },
+                          ]}
+                        />
+                        <Text
+                          style={[styles.badgeText, { color: status.text }]}
+                        >
+                          {status.label}
+                        </Text>
+                      </View>
+                    </View>
+
+                    <View style={styles.chevron}>
+                      <Ionicons
+                        name="chevron-back"
+                        size={18}
+                        color={colors.textPrimary}
+                      />
+                    </View>
+                  </Pressable>
+                );
+              }}
+            />
+          )}
+        </>
       )}
 
-      {/* Floating add button (bottom-left, as in the design) */}
+      {/* Floating add button */}
       <Pressable
         style={[
           styles.fab,
@@ -206,3 +284,34 @@ export default function OrdersListScreen() {
     </View>
   );
 }
+
+const switchStyles = StyleSheet.create({
+  wrap: {
+    flexDirection: rtl.row,
+    backgroundColor: colors.panel,
+    borderWidth: 1,
+    borderColor: colors.borderStrong,
+    borderRadius: radius.md,
+    padding: 3,
+    gap: 3,
+    marginStart: "auto",
+  },
+  btn: {
+    paddingHorizontal: 12,
+    paddingVertical: 5,
+    borderRadius: radius.sm,
+  },
+  btnActive: {
+    backgroundColor: colors.surface,
+    ...shadows.card,
+  },
+  text: {
+    fontFamily: fonts.medium,
+    fontSize: 12,
+    color: colors.textSecondary,
+  },
+  textActive: {
+    fontFamily: fonts.bold,
+    color: colors.primary,
+  },
+});

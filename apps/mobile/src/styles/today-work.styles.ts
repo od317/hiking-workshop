@@ -1,0 +1,517 @@
+import { StyleSheet } from "react-native";
+
+import { colors, fonts, radius, rtl, shadows, spacing } from "@/styles/theme";
+
+const RING_SIZE = 66;
+const RING_STROKE = 7;
+
+export const styles = StyleSheet.create({
+  scrollContent: {
+    paddingHorizontal: spacing.lg,
+    paddingTop: spacing.xs,
+    paddingBottom: 108,
+    gap: 10,
+  },
+
+  // ── Date Subtitle ─────────────────────────────────────────
+  dateText: {
+    fontFamily: fonts.regular,
+    fontSize: 11,
+    lineHeight: 17,
+    color: colors.textMuted,
+    marginBottom: 2,
+  },
+
+  // ── Summary Card ──────────────────────────────────────────
+  summaryCard: {
+    flexDirection: rtl.row,
+    alignItems: "center",
+    gap: 14,
+    padding: 14,
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.border,
+    borderRadius: radius.lg,
+    ...shadows.card,
+  },
+  ringWrap: {
+    width: RING_SIZE,
+    height: RING_SIZE,
+    position: "relative",
+    alignItems: "center",
+    justifyContent: "center",
+    flexShrink: 0,
+  },
+  ringTrack: {
+    position: "absolute",
+    inset: 0,
+    width: RING_SIZE,
+    height: RING_SIZE,
+    borderRadius: RING_SIZE / 2,
+    borderWidth: RING_STROKE,
+    borderColor: colors.panel,
+  },
+  ringHalfRightMask: {
+    position: "absolute",
+    top: 0,
+    right: 0,
+    width: RING_SIZE / 2,
+    height: RING_SIZE,
+    overflow: "hidden",
+  },
+  ringHalfLeftMask: {
+    position: "absolute",
+    top: 0,
+    left: 0,
+    width: RING_SIZE / 2,
+    height: RING_SIZE,
+    overflow: "hidden",
+  },
+  ringRotatorRight: {
+    position: "absolute",
+    top: 0,
+    right: 0,
+    width: RING_SIZE,
+    height: RING_SIZE,
+  },
+  ringRotatorLeft: {
+    position: "absolute",
+    top: 0,
+    left: 0,
+    width: RING_SIZE,
+    height: RING_SIZE,
+  },
+  ringArcRightClip: {
+    position: "absolute",
+    top: 0,
+    right: 0,
+    width: RING_SIZE / 2,
+    height: RING_SIZE,
+    overflow: "hidden",
+  },
+  ringArcLeftClip: {
+    position: "absolute",
+    top: 0,
+    left: 0,
+    width: RING_SIZE / 2,
+    height: RING_SIZE,
+    overflow: "hidden",
+  },
+  ringArcCircleRight: {
+    position: "absolute",
+    top: 0,
+    right: 0,
+    width: RING_SIZE,
+    height: RING_SIZE,
+    borderRadius: RING_SIZE / 2,
+    borderWidth: RING_STROKE,
+    borderColor: colors.primary,
+  },
+  ringArcCircleLeft: {
+    position: "absolute",
+    top: 0,
+    left: 0,
+    width: RING_SIZE,
+    height: RING_SIZE,
+    borderRadius: RING_SIZE / 2,
+    borderWidth: RING_STROKE,
+    borderColor: colors.primary,
+  },
+  ringCapLayer: {
+    position: "absolute",
+    top: 0,
+    left: 0,
+    width: RING_SIZE,
+    height: RING_SIZE,
+  },
+  ringCapDot: {
+    position: "absolute",
+    top: 0,
+    left: RING_SIZE / 2 - RING_STROKE / 2,
+    width: RING_STROKE,
+    height: RING_STROKE,
+    borderRadius: RING_STROKE / 2,
+    backgroundColor: colors.primary,
+  },
+  ringPctText: {
+    fontFamily: fonts.extraBold,
+    fontSize: 14.5,
+    color: colors.textPrimary,
+  },
+
+  summaryBody: {
+    flex: 1,
+    minWidth: 0,
+  },
+  summaryTitle: {
+    fontFamily: fonts.bold,
+    fontSize: 13,
+    lineHeight: 20,
+    color: colors.textPrimary,
+  },
+  summarySubtitle: {
+    fontFamily: fonts.regular,
+    fontSize: 11.5,
+    lineHeight: 18,
+    color: colors.textSecondary,
+    marginTop: 1,
+  },
+  summaryNum: {
+    fontFamily: fonts.extraBold,
+    fontSize: 12.5,
+    color: colors.textPrimary,
+  },
+  summaryChips: {
+    flexDirection: rtl.row,
+    flexWrap: "wrap",
+    gap: 5,
+    marginTop: 8,
+  },
+  summaryChip: {
+    paddingHorizontal: 9,
+    paddingVertical: 2,
+    borderRadius: radius.pill,
+    backgroundColor: colors.panel,
+    borderWidth: 1,
+    borderColor: colors.borderStrong,
+  },
+  summaryChipText: {
+    fontFamily: fonts.medium,
+    fontSize: 10,
+    lineHeight: 16,
+    color: colors.textSecondary,
+  },
+  summaryChipBad: {
+    backgroundColor: colors.dangerBg,
+    borderColor: "transparent",
+  },
+  summaryChipBadText: {
+    color: colors.dangerText,
+  },
+
+  // ── Segmented Filter ──────────────────────────────────────
+  segWrap: {
+    flexDirection: rtl.row,
+    gap: 4,
+    padding: 3,
+    marginTop: 4,
+    marginBottom: 2,
+    backgroundColor: colors.panel,
+    borderWidth: 1,
+    borderColor: colors.borderStrong,
+    borderRadius: radius.md,
+  },
+  segBtn: {
+    flex: 1,
+    flexDirection: rtl.row,
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 4,
+    paddingVertical: 6,
+    paddingHorizontal: 6,
+    borderRadius: 9,
+  },
+  segBtnActive: {
+    backgroundColor: colors.surface,
+    ...shadows.card,
+  },
+  segLabel: {
+    fontFamily: fonts.medium,
+    fontSize: 11.5,
+    color: colors.textSecondary,
+  },
+  segLabelActive: {
+    color: colors.primary,
+    fontFamily: fonts.bold,
+  },
+  segCount: {
+    fontFamily: fonts.medium,
+    fontSize: 10,
+    color: colors.textSecondary,
+    opacity: 0.7,
+  },
+  segCountActive: {
+    color: colors.primary,
+    opacity: 0.85,
+  },
+
+  // ── Station Accordion Card ────────────────────────────────
+  stationCard: {
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.border,
+    borderRadius: radius.lg,
+    overflow: "hidden",
+    ...shadows.card,
+  },
+  stationHead: {
+    flexDirection: rtl.row,
+    alignItems: "center",
+    gap: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+  },
+  stationIconBox: {
+    width: 32,
+    height: 32,
+    borderRadius: 10,
+    alignItems: "center",
+    justifyContent: "center",
+    flexShrink: 0,
+  },
+  stationTitleCol: {
+    flex: 1,
+    minWidth: 0,
+  },
+  stationTitle: {
+    fontFamily: fonts.bold,
+    fontSize: 12.5,
+    lineHeight: 19,
+    color: colors.textPrimary,
+  },
+  stationTitleEmpty: {
+    color: colors.textMuted,
+  },
+  stationMeta: {
+    fontFamily: fonts.regular,
+    fontSize: 10.5,
+    lineHeight: 16,
+    color: colors.textSecondary,
+  },
+  stationCountCol: {
+    minWidth: 42,
+    alignItems: "center",
+    flexShrink: 0,
+  },
+  ltrFractionRow: {
+    flexDirection: "row",
+    alignItems: "baseline",
+  },
+  stationCountDone: {
+    fontFamily: fonts.extraBold,
+    fontSize: 13,
+    color: colors.textPrimary,
+  },
+  stationCountTotal: {
+    fontFamily: fonts.regular,
+    fontSize: 10.5,
+    color: colors.textMuted,
+  },
+  stationCountUnit: {
+    fontFamily: fonts.regular,
+    fontSize: 9.5,
+    color: colors.textMuted,
+    marginTop: -3,
+  },
+  stationBarTrack: {
+    height: 3.5,
+    marginHorizontal: 12,
+    marginBottom: 10,
+    borderRadius: 4,
+    backgroundColor: colors.panel,
+    overflow: "hidden",
+    flexDirection: rtl.row,
+  },
+  stationBarFill: {
+    height: "100%",
+    borderRadius: 4,
+  },
+
+  // ── Accordion Body & Group Labels ─────────────────────────
+  stationBody: {
+    padding: 10,
+    gap: 8,
+    borderTopWidth: 1,
+    borderTopColor: colors.border,
+  },
+  groupLabelRow: {
+    flexDirection: rtl.row,
+    alignItems: "center",
+    gap: 5,
+    marginTop: 2,
+    marginHorizontal: 2,
+  },
+  groupLabelText: {
+    fontFamily: fonts.bold,
+    fontSize: 10.5,
+    color: colors.textMuted,
+  },
+  groupCountPill: {
+    paddingHorizontal: 6,
+    paddingVertical: 1,
+    borderRadius: radius.pill,
+    backgroundColor: colors.panel,
+  },
+  groupCountText: {
+    fontFamily: fonts.bold,
+    fontSize: 9.5,
+    color: colors.textMuted,
+  },
+
+  // ── Order Row Inside Station ──────────────────────────────
+  rowCard: {
+    flexDirection: rtl.row,
+    alignItems: "flex-start",
+    gap: 9,
+    paddingVertical: 9,
+    paddingHorizontal: 10,
+    backgroundColor: colors.panel,
+    borderWidth: 1,
+    borderColor: colors.borderStrong,
+    borderRadius: radius.md,
+  },
+  rowCardDone: {
+    backgroundColor: colors.surface,
+  },
+  dot: {
+    width: 9,
+    height: 9,
+    marginTop: 6,
+    borderRadius: 5,
+    flexShrink: 0,
+  },
+  dotDone: {
+    width: 16,
+    height: 16,
+    marginTop: 3,
+    borderRadius: 8,
+    backgroundColor: colors.step.done.dot,
+    alignItems: "center",
+    justifyContent: "center",
+    flexShrink: 0,
+  },
+  rowMain: {
+    flex: 1,
+    minWidth: 0,
+  },
+  rowTitleLine: {
+    flexDirection: rtl.row,
+    flexWrap: "wrap",
+    alignItems: "baseline",
+    columnGap: 6,
+    rowGap: 1,
+  },
+  rowOrderNum: {
+    fontFamily: fonts.extraBold,
+    fontSize: 12,
+    lineHeight: 18,
+    color: colors.textPrimary,
+  },
+  rowOrderTitle: {
+    fontFamily: fonts.regular,
+    fontSize: 11,
+    lineHeight: 17,
+    color: colors.textSecondary,
+  },
+  rowMutedText: {
+    color: colors.textMuted,
+  },
+  rowSub: {
+    fontFamily: fonts.regular,
+    fontSize: 11,
+    lineHeight: 17,
+    color: colors.textPrimary,
+    marginTop: 2,
+  },
+  rowSubWarnNum: {
+    fontFamily: fonts.bold,
+    fontSize: 11.5,
+    color: colors.step.inProgress.dot,
+  },
+  rowSubDone: {
+    fontFamily: fonts.medium,
+    fontSize: 11,
+    lineHeight: 17,
+    color: colors.step.done.dot,
+    marginTop: 2,
+  },
+  rowBarTrack: {
+    height: 4,
+    marginTop: 7,
+    borderRadius: 4,
+    backgroundColor: colors.borderStrong,
+    overflow: "hidden",
+    flexDirection: rtl.row,
+  },
+  rowBarFill: {
+    height: "100%",
+    borderRadius: 4,
+  },
+  tagsRow: {
+    flexDirection: rtl.row,
+    flexWrap: "wrap",
+    gap: 5,
+    marginTop: 7,
+  },
+  tag: {
+    flexDirection: rtl.row,
+    alignItems: "center",
+    gap: 4,
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+    borderRadius: radius.pill,
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.borderStrong,
+  },
+  tagText: {
+    fontFamily: fonts.medium,
+    fontSize: 10,
+    lineHeight: 15,
+    color: colors.textSecondary,
+  },
+  tagBad: {
+    backgroundColor: colors.dangerBg,
+    borderColor: "transparent",
+  },
+  tagBadText: {
+    color: colors.dangerText,
+  },
+  tagDoing: {
+    backgroundColor: colors.step.inProgress.pillBg,
+    borderColor: "transparent",
+  },
+  tagDoingText: {
+    color: colors.step.inProgress.pillText,
+  },
+
+  // ── Row Side Column (Fraction + عرض) ──────────────────────
+  rowSide: {
+    alignItems: "center",
+    gap: 2,
+    minWidth: 44,
+    flexShrink: 0,
+  },
+  rowFractionDone: {
+    fontFamily: fonts.extraBold,
+    fontSize: 12.5,
+    color: colors.textPrimary,
+  },
+  rowFractionTotal: {
+    fontFamily: fonts.regular,
+    fontSize: 10.5,
+    color: colors.textMuted,
+  },
+  viewBtn: {
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: radius.sm,
+  },
+  viewBtnPressed: {
+    backgroundColor: colors.primaryTint,
+  },
+  viewBtnText: {
+    fontFamily: fonts.bold,
+    fontSize: 11.5,
+    color: colors.primary,
+  },
+
+  // ── Empty State ───────────────────────────────────────────
+  emptyState: {
+    marginVertical: 28,
+    textAlign: "center",
+    fontFamily: fonts.regular,
+    fontSize: 12,
+    color: colors.textMuted,
+  },
+});
