@@ -28,10 +28,9 @@ function digitsOnly(v: string) {
   return out;
 }
 
-/**
- * FINAL_CHECK: quality checks (الجاهز / تعديل).
- * DELIVERY: deliveries and returns (تسليم / مرتجع).
- */
+const returnableOf = (l: FulfillmentLine) =>
+  Math.max(0, l.deliveredQty - l.returnedQty);
+
 export function FulfillmentStepPanel({
   order,
   stage,
@@ -42,7 +41,6 @@ export function FulfillmentStepPanel({
   const id = order.id;
   const qc = useQueryClient();
   const isCheck = stage === "FINAL_CHECK";
-  const defaultMode: ActionMode = isCheck ? "QC" : "DELIVER";
 
   const [active, setActive] = useState<{
     lineId: string;
@@ -62,6 +60,7 @@ export function FulfillmentStepPanel({
     setRejectedQty("");
     qc.invalidateQueries({ queryKey: ["fulfillment", id] });
     qc.invalidateQueries({ queryKey: ["order", id] });
+    qc.invalidateQueries({ queryKey: ["orders", "today"] });
   };
 
   const runAction = useMutation({
@@ -122,7 +121,6 @@ export function FulfillmentStepPanel({
     );
   }
 
-  // --- Blocking Logic Calculation ---
   const ironingApplies =
     data.steps?.find((s) => s.type === "IRONING")?.status !== "SKIPPED";
   const fittingApplies =
@@ -159,11 +157,17 @@ export function FulfillmentStepPanel({
     blockerMessage =
       "لا توجد قطع جاهزة للتسليم بعد — أكمل الفحص النهائي أولاً لتصبح القطع الناجحة جاهزة للتسليم.";
   }
-  // ----------------------------------
 
-  // Group lines by color while preserving server order
+  // Only include lines the user can actually act on in this stage
+  const workableLines = data.lines.filter((l) =>
+    isCheck
+      ? l.readyForQcQty > 0
+      : l.readyToDeliverQty > 0 || returnableOf(l) > 0,
+  );
+
+  // Group workable lines by color while preserving server order
   const groups = new Map<string, FulfillmentLine[]>();
-  for (const l of data.lines) {
+  for (const l of workableLines) {
     const g = groups.get(l.color) ?? [];
     g.push(l);
     groups.set(l.color, g);
@@ -171,7 +175,6 @@ export function FulfillmentStepPanel({
 
   return (
     <View style={panelStyles.panel}>
-      {/* Blocking Warning Banner */}
       {blockerMessage ? (
         <View style={styles.warningBanner}>
           <Ionicons
@@ -187,6 +190,14 @@ export function FulfillmentStepPanel({
         <Text style={styles.empty}>
           حدد الألوان والمقاسات والكميات في مرحلة القماش أولاً
         </Text>
+      ) : workableLines.length === 0 ? (
+        !blockerMessage ? (
+          <Text style={styles.empty}>
+            {isCheck
+              ? "لا توجد قطع بانتظار الفحص حالياً"
+              : "لا توجد قطع متاحة للتسليم حالياً"}
+          </Text>
+        ) : null
       ) : (
         [...groups.entries()].map(([color, lines]) => {
           const orderedSum = lines.reduce((s, l) => s + l.orderedQty, 0);
@@ -203,10 +214,7 @@ export function FulfillmentStepPanel({
                 ? activeLine.readyForQcQty
                 : active.mode === "DELIVER"
                   ? activeLine.readyToDeliverQty
-                  : Math.max(
-                      0,
-                      activeLine.deliveredQty - activeLine.returnedQty,
-                    )
+                  : returnableOf(activeLine)
               : 0;
 
           const enteredTotal =
@@ -239,11 +247,16 @@ export function FulfillmentStepPanel({
                 </Text>
               </View>
 
-              {/* Size Cards (3 per row) */}
+              {/* Size Cards (only workable sizes) */}
               <View style={styles.sizeWrap}>
                 {lines.map((l) => {
                   const isActive = l.id === active?.lineId;
                   const checkedCount = l.qcPassedQty + l.qcRejectedQty;
+                  const initialMode: ActionMode = isCheck
+                    ? "QC"
+                    : l.readyToDeliverQty > 0
+                      ? "DELIVER"
+                      : "RETURN";
 
                   return (
                     <Pressable
@@ -256,7 +269,7 @@ export function FulfillmentStepPanel({
                         setQty("");
                         setRejectedQty("");
                         setActive(
-                          isActive ? null : { lineId: l.id, mode: defaultMode },
+                          isActive ? null : { lineId: l.id, mode: initialMode },
                         );
                       }}
                     >
@@ -320,15 +333,21 @@ export function FulfillmentStepPanel({
                     <View style={styles.segment}>
                       {(
                         [
-                          ["DELIVER", "تسليم"],
-                          ["RETURN", "مرتجع"],
+                          [
+                            "DELIVER",
+                            "تسليم",
+                            activeLine.readyToDeliverQty > 0,
+                          ],
+                          ["RETURN", "مرتجع", returnableOf(activeLine) > 0],
                         ] as const
-                      ).map(([mode, label]) => (
+                      ).map(([mode, label, enabled]) => (
                         <Pressable
                           key={mode}
+                          disabled={!enabled}
                           style={[
                             styles.segmentItem,
                             active.mode === mode && styles.segmentItemActive,
+                            !enabled && { opacity: 0.4 },
                           ]}
                           onPress={() => {
                             setQty("");

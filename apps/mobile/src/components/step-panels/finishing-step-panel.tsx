@@ -89,6 +89,7 @@ export function FinishingStepPanel({
       setDrafts((prev) => ({ ...prev, [vars.lineId]: EMPTY_DRAFT }));
       qc.invalidateQueries({ queryKey: ["fulfillment", id] });
       qc.invalidateQueries({ queryKey: ["order", id] });
+      qc.invalidateQueries({ queryKey: ["orders", "today"] });
     },
     onError: (err) => {
       Alert.alert(
@@ -141,9 +142,11 @@ export function FinishingStepPanel({
   );
   const doneTotal = data.lines.reduce((s, l) => s + doneOf(l), 0);
 
+  // Only show lines that currently have pieces available to work on
+  const workableLines = data.lines.filter((line) => availableOf(line) > 0);
+
   return (
     <View style={panelStyles.panel}>
-      {/* Step Note Only (Photos Hidden) */}
       <StepHeader orderId={id} stepType={stage} hidePhotos />
 
       {skipped ? (
@@ -183,141 +186,141 @@ export function FinishingStepPanel({
                 الخياطة أولاً.
               </Text>
             </View>
-          ) : null}
+          ) : workableLines.length === 0 ? (
+            <Text style={styles.empty}>
+              {doneTotal >= orderedTotal && orderedTotal > 0
+                ? "تم إنجاز جميع القطع في هذه المرحلة"
+                : "تم إنجاز جميع القطع المستلمة حتى الآن — بانتظار استلام دفعات إضافية من الخياطة"}
+            </Text>
+          ) : (
+            workableLines.map((line) => {
+              const doneQty = doneOf(line);
+              const receivedQty = line.workshopOutputQty ?? 0;
+              const availableQty = availableOf(line);
+              const complete = doneQty >= line.orderedQty;
+              const draft = getDraft(line.id);
+              const qtyNum = Number(draft.qty);
+              const exceedsAvailable = qtyNum > availableQty;
+              const canSave =
+                qtyNum > 0 && !exceedsAvailable && !record.isPending;
 
-          {/* LINE CARDS */}
-          {data.lines.map((line) => {
-            const doneQty = doneOf(line);
-            const receivedQty = line.workshopOutputQty ?? 0;
-            const availableQty = availableOf(line);
-            const complete = doneQty >= line.orderedQty;
-            const draft = getDraft(line.id);
-            const qtyNum = Number(draft.qty);
-            const exceedsAvailable = qtyNum > availableQty;
-            const canSave =
-              qtyNum > 0 && !exceedsAvailable && !record.isPending;
-
-            return (
-              <View key={line.id} style={styles.card}>
-                {/* Line Header with accurate workshop-received & available counts */}
-                <View style={styles.lineMetaRow}>
-                  <View style={styles.subRow}>
-                    <View
-                      style={[
-                        styles.dot,
-                        { backgroundColor: colorDot(line.color) },
-                      ]}
-                    />
-                    <Text style={styles.sub}>
-                      {line.color} - مقاس {line.size}
-                    </Text>
-                  </View>
-
-                  <View style={styles.pillsRow}>
-                    <View style={styles.availPill}>
-                      <Text style={styles.availPillText}>
-                        متاح {availableQty}
+              return (
+                <View key={line.id} style={styles.card}>
+                  <View style={styles.lineMetaRow}>
+                    <View style={styles.subRow}>
+                      <View
+                        style={[
+                          styles.dot,
+                          { backgroundColor: colorDot(line.color) },
+                        ]}
+                      />
+                      <Text style={styles.sub}>
+                        {line.color} - مقاس {line.size}
                       </Text>
                     </View>
 
-                    <View
-                      style={[
-                        styles.progressPill,
-                        complete && styles.progressPillDone,
-                      ]}
-                    >
-                      <Text
+                    <View style={styles.pillsRow}>
+                      <View style={styles.availPill}>
+                        <Text style={styles.availPillText}>
+                          متاح {availableQty}
+                        </Text>
+                      </View>
+
+                      <View
                         style={[
-                          styles.progressText,
-                          complete && styles.progressTextDone,
+                          styles.progressPill,
+                          complete && styles.progressPillDone,
                         ]}
                       >
-                        {doneQty} / {receivedQty}
-                      </Text>
-                    </View>
-                  </View>
-                </View>
-
-                {/* Inputs: العدد (and سعر القطعة for IRONING only) */}
-                <View style={styles.fieldRow}>
-                  <View style={styles.field}>
-                    <Text style={styles.label}>العدد</Text>
-                    <TextInput
-                      style={styles.input}
-                      placeholder={
-                        availableQty > 0 ? `حتى ${availableQty}` : "0"
-                      }
-                      placeholderTextColor={colors.textMuted}
-                      value={draft.qty}
-                      onChangeText={(v) =>
-                        updateDraft(line.id, { qty: digitsOnly(v) })
-                      }
-                      keyboardType="number-pad"
-                      textAlign="center"
-                    />
-                  </View>
-
-                  {stage === "IRONING" ? (
-                    <View style={styles.field}>
-                      <Text style={styles.label}>سعر القطعة</Text>
-                      <View style={styles.currencyInputWrap}>
-                        <TextInput
-                          style={styles.currencyInputInner}
-                          placeholder="0"
-                          placeholderTextColor={colors.textMuted}
-                          value={draft.price}
-                          onChangeText={(v) =>
-                            updateDraft(line.id, { price: digitsOnly(v) })
-                          }
-                          keyboardType="number-pad"
-                          textAlign="center"
-                        />
-                        <Text style={styles.currencySuffix}>ل.س</Text>
+                        <Text
+                          style={[
+                            styles.progressText,
+                            complete && styles.progressTextDone,
+                          ]}
+                        >
+                          {doneQty} / {receivedQty}
+                        </Text>
                       </View>
                     </View>
-                  ) : null}
-                </View>
+                  </View>
 
-                {exceedsAvailable ? (
-                  <Text style={styles.hintError}>
-                    المتاح حالياً من الخياطة هو {availableQty} قطعة فقط
-                  </Text>
-                ) : null}
+                  <View style={styles.fieldRow}>
+                    <View style={styles.field}>
+                      <Text style={styles.label}>العدد</Text>
+                      <TextInput
+                        style={styles.input}
+                        placeholder={`حتى ${availableQty}`}
+                        placeholderTextColor={colors.textMuted}
+                        value={draft.qty}
+                        onChangeText={(v) =>
+                          updateDraft(line.id, { qty: digitsOnly(v) })
+                        }
+                        keyboardType="number-pad"
+                        textAlign="center"
+                      />
+                    </View>
 
-                {/* Actions: تأكيد & إلغاء */}
-                <View style={styles.actionsRow}>
-                  <Pressable
-                    style={[styles.saveBtn, !canSave && { opacity: 0.5 }]}
-                    disabled={!canSave}
-                    onPress={() =>
-                      record.mutate({ lineId: line.id, quantity: qtyNum })
-                    }
-                  >
-                    <Ionicons
-                      name="checkmark-circle-outline"
-                      size={18}
-                      color={colors.onPrimary}
-                    />
-                    <Text style={styles.saveBtnText}>
-                      {record.isPending ? "جاري الحفظ..." : "تأكيد"}
+                    {stage === "IRONING" ? (
+                      <View style={styles.field}>
+                        <Text style={styles.label}>سعر القطعة</Text>
+                        <View style={styles.currencyInputWrap}>
+                          <TextInput
+                            style={styles.currencyInputInner}
+                            placeholder="0"
+                            placeholderTextColor={colors.textMuted}
+                            value={draft.price}
+                            onChangeText={(v) =>
+                              updateDraft(line.id, { price: digitsOnly(v) })
+                            }
+                            keyboardType="number-pad"
+                            textAlign="center"
+                          />
+                          <Text style={styles.currencySuffix}>ل.س</Text>
+                        </View>
+                      </View>
+                    ) : null}
+                  </View>
+
+                  {exceedsAvailable ? (
+                    <Text style={styles.hintError}>
+                      المتاح حالياً من الخياطة هو {availableQty} قطعة فقط
                     </Text>
-                  </Pressable>
+                  ) : null}
 
-                  <Pressable
-                    style={styles.cancelBtn}
-                    onPress={() =>
-                      setDrafts((prev) => ({
-                        ...prev,
-                        [line.id]: EMPTY_DRAFT,
-                      }))
-                    }
-                  >
-                    <Text style={styles.cancelText}>إلغاء</Text>
-                  </Pressable>
+                  <View style={styles.actionsRow}>
+                    <Pressable
+                      style={[styles.saveBtn, !canSave && { opacity: 0.5 }]}
+                      disabled={!canSave}
+                      onPress={() =>
+                        record.mutate({ lineId: line.id, quantity: qtyNum })
+                      }
+                    >
+                      <Ionicons
+                        name="checkmark-circle-outline"
+                        size={18}
+                        color={colors.onPrimary}
+                      />
+                      <Text style={styles.saveBtnText}>
+                        {record.isPending ? "جاري الحفظ..." : "تأكيد"}
+                      </Text>
+                    </Pressable>
+
+                    <Pressable
+                      style={styles.cancelBtn}
+                      onPress={() =>
+                        setDrafts((prev) => ({
+                          ...prev,
+                          [line.id]: EMPTY_DRAFT,
+                        }))
+                      }
+                    >
+                      <Text style={styles.cancelText}>إلغاء</Text>
+                    </Pressable>
+                  </View>
                 </View>
-              </View>
-            );
-          })}
+              );
+            })
+          )}
         </>
       )}
     </View>

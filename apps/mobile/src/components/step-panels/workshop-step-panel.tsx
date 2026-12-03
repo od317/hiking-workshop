@@ -65,10 +65,7 @@ export function WorkshopStepPanel({ order }: { order: OrderDetail }) {
   const id = order.id;
   const qc = useQueryClient();
 
-  // Per-line send batch draft
   const [drafts, setDrafts] = useState<Record<string, SendDraft>>({});
-
-  // Receive form (one batch open at a time)
   const [receivingBatchId, setReceivingBatchId] = useState<string | null>(null);
   const [receiveQty, setReceiveQty] = useState("");
   const [receiveNote, setReceiveNote] = useState("");
@@ -96,8 +93,11 @@ export function WorkshopStepPanel({ order }: { order: OrderDetail }) {
 
   const invalidate = () => {
     qc.invalidateQueries({ queryKey: ["order-batches", id] });
+    qc.invalidateQueries({ queryKey: ["production", id] });
+    qc.invalidateQueries({ queryKey: ["fulfillment", id] });
     qc.invalidateQueries({ queryKey: ["workshops"] });
     qc.invalidateQueries({ queryKey: ["order", id] });
+    qc.invalidateQueries({ queryKey: ["orders", "today"] });
   };
 
   const getDraft = (lineId: string): SendDraft => drafts[lineId] ?? EMPTY_DRAFT;
@@ -213,9 +213,19 @@ export function WorkshopStepPanel({ order }: { order: OrderDetail }) {
   const sentTotal = list.reduce((s, b) => s + b.sentQty, 0);
   const receivedTotal = list.reduce((s, b) => s + b.receivedQty, 0);
 
+  // Only show send-batch cards for lines that actually have cut pieces ready to send
+  const sendableLines = board.lines
+    .map((line) => {
+      const sentForLine = list
+        .filter((b) => b.orderLineId === line.id)
+        .reduce((s, b) => s + b.sentQty, 0);
+      const available = Math.max(0, line.cutQty - sentForLine);
+      return { line, available };
+    })
+    .filter((item) => item.available > 0);
+
   return (
     <View style={panelStyles.panel}>
-      {/* Step Note Only (Photos Hidden) */}
       <StepHeader orderId={id} stepType="WORKSHOP" hidePhotos />
 
       {/* SUMMARY CARD */}
@@ -240,17 +250,17 @@ export function WorkshopStepPanel({ order }: { order: OrderDetail }) {
         </View>
       </View>
 
-      {/* SEND BATCH CARDS (one per color / size) */}
+      {/* SEND BATCH CARDS (only lines with cut pieces ready to send) */}
       {board.lines.length === 0 ? (
         <Text style={styles.empty}>
           حدد الألوان والمقاسات والكميات في مرحلة القماش أولاً
         </Text>
+      ) : sendableLines.length === 0 && list.length === 0 ? (
+        <Text style={styles.empty}>
+          لا توجد قطع مقصوصة جاهزة للإرسال للخياطة بعد — سجّل القص أولاً
+        </Text>
       ) : (
-        board.lines.map((line) => {
-          const sentForLine = list
-            .filter((b) => b.orderLineId === line.id)
-            .reduce((s, b) => s + b.sentQty, 0);
-          const available = Math.max(0, line.cutQty - sentForLine);
+        sendableLines.map(({ line, available }) => {
           const draft = getDraft(line.id);
 
           const matchedWorkshop =
@@ -264,12 +274,11 @@ export function WorkshopStepPanel({ order }: { order: OrderDetail }) {
           const canSend =
             Boolean(matchedWorkshop) &&
             Number(draft.sentQty) > 0 &&
-            available > 0 &&
+            Number(draft.sentQty) <= available &&
             !sendBatch.isPending;
 
           return (
             <View key={line.id} style={styles.card}>
-              {/* Header */}
               <View style={styles.cardHeader}>
                 <View style={styles.headerTextCol}>
                   <Text style={styles.cardTitle}>تسليم دفعة للخياطة</Text>
@@ -291,157 +300,147 @@ export function WorkshopStepPanel({ order }: { order: OrderDetail }) {
                 </View>
               </View>
 
-              {available > 0 ? (
-                <>
-                  <View style={styles.divider} />
+              <View style={styles.divider} />
 
-                  {/* Soft-Blue Inner Form */}
-                  <View style={styles.formBox}>
-                    <View style={styles.fieldRow}>
-                      <View style={styles.field}>
-                        <Text style={styles.label}>العدد</Text>
-                        <TextInput
-                          style={[styles.input, { textAlign: "center" }]}
-                          placeholder={`حتى ${available}`}
-                          placeholderTextColor={colors.textMuted}
-                          value={draft.sentQty}
-                          onChangeText={(v) =>
-                            updateDraft(line.id, { sentQty: digitsOnly(v) })
-                          }
-                          keyboardType="number-pad"
-                          textAlign="center"
-                        />
-                      </View>
-
-                      <View style={styles.field}>
-                        <Text style={styles.label}>اجر القطعة</Text>
-                        <View style={styles.currencyInputWrap}>
-                          <TextInput
-                            style={styles.currencyInputInner}
-                            placeholder="0"
-                            placeholderTextColor={colors.textMuted}
-                            value={draft.ratePerPiece}
-                            onChangeText={(v) =>
-                              updateDraft(line.id, {
-                                ratePerPiece: digitsOnly(v),
-                              })
-                            }
-                            keyboardType="number-pad"
-                            textAlign="center"
-                          />
-                          <Text style={styles.currencySuffix}>ل.س</Text>
-                        </View>
-                      </View>
-                    </View>
-
-                    <Text style={styles.label}>اسم المشغل :</Text>
-                    <View style={styles.workshopRow}>
-                      <TextInput
-                        style={[styles.inputSoft, { flex: 1 }]}
-                        placeholder="----"
-                        placeholderTextColor={colors.textMuted}
-                        value={draft.workshopInput}
-                        onChangeText={(v) =>
-                          updateDraft(line.id, {
-                            workshopInput: v,
-                            workshopId: null,
-                          })
-                        }
-                        textAlign="right"
-                      />
-
-                      <Pressable
-                        style={[
-                          styles.addWorkshopBtn,
-                          (!draft.workshopInput.trim() ||
-                            createWorkshop.isPending) && { opacity: 0.5 },
-                        ]}
-                        disabled={
-                          !draft.workshopInput.trim() ||
-                          createWorkshop.isPending
-                        }
-                        onPress={() => {
-                          const clean = draft.workshopInput.trim();
-                          if (!clean) return;
-                          createWorkshop.mutate({
-                            lineId: line.id,
-                            name: clean,
-                          });
-                        }}
-                      >
-                        <Text style={styles.addWorkshopBtnText}>
-                          إضافة مشغل
-                        </Text>
-                      </Pressable>
-                    </View>
-
-                    {workshops.length > 0 ? (
-                      <View style={styles.chipWrap}>
-                        {workshops.map((w) => {
-                          const active = matchedWorkshop?.id === w.id;
-                          return (
-                            <Pressable
-                              key={w.id}
-                              style={[styles.chip, active && styles.chipActive]}
-                              onPress={() =>
-                                updateDraft(line.id, {
-                                  workshopId: w.id,
-                                  workshopInput: w.name,
-                                })
-                              }
-                            >
-                              <Text
-                                style={[
-                                  styles.chipText,
-                                  active && styles.chipTextActive,
-                                ]}
-                              >
-                                {w.name}
-                              </Text>
-                            </Pressable>
-                          );
-                        })}
-                      </View>
-                    ) : null}
-
-                    <Text style={styles.label}>ملاحظات التسليم (اختياري):</Text>
+              <View style={styles.formBox}>
+                <View style={styles.fieldRow}>
+                  <View style={styles.field}>
+                    <Text style={styles.label}>العدد</Text>
                     <TextInput
-                      style={styles.inputSoft}
-                      placeholder="أضف ملاحظة حول جودة الخياطة أو التشطيب..."
+                      style={[styles.input, { textAlign: "center" }]}
+                      placeholder={`حتى ${available}`}
                       placeholderTextColor={colors.textMuted}
-                      value={draft.note}
-                      onChangeText={(v) => updateDraft(line.id, { note: v })}
-                      textAlign="right"
+                      value={draft.sentQty}
+                      onChangeText={(v) =>
+                        updateDraft(line.id, { sentQty: digitsOnly(v) })
+                      }
+                      keyboardType="number-pad"
+                      textAlign="center"
                     />
                   </View>
 
-                  <View style={styles.saveRow}>
-                    <Pressable
-                      style={[styles.saveBtn, !canSend && { opacity: 0.5 }]}
-                      disabled={!canSend}
-                      onPress={() => {
-                        if (!matchedWorkshop) return;
-                        sendBatch.mutate({
-                          orderLineId: line.id,
-                          workshopId: matchedWorkshop.id,
-                          sentQty: Number(draft.sentQty),
-                          ratePerPieceMinor: Number(draft.ratePerPiece) || 0,
-                          note: draft.note.trim() || undefined,
-                        });
-                      }}
-                    >
-                      <Ionicons
-                        name="checkmark"
-                        size={16}
-                        color={colors.onPrimary}
+                  <View style={styles.field}>
+                    <Text style={styles.label}>اجر القطعة</Text>
+                    <View style={styles.currencyInputWrap}>
+                      <TextInput
+                        style={styles.currencyInputInner}
+                        placeholder="0"
+                        placeholderTextColor={colors.textMuted}
+                        value={draft.ratePerPiece}
+                        onChangeText={(v) =>
+                          updateDraft(line.id, {
+                            ratePerPiece: digitsOnly(v),
+                          })
+                        }
+                        keyboardType="number-pad"
+                        textAlign="center"
                       />
-                      <Text style={styles.saveBtnText}>
-                        {sendBatch.isPending ? "جاري الحفظ..." : "حفظ"}
-                      </Text>
-                    </Pressable>
+                      <Text style={styles.currencySuffix}>ل.س</Text>
+                    </View>
                   </View>
-                </>
-              ) : null}
+                </View>
+
+                <Text style={styles.label}>اسم المشغل :</Text>
+                <View style={styles.workshopRow}>
+                  <TextInput
+                    style={[styles.inputSoft, { flex: 1 }]}
+                    placeholder="----"
+                    placeholderTextColor={colors.textMuted}
+                    value={draft.workshopInput}
+                    onChangeText={(v) =>
+                      updateDraft(line.id, {
+                        workshopInput: v,
+                        workshopId: null,
+                      })
+                    }
+                  />
+
+                  <Pressable
+                    style={[
+                      styles.addWorkshopBtn,
+                      (!draft.workshopInput.trim() ||
+                        createWorkshop.isPending) && { opacity: 0.5 },
+                    ]}
+                    disabled={
+                      !draft.workshopInput.trim() || createWorkshop.isPending
+                    }
+                    onPress={() => {
+                      const clean = draft.workshopInput.trim();
+                      if (!clean) return;
+                      createWorkshop.mutate({
+                        lineId: line.id,
+                        name: clean,
+                      });
+                    }}
+                  >
+                    <Text style={styles.addWorkshopBtnText}>إضافة مشغل</Text>
+                  </Pressable>
+                </View>
+
+                {workshops.length > 0 ? (
+                  <View style={styles.chipWrap}>
+                    {workshops.map((w) => {
+                      const active = matchedWorkshop?.id === w.id;
+                      return (
+                        <Pressable
+                          key={w.id}
+                          style={[styles.chip, active && styles.chipActive]}
+                          onPress={() =>
+                            updateDraft(line.id, {
+                              workshopId: w.id,
+                              workshopInput: w.name,
+                            })
+                          }
+                        >
+                          <Text
+                            style={[
+                              styles.chipText,
+                              active && styles.chipTextActive,
+                            ]}
+                          >
+                            {w.name}
+                          </Text>
+                        </Pressable>
+                      );
+                    })}
+                  </View>
+                ) : null}
+
+                <Text style={styles.label}>ملاحظات التسليم (اختياري):</Text>
+                <TextInput
+                  style={styles.inputSoft}
+                  placeholder="أضف ملاحظة حول جودة الخياطة أو التشطيب..."
+                  placeholderTextColor={colors.textMuted}
+                  value={draft.note}
+                  onChangeText={(v) => updateDraft(line.id, { note: v })}
+                />
+              </View>
+
+              <View style={styles.saveRow}>
+                <Pressable
+                  style={[styles.saveBtn, !canSend && { opacity: 0.5 }]}
+                  disabled={!canSend}
+                  onPress={() => {
+                    if (!matchedWorkshop) return;
+                    sendBatch.mutate({
+                      orderLineId: line.id,
+                      workshopId: matchedWorkshop.id,
+                      sentQty: Number(draft.sentQty),
+                      ratePerPieceMinor: Number(draft.ratePerPiece) || 0,
+                      note: draft.note.trim() || undefined,
+                    });
+                  }}
+                >
+                  <Ionicons
+                    name="checkmark"
+                    size={16}
+                    color={colors.onPrimary}
+                  />
+                  <Text style={styles.saveBtnText}>
+                    {sendBatch.isPending ? "جاري الحفظ..." : "حفظ"}
+                  </Text>
+                </Pressable>
+              </View>
             </View>
           );
         })
@@ -456,7 +455,10 @@ export function WorkshopStepPanel({ order }: { order: OrderDetail }) {
         const isReceiving = receivingBatchId === b.id;
         const done = b.remainingQty === 0;
         const st = done ? colors.status.completed : colors.status.inProgress;
-        const canReceive = Number(receiveQty) > 0 && !receiveBatch.isPending;
+        const canReceive =
+          Number(receiveQty) > 0 &&
+          Number(receiveQty) <= b.remainingQty &&
+          !receiveBatch.isPending;
 
         return (
           <View key={b.id} style={styles.card}>
@@ -560,7 +562,6 @@ export function WorkshopStepPanel({ order }: { order: OrderDetail }) {
                       placeholderTextColor={colors.textMuted}
                       value={receiveNote}
                       onChangeText={setReceiveNote}
-                      textAlign="right"
                     />
                     <View style={styles.saveRow}>
                       <Pressable
