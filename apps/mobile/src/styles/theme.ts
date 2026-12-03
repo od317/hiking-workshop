@@ -41,7 +41,7 @@ const palette = {
   ringTrack: "#D7E6F5",
   progressFill: "#1D4ED8",
   softPill: "#EAF2F9",
-  alertBg: "#FFF1E3",
+  alertBg: "#ffddaec2",
   alertBorder: "#E8C7A1",
   alertText: "#78350F",
 
@@ -278,24 +278,15 @@ export const typography = {
   body: { fontFamily: fonts.regular, fontSize: 11 },
   caption: { fontFamily: fonts.regular, fontSize: 10 },
   caption2: { fontFamily: fonts.regular, fontSize: 9.5 },
-  smallMeta: { fontFamily: fonts.regular, fontSize: 9 },
+  smallMeta: { fontFamily: fonts.regular, fontSize: 8 },
   chip: { fontFamily: fonts.medium, fontSize: 10.5 },
   badge: { fontFamily: fonts.bold, fontSize: 9.5 },
 } as const;
 
 export const shadows = {
-  card: Platform.select({
-    ios: {
-      shadowColor: "#1D4ED8",
-      shadowOpacity: 0.05,
-      shadowRadius: 8,
-      shadowOffset: { width: 0, height: 2 },
-    },
-    default: {
-      elevation: 1,
-      shadowColor: "#1D4ED8",
-    },
-  }),
+  card: {
+    boxShadow: "0px 2px 12px 0px rgba(58, 48, 42, 0.03)",
+  },
   fab: Platform.select({
     ios: {
       shadowColor: palette.pr,

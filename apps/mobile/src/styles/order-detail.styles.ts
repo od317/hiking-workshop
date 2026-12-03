@@ -40,6 +40,49 @@ export const styles = StyleSheet.create({
     textAlign: "center",
   },
 
+  // ── Top Header Bar ────────────────────────────────────────
+  topHeader: {
+    flexDirection: rtl.row,
+    alignItems: "center",
+    justifyContent: "space-between",
+    paddingHorizontal: spacing.lg,
+    paddingBottom: 12,
+    backgroundColor: colors.surface,
+    borderBottomWidth: 1,
+    borderBottomColor: colors.headerBorder,
+  },
+  headerRightGroup: {
+    flexDirection: rtl.row,
+    alignItems: "center",
+    gap: 8,
+  },
+  headerBackBtn: {
+    width: 32,
+    height: 32,
+    alignItems: "center",
+    justifyContent: "center",
+    borderRadius: radius.sm,
+  },
+  headerTitle: {
+    fontFamily: fonts.bold,
+    fontSize: 15,
+    color: colors.textPrimary,
+  },
+  exportPdfBtn: {
+    minWidth: 94,
+    height: 34,
+    paddingHorizontal: 14,
+    borderRadius: radius.sm,
+    backgroundColor: colors.primary,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  exportPdfBtnText: {
+    fontFamily: fonts.bold,
+    fontSize: 11.5,
+    color: colors.onPrimary,
+  },
+
   // ── 1. Summary card ───────────────────────────────────────
   summaryCard: {
     paddingHorizontal: 14,
@@ -74,22 +117,6 @@ export const styles = StyleSheet.create({
     flexDirection: rtl.row,
     alignItems: "center",
     gap: 6,
-  },
-  exportPdfBtn: {
-    flexDirection: rtl.row,
-    alignItems: "center",
-    gap: 4,
-    paddingHorizontal: 9,
-    paddingVertical: 5,
-    borderRadius: radius.sm,
-    backgroundColor: colors.panel,
-    borderWidth: 1,
-    borderColor: colors.borderStrong,
-  },
-  exportPdfBtnText: {
-    fontFamily: fonts.bold,
-    fontSize: 10,
-    color: colors.primary,
   },
   moreBtn: {
     width: 30,
@@ -292,7 +319,7 @@ export const styles = StyleSheet.create({
   },
   pendingTitle: {
     fontFamily: fonts.bold,
-    fontSize: 10,
+    fontSize: 9,
     color: colors.warning.title,
   },
   pendingList: {
@@ -309,10 +336,10 @@ export const styles = StyleSheet.create({
     minHeight: 34,
     paddingHorizontal: 10,
     paddingVertical: 6,
-    backgroundColor: colors.surface,
+    backgroundColor: "#FFFCF0",
     borderRadius: radius.sm,
-    borderWidth: 1,
-    borderColor: colors.borderStrong,
+    borderWidth: 0.5,
+    borderColor: "#c2642a67",
   },
   pendingItemRight: {
     flexDirection: rtl.row,
@@ -329,7 +356,7 @@ export const styles = StyleSheet.create({
   pendingMsg: {
     ...typography.caption,
     lineHeight: 16,
-    color: colors.warning.text,
+    color: "#451A03",
     flex: 1,
   },
 
@@ -402,8 +429,9 @@ export const styles = StyleSheet.create({
   },
   stepCard: {
     backgroundColor: colors.surface,
+    paddingVertical: 12,
     borderRadius: radius.lg,
-    borderWidth: 1,
+    borderWidth: 0,
     borderColor: colors.borderStrong,
     ...shadows.card,
   },
@@ -436,7 +464,7 @@ export const styles = StyleSheet.create({
   },
   stepName: {
     fontFamily: fonts.bold,
-    fontSize: 12,
+    fontSize: 11,
     lineHeight: 18,
     color: colors.textPrimary,
   },
@@ -455,6 +483,7 @@ export const styles = StyleSheet.create({
     lineHeight: 14,
   },
   stepBody: {
+    marginTop: 12,
     padding: 12,
     gap: 10,
     backgroundColor: colors.surface,
@@ -462,7 +491,7 @@ export const styles = StyleSheet.create({
     borderTopColor: colors.border,
   },
 
-  // ── Buttons / 3-dots menu ─────────────────────────────────
+  // ── Buttons / Anchored 3-dots Popover Menu ────────────────
   confirmBtn: {
     flex: 1,
     alignItems: "center",
@@ -477,32 +506,36 @@ export const styles = StyleSheet.create({
   },
   menuBackdrop: {
     flex: 1,
-    backgroundColor: "rgba(42, 36, 32, 0.35)",
-    justifyContent: "center",
-    alignItems: "center",
-    padding: spacing.xl,
+    backgroundColor: "transparent",
   },
-  menuSheet: {
-    width: "100%",
-    maxWidth: 280,
+  menuPopover: {
+    position: "absolute",
+    width: 130,
     backgroundColor: colors.surface,
-    borderRadius: radius.lg,
-    paddingVertical: spacing.xs,
+    borderRadius: 10,
     borderWidth: 1,
     borderColor: colors.borderStrong,
+    overflow: "hidden",
     ...shadows.fab,
   },
   menuItem: {
-    flexDirection: rtl.row,
     alignItems: "center",
-    gap: spacing.md,
-    paddingHorizontal: spacing.lg,
-    paddingVertical: 12,
+    justifyContent: "center",
+    paddingHorizontal: 10,
+    paddingVertical: 9,
+  },
+  menuItemPressed: {
+    backgroundColor: colors.panel,
   },
   menuItemText: {
-    fontFamily: fonts.bold,
-    fontSize: 12,
+    fontFamily: fonts.medium,
+    fontSize: 10,
     color: colors.textPrimary,
+  },
+  menuItemDangerText: {
+    fontFamily: fonts.medium,
+    fontSize: 10,
+    color: colors.remove,
   },
   menuDivider: {
     height: 1,

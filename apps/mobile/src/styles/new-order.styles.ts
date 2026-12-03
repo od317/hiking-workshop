@@ -33,10 +33,10 @@ export const styles = StyleSheet.create({
     gap: 8,
   },
   sectionTitleRow: { flexDirection: rtl.row, alignItems: "center", gap: 8 },
-  sectionTitle: { fontSize: 17, fontWeight: "800", color: ui.text },
-  countText: { fontSize: 12, color: ui.sub },
-  desc: { fontSize: 13, color: ui.sub },
-  subLabel: { fontSize: 12, color: ui.sub },
+  sectionTitle: { fontSize: 11, fontWeight: "800", color: ui.text },
+  countText: { fontSize: 9, color: ui.sub },
+  desc: { fontSize: 10, color: ui.sub },
+  subLabel: { fontSize: 9, color: ui.sub },
 
   optionalPill: {
     backgroundColor: ui.tintStrong,
@@ -44,7 +44,7 @@ export const styles = StyleSheet.create({
     paddingHorizontal: 10,
     paddingVertical: 3,
   },
-  optionalText: { fontSize: 11, color: ui.sub },
+  optionalText: { fontSize: 9.5, color: ui.sub },
 
   // Customers
   chipWrap: { flexDirection: rtl.row, flexWrap: "wrap", gap: 8 },
@@ -60,7 +60,7 @@ export const styles = StyleSheet.create({
     backgroundColor: colors.primary,
     borderColor: colors.primary,
   },
-  chipText: { color: ui.text },
+  chipText: { fontSize: 9.5, color: ui.text },
   chipTextSelected: { color: "#fff", fontWeight: "700" },
   inlineRow: { flexDirection: rtl.row, gap: 8, alignItems: "center" },
   input: {
@@ -71,6 +71,7 @@ export const styles = StyleSheet.create({
     paddingVertical: 10,
     backgroundColor: ui.surface,
     color: ui.text,
+    fontSize: 10,
   },
   smallBtn: {
     backgroundColor: colors.primary,
@@ -78,7 +79,7 @@ export const styles = StyleSheet.create({
     paddingHorizontal: 14,
     paddingVertical: 12,
   },
-  smallBtnText: { color: "#fff", fontWeight: "700" },
+  smallBtnText: { color: "#fff", fontWeight: "700", fontSize: 10 },
 
   // Photos
   photoGrid: { flexDirection: rtl.row, flexWrap: "wrap", gap: 10 },
@@ -112,7 +113,7 @@ export const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
-  addText: { fontSize: 12, color: ui.sub },
+  addText: { fontSize: 8, color: ui.sub },
 
   // Notes
   notesCard: {
@@ -126,7 +127,7 @@ export const styles = StyleSheet.create({
   notesInput: {
     minHeight: 130,
     textAlignVertical: "top",
-    fontSize: 14,
+    fontSize: 10,
     color: ui.text,
   },
   notesFooter: {
@@ -134,7 +135,7 @@ export const styles = StyleSheet.create({
     justifyContent: "space-between",
     alignItems: "center",
   },
-  charCount: { fontSize: 12, color: ui.sub },
+  charCount: { fontSize: 9, color: ui.sub },
 
   // Info card
   infoCard: {
@@ -145,8 +146,8 @@ export const styles = StyleSheet.create({
     gap: 10,
     alignItems: "flex-start",
   },
-  infoTitle: { fontSize: 14, fontWeight: "800", color: ui.text },
-  infoText: { fontSize: 13, color: ui.sub, marginTop: 4, lineHeight: 20 },
+  infoTitle: { fontSize: 11, fontWeight: "800", color: ui.text },
+  infoText: { fontSize: 10, color: ui.sub, marginTop: 4, lineHeight: 17 },
 
   // Bottom bar
   bottomBar: {
@@ -177,5 +178,5 @@ export const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
-  createText: { color: "#fff", fontSize: 16, fontWeight: "800" },
+  createText: { color: "#fff", fontSize: 11, fontWeight: "800" },
 });

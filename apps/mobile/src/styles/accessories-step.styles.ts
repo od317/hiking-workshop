@@ -25,7 +25,7 @@ export const styles = StyleSheet.create({
   sectionTitle: {
     flexShrink: 1,
     fontFamily: fonts.medium,
-    fontSize: 13,
+    fontSize: 9,
     color: colors.textPrimary,
     textAlign: "right",
   },
@@ -43,7 +43,7 @@ export const styles = StyleSheet.create({
   },
   addBtnText: {
     fontFamily: fonts.bold,
-    fontSize: 11.5,
+    fontSize: 9,
     color: colors.primary,
   },
 
@@ -64,18 +64,19 @@ export const styles = StyleSheet.create({
   },
   cardName: {
     ...typography.cardTitle,
+    fontSize: 11,
     color: colors.textPrimary,
     textAlign: "right",
   },
   qtyLabel: {
     ...typography.caption,
-    fontSize: 12,
+    fontSize: 10,
     color: colors.textSecondary,
     textAlign: "right",
   },
   qtyValue: {
     fontFamily: fonts.bold,
-    fontSize: 13,
+    fontSize: 10,
     color: colors.primary,
   },
 
@@ -141,13 +142,13 @@ export const styles = StyleSheet.create({
   },
   colorName: {
     fontFamily: fonts.bold,
-    fontSize: 14,
+    fontSize: 10,
     color: colors.textPrimary,
     textAlign: "right",
   },
   colorSub: {
     ...typography.caption,
-    fontSize: 12,
+    fontSize: 9,
     color: colors.textSecondary,
     textAlign: "right",
   },
@@ -160,12 +161,13 @@ export const styles = StyleSheet.create({
   },
   qtyPillText: {
     fontFamily: fonts.bold,
-    fontSize: 12,
+    fontSize: 9.5,
     color: colors.warmPillText,
   },
   note: {
     ...typography.caption,
-    fontSize: 12,
+    fontSize: 10,
+    lineHeight: 17,
     color: colors.textSecondary,
     textAlign: "right",
   },
@@ -194,7 +196,7 @@ export const styles = StyleSheet.create({
   },
   editText: {
     fontFamily: fonts.bold,
-    fontSize: 13,
+    fontSize: 10,
     color: colors.cloth.editText,
   },
   deleteBtn: {
@@ -204,7 +206,7 @@ export const styles = StyleSheet.create({
   },
   deleteText: {
     fontFamily: fonts.bold,
-    fontSize: 13,
+    fontSize: 10,
     color: colors.cloth.deleteText,
   },
   btnDisabled: {
@@ -226,14 +228,14 @@ export const styles = StyleSheet.create({
   // ── Empty / error ─────────────────────────────────────────
   empty: {
     ...typography.caption,
-    fontSize: 13,
+    fontSize: 10,
     color: colors.textMuted,
     textAlign: "center",
     paddingVertical: spacing.md,
   },
   errorText: {
     ...typography.caption,
-    fontSize: 13,
+    fontSize: 10,
     color: colors.step.blocked.pillText,
     textAlign: "center",
   },

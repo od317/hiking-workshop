@@ -40,7 +40,7 @@ export const styles = StyleSheet.create({
   },
   bannerOrder: {
     fontFamily: fonts.bold,
-    fontSize: 13,
+    fontSize: 10,
     color: colors.textPrimary,
     textAlign: "right",
   },
@@ -55,7 +55,7 @@ export const styles = StyleSheet.create({
   },
   bannerPillText: {
     fontFamily: fonts.bold,
-    fontSize: 11.5,
+    fontSize: 9.5,
     color: colors.primary,
   },
 
@@ -80,7 +80,7 @@ export const styles = StyleSheet.create({
   },
   cardTitle: {
     fontFamily: fonts.bold,
-    fontSize: 14.5,
+    fontSize: 11,
     color: colors.textPrimary,
     textAlign: "right",
   },
@@ -103,7 +103,7 @@ export const styles = StyleSheet.create({
     borderColor: colors.inputBorder,
     borderRadius: radius.sm,
     fontFamily: fonts.medium,
-    fontSize: 14,
+    fontSize: 10,
     color: colors.textPrimary,
     textAlign: "right",
     writingDirection: "rtl",
@@ -130,7 +130,7 @@ export const styles = StyleSheet.create({
     flex: 1,
     height: "100%",
     fontFamily: fonts.medium,
-    fontSize: 14,
+    fontSize: 10,
     color: colors.textPrimary,
     textAlign: "right",
     writingDirection: "rtl",
@@ -150,7 +150,7 @@ export const styles = StyleSheet.create({
   },
   addAnotherColorText: {
     fontFamily: fonts.bold,
-    fontSize: 12.5,
+    fontSize: 10,
     color: colors.primary,
   },
 
@@ -164,6 +164,7 @@ export const styles = StyleSheet.create({
   },
   addedColorsLabel: {
     ...typography.caption,
+    fontSize: 9,
     color: colors.textSecondary,
     textAlign: "right",
   },
@@ -191,7 +192,7 @@ export const styles = StyleSheet.create({
   },
   colorPillText: {
     fontFamily: fonts.medium,
-    fontSize: 12,
+    fontSize: 9.5,
     color: colors.textPrimary,
   },
   colorPillTextActive: {
@@ -241,7 +242,7 @@ export const styles = StyleSheet.create({
   },
   addMoreText: {
     fontFamily: fonts.medium,
-    fontSize: 11.5,
+    fontSize: 8,
     color: colors.textSecondary,
   },
 
@@ -274,7 +275,7 @@ export const styles = StyleSheet.create({
   },
   accAccordionTitle: {
     fontFamily: fonts.bold,
-    fontSize: 12.5,
+    fontSize: 10,
     color: colors.warning.title,
     textAlign: "right",
   },
@@ -315,7 +316,7 @@ export const styles = StyleSheet.create({
   },
   accOptionLabel: {
     fontFamily: fonts.regular,
-    fontSize: 13.5,
+    fontSize: 10,
     color: colors.textSecondary,
     textAlign: "right",
   },
@@ -325,6 +326,7 @@ export const styles = StyleSheet.create({
   },
   accOptionMeta: {
     ...typography.smallMeta,
+    fontSize: 9,
     color: colors.textMuted,
     textAlign: "left",
   },
@@ -340,7 +342,7 @@ export const styles = StyleSheet.create({
   sizeLabel: {
     width: 52,
     fontFamily: fonts.bold,
-    fontSize: 16,
+    fontSize: 10,
     color: colors.textPrimary,
     textAlign: "right",
   },
@@ -352,7 +354,7 @@ export const styles = StyleSheet.create({
     borderColor: colors.inputBorder,
     borderRadius: 10,
     fontFamily: fonts.bold,
-    fontSize: 15,
+    fontSize: 10,
     color: colors.textPrimary,
     textAlign: "center",
   },
@@ -363,7 +365,7 @@ export const styles = StyleSheet.create({
   },
   cutText: {
     fontFamily: fonts.bold,
-    fontSize: 13.5,
+    fontSize: 9,
     color: colors.status.completed.text,
     textAlign: "right",
   },
@@ -393,7 +395,7 @@ export const styles = StyleSheet.create({
     borderColor: colors.inputBorder,
     borderRadius: 10,
     fontFamily: fonts.regular,
-    fontSize: 13,
+    fontSize: 10,
     color: colors.textPrimary,
     textAlign: "right",
     writingDirection: "rtl",
@@ -410,13 +412,14 @@ export const styles = StyleSheet.create({
   },
   addSizeBtnText: {
     fontFamily: fonts.bold,
-    fontSize: 13.5,
+    fontSize: 10,
     color: colors.primary,
   },
 
   // ── Notes Card ────────────────────────────────────────────
   charCounter: {
     ...typography.caption,
+    fontSize: 9,
     color: colors.textMuted,
   },
   softTextarea: {
@@ -428,7 +431,7 @@ export const styles = StyleSheet.create({
     borderColor: colors.inputBorder,
     borderRadius: radius.sm,
     fontFamily: fonts.regular,
-    fontSize: 13,
+    fontSize: 10,
     color: colors.textPrimary,
     textAlign: "right",
     textAlignVertical: "top",
@@ -443,6 +446,7 @@ export const styles = StyleSheet.create({
   },
   quickNotesLabel: {
     ...typography.caption,
+    fontSize: 9,
     color: colors.textSecondary,
     textAlign: "right",
   },
@@ -454,7 +458,7 @@ export const styles = StyleSheet.create({
   },
   quickNoteText: {
     fontFamily: fonts.medium,
-    fontSize: 11.5,
+    fontSize: 9,
     color: colors.textSecondary,
   },
 
@@ -479,7 +483,7 @@ export const styles = StyleSheet.create({
   },
   chipText: {
     fontFamily: fonts.medium,
-    fontSize: 12,
+    fontSize: 9.5,
     color: colors.textPrimary,
   },
   chipTextActive: {
@@ -520,7 +524,7 @@ export const styles = StyleSheet.create({
   },
   saveBtnText: {
     fontFamily: fonts.bold,
-    fontSize: 17,
+    fontSize: 11,
     color: colors.onPrimary,
   },
   closeBtn: {

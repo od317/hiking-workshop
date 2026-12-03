@@ -50,7 +50,7 @@ export const styles = StyleSheet.create({
   },
   selectedChipText: {
     fontFamily: fonts.bold,
-    fontSize: 11,
+    fontSize: 9.5,
     color: palette.textDark,
     textAlign: "right",
     writingDirection: "rtl",
@@ -84,7 +84,7 @@ export const styles = StyleSheet.create({
   tabDisabled: { opacity: 0.55 },
   tabText: {
     fontFamily: fonts.bold,
-    fontSize: 11,
+    fontSize: 9.5,
     color: palette.textMuted,
     writingDirection: "rtl",
   },
@@ -101,7 +101,7 @@ export const styles = StyleSheet.create({
   badgeActive: { backgroundColor: "rgba(255, 255, 255, 0.3)" },
   badgeText: {
     fontFamily: fonts.bold,
-    fontSize: 9,
+    fontSize: 8,
     color: palette.textMuted,
   },
   badgeTextActive: { color: palette.white },
@@ -146,7 +146,7 @@ export const styles = StyleSheet.create({
   optionLabel: {
     flexShrink: 1,
     fontFamily: fonts.regular,
-    fontSize: 13,
+    fontSize: 10,
     color: palette.textMuted,
     textAlign: "right",
     writingDirection: "rtl",
@@ -158,7 +158,7 @@ export const styles = StyleSheet.create({
   optionMeta: {
     flexShrink: 0,
     fontFamily: fonts.regular,
-    fontSize: 10,
+    fontSize: 9,
     color: palette.textMuted,
   },
 });

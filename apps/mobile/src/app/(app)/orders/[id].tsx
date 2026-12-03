@@ -17,7 +17,7 @@ import {
   Text,
   View,
 } from "react-native";
-import { useLocalSearchParams, useRouter } from "expo-router";
+import { Stack, useLocalSearchParams, useRouter } from "expo-router";
 import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
@@ -41,6 +41,7 @@ import {
 } from "@/lib/api";
 import { ApiError, apiFetch } from "@/lib/api-client";
 import {
+  formatOrderNumber,
   getOrderStatus,
   STATUS_META,
   STEP_STATUS_UI,
@@ -103,11 +104,6 @@ const MONTHS = [
   "نوفمبر",
   "ديسمبر",
 ];
-
-function formatOrderNumber(num?: string | null) {
-  if (!num) return "—";
-  return num.replace(/^ORD-/i, "O-");
-}
 
 function parseDate(iso?: string | null) {
   if (!iso) return null;
@@ -353,7 +349,22 @@ export default function OrderDetailScreen() {
   localStepsRef.current = localSteps;
   const expandedIdRef = useRef<string | null>(null);
   const bodyHeightRef = useRef(0);
+
+  const moreBtnRef = useRef<View>(null);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [menuTop, setMenuTop] = useState(120);
+
+  const openMoreMenu = () => {
+    if (moreBtnRef.current?.measureInWindow) {
+      moreBtnRef.current.measureInWindow((_x, y, _width, height) => {
+        setMenuTop(y + height + 6);
+        setMenuOpen(true);
+      });
+    } else {
+      setMenuTop(insets.top + 116);
+      setMenuOpen(true);
+    }
+  };
 
   const {
     data: order,
@@ -672,7 +683,40 @@ export default function OrderDetailScreen() {
 
   return (
     <View style={styles.container}>
-      <ScreenHeader title="تفاصيل الطلب" />
+      <Stack.Screen options={{ headerShown: false }} />
+
+      {/* Top Header Bar: Back + Title on Right, Solid PDF Button on Left */}
+      <View style={[styles.topHeader, { paddingTop: insets.top + 10 }]}>
+        <View style={styles.headerRightGroup}>
+          <Pressable
+            style={styles.headerBackBtn}
+            hitSlop={8}
+            onPress={() => router.back()}
+          >
+            <Ionicons
+              name="arrow-forward"
+              size={20}
+              color={colors.textPrimary}
+            />
+          </Pressable>
+          <Text style={styles.headerTitle}>تفاصيل الطلب</Text>
+        </View>
+
+        <Pressable
+          style={[
+            styles.exportPdfBtn,
+            exportPdf.isPending && { opacity: 0.65 },
+          ]}
+          disabled={exportPdf.isPending}
+          onPress={() => exportPdf.mutate()}
+        >
+          {exportPdf.isPending ? (
+            <ActivityIndicator size="small" color={colors.onPrimary} />
+          ) : (
+            <Text style={styles.exportPdfBtnText}>تصدير PDF</Text>
+          )}
+        </Pressable>
+      </View>
 
       <ScrollView
         ref={scrollRef}
@@ -691,7 +735,6 @@ export default function OrderDetailScreen() {
         }}
       >
         {/* 1. Summary Card */}
-        {/* 1. Summary Card */}
         <View style={styles.summaryCard}>
           <View style={styles.summaryHeaderRow}>
             <View style={styles.orderNumberRow}>
@@ -701,37 +744,12 @@ export default function OrderDetailScreen() {
               </Text>
             </View>
 
-            <View style={styles.summaryHeaderActions}>
-              <Pressable
-                style={[
-                  styles.exportPdfBtn,
-                  exportPdf.isPending && { opacity: 0.6 },
-                ]}
-                disabled={exportPdf.isPending}
-                onPress={() => exportPdf.mutate()}
-              >
-                {exportPdf.isPending ? (
-                  <ActivityIndicator size="small" color={colors.primary} />
-                ) : (
-                  <Ionicons
-                    name="document-text-outline"
-                    size={13}
-                    color={colors.primary}
-                  />
-                )}
-                <Text style={styles.exportPdfBtnText}>
-                  {exportPdf.isPending ? "جاري التصدير..." : "تصدير PDF"}
-                </Text>
-              </Pressable>
-
-              <Pressable
-                style={styles.moreBtn}
-                onPress={() => setMenuOpen(true)}
-              >
+            <View ref={moreBtnRef} collapsable={false}>
+              <Pressable style={styles.moreBtn} onPress={openMoreMenu}>
                 <Ionicons
                   name="ellipsis-vertical"
-                  size={15}
-                  color={colors.textMuted}
+                  size={16}
+                  color={colors.textPrimary}
                 />
               </Pressable>
             </View>
@@ -742,10 +760,18 @@ export default function OrderDetailScreen() {
               <Text style={styles.title} numberOfLines={2}>
                 {order.title || "بدون عنوان"}
               </Text>
-              <Text style={styles.meta}>{order.customer.name}</Text>
+              <Text style={styles.meta}>الزبون : {order.customer.name}</Text>
             </View>
 
-            <View style={[styles.badge, { backgroundColor: status.bg }]}>
+            <View
+              style={[
+                styles.badge,
+                {
+                  backgroundColor: status.bg,
+                  borderColor: status.dot,
+                },
+              ]}
+            >
               <View
                 style={[styles.badgeDot, { backgroundColor: status.dot }]}
               />
@@ -763,7 +789,7 @@ export default function OrderDetailScreen() {
                 color={colors.textMuted}
               />
               <Text style={styles.dateMetaText}>
-                {formatOrderDate(order.createdAt)}
+                تاريخ الإنشاء: {formatOrderDate(order.createdAt)}
               </Text>
             </View>
 
@@ -991,7 +1017,7 @@ export default function OrderDetailScreen() {
         </View>
       </ScrollView>
 
-      {/* 3-Dots Action Menu */}
+      {/* Anchored 3-Dots Dropdown Popover (Right Side) */}
       <Modal
         visible={menuOpen}
         transparent
@@ -1002,38 +1028,30 @@ export default function OrderDetailScreen() {
           style={styles.menuBackdrop}
           onPress={() => setMenuOpen(false)}
         >
-          <View style={styles.menuSheet}>
+          <View style={[styles.menuPopover, { top: menuTop, right: 16 }]}>
             <Pressable
-              style={styles.menuItem}
+              style={({ pressed }) => [
+                styles.menuItem,
+                pressed && styles.menuItemPressed,
+              ]}
               onPress={() => {
                 setMenuOpen(false);
                 router.push(`/(app)/orders/${order.id}/finance`);
               }}
             >
-              <Ionicons
-                name="wallet-outline"
-                size={20}
-                color={colors.primary}
-              />
-              <Text style={styles.menuItemText}>المالية والأرباح</Text>
+              <Text style={styles.menuItemText}>الأرباح والمالية</Text>
             </Pressable>
 
             <View style={styles.menuDivider} />
 
-            <Pressable style={styles.menuItem} onPress={confirmDeleteOrder}>
-              <Ionicons
-                name="trash-outline"
-                size={20}
-                color={colors.step.blocked.pillText}
-              />
-              <Text
-                style={[
-                  styles.menuItemText,
-                  { color: colors.step.blocked.pillText },
-                ]}
-              >
-                حذف الطلب
-              </Text>
+            <Pressable
+              style={({ pressed }) => [
+                styles.menuItem,
+                pressed && styles.menuItemPressed,
+              ]}
+              onPress={confirmDeleteOrder}
+            >
+              <Text style={styles.menuItemDangerText}>حذف الطلب</Text>
             </Pressable>
           </View>
         </Pressable>

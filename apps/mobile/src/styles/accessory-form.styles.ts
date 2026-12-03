@@ -40,7 +40,7 @@ export const styles = StyleSheet.create({
   },
   bannerOrder: {
     fontFamily: fonts.bold,
-    fontSize: 13,
+    fontSize: 10,
     color: colors.textPrimary,
     textAlign: "right",
   },
@@ -55,7 +55,7 @@ export const styles = StyleSheet.create({
   },
   bannerPillText: {
     fontFamily: fonts.bold,
-    fontSize: 11.5,
+    fontSize: 9.5,
     color: colors.primary,
   },
 
@@ -80,7 +80,7 @@ export const styles = StyleSheet.create({
   },
   cardTitle: {
     fontFamily: fonts.bold,
-    fontSize: 14.5,
+    fontSize: 11,
     color: colors.textPrimary,
     textAlign: "right",
   },
@@ -103,7 +103,7 @@ export const styles = StyleSheet.create({
     borderColor: colors.inputBorder,
     borderRadius: radius.sm,
     fontFamily: fonts.medium,
-    fontSize: 14,
+    fontSize: 10,
     color: colors.textPrimary,
     textAlign: "right",
     writingDirection: "rtl",
@@ -125,7 +125,7 @@ export const styles = StyleSheet.create({
   emptyNoticeText: {
     flex: 1,
     fontFamily: fonts.regular,
-    fontSize: 12.5,
+    fontSize: 10,
     color: colors.textSecondary,
     textAlign: "right",
   },
@@ -159,12 +159,13 @@ export const styles = StyleSheet.create({
   },
   fabricOptionTitle: {
     fontFamily: fonts.bold,
-    fontSize: 13.5,
+    fontSize: 10,
     color: colors.textPrimary,
     textAlign: "right",
   },
   fabricOptionMeta: {
     ...typography.smallMeta,
+    fontSize: 9,
     color: colors.textSecondary,
     textAlign: "right",
   },
@@ -188,7 +189,7 @@ export const styles = StyleSheet.create({
   },
   colorBadgeText: {
     fontFamily: fonts.bold,
-    fontSize: 13,
+    fontSize: 10,
     color: colors.primary,
   },
   removeCircleBtn: {
@@ -249,7 +250,7 @@ export const styles = StyleSheet.create({
     flex: 1,
     height: "100%",
     fontFamily: fonts.medium,
-    fontSize: 14,
+    fontSize: 10,
     color: colors.textPrimary,
     textAlign: "right",
     writingDirection: "rtl",
@@ -266,6 +267,7 @@ export const styles = StyleSheet.create({
   },
   linkLabel: {
     ...typography.caption,
+    fontSize: 10,
     fontFamily: fonts.medium,
     color: colors.textSecondary,
     textAlign: "right",
@@ -286,7 +288,7 @@ export const styles = StyleSheet.create({
   calcText: {
     flex: 1,
     fontFamily: fonts.bold,
-    fontSize: 12,
+    fontSize: 9.5,
     color: colors.primary,
     textAlign: "right",
   },
@@ -310,7 +312,7 @@ export const styles = StyleSheet.create({
   },
   addColorBtnText: {
     fontFamily: fonts.bold,
-    fontSize: 13.5,
+    fontSize: 10,
     color: colors.primary,
   },
 
@@ -335,7 +337,7 @@ export const styles = StyleSheet.create({
   },
   chipText: {
     fontFamily: fonts.medium,
-    fontSize: 12,
+    fontSize: 9.5,
     color: colors.textPrimary,
   },
   chipTextActive: {
@@ -345,6 +347,7 @@ export const styles = StyleSheet.create({
   // ── Notes Card ────────────────────────────────────────────
   charCounter: {
     ...typography.caption,
+    fontSize: 9,
     color: colors.textMuted,
   },
   softTextarea: {
@@ -356,7 +359,7 @@ export const styles = StyleSheet.create({
     borderColor: colors.inputBorder,
     borderRadius: radius.sm,
     fontFamily: fonts.regular,
-    fontSize: 13,
+    fontSize: 10,
     color: colors.textPrimary,
     textAlign: "right",
     textAlignVertical: "top",
@@ -371,6 +374,7 @@ export const styles = StyleSheet.create({
   },
   quickNotesLabel: {
     ...typography.caption,
+    fontSize: 9,
     color: colors.textSecondary,
     textAlign: "right",
   },
@@ -382,7 +386,7 @@ export const styles = StyleSheet.create({
   },
   quickNoteText: {
     fontFamily: fonts.medium,
-    fontSize: 11.5,
+    fontSize: 9,
     color: colors.textSecondary,
   },
 
@@ -420,7 +424,7 @@ export const styles = StyleSheet.create({
   },
   saveBtnText: {
     fontFamily: fonts.bold,
-    fontSize: 17,
+    fontSize: 11,
     color: colors.onPrimary,
   },
   closeBtn: {

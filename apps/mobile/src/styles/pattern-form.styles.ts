@@ -44,7 +44,7 @@ export const styles = StyleSheet.create({
   },
   bannerOrder: {
     fontFamily: fonts.medium,
-    fontSize: 14,
+    fontSize: 10,
     color: colors.textPrimary,
   },
   bannerPill: {
@@ -56,7 +56,7 @@ export const styles = StyleSheet.create({
   },
   bannerPillText: {
     fontFamily: fonts.bold,
-    fontSize: 12,
+    fontSize: 9.5,
     color: colors.primary,
   },
 
@@ -83,7 +83,7 @@ export const styles = StyleSheet.create({
   },
   cardTitle: {
     fontFamily: fonts.bold,
-    fontSize: 15,
+    fontSize: 11,
     color: colors.textPrimary,
     textAlign: "right",
   },
@@ -92,7 +92,7 @@ export const styles = StyleSheet.create({
   },
   subLabel: {
     ...typography.caption,
-    fontSize: 12,
+    fontSize: 9,
     color: colors.textSecondary,
     textAlign: "right",
   },
@@ -113,7 +113,7 @@ export const styles = StyleSheet.create({
     flex: 1,
     height: "100%",
     ...typography.body,
-    fontSize: 14,
+    fontSize: 10,
     color: colors.textPrimary,
   },
   softTextarea: {
@@ -124,13 +124,13 @@ export const styles = StyleSheet.create({
     borderColor: colors.panelBorder,
     borderRadius: radius.sm,
     ...typography.body,
-    fontSize: 13,
+    fontSize: 10,
     color: colors.textPrimary,
     textAlignVertical: "top",
   },
   charCounter: {
     ...typography.caption,
-    fontSize: 12,
+    fontSize: 9,
     color: colors.textMuted,
   },
 
@@ -161,7 +161,7 @@ export const styles = StyleSheet.create({
   },
   previewName: {
     fontFamily: fonts.regular,
-    fontSize: 13,
+    fontSize: 10,
     color: colors.textPrimary,
     maxWidth: "100%",
   },
@@ -180,7 +180,7 @@ export const styles = StyleSheet.create({
   },
   replaceBtnText: {
     fontFamily: fonts.bold,
-    fontSize: 12,
+    fontSize: 10,
     color: colors.primary,
   },
   deleteBtn: {
@@ -194,7 +194,7 @@ export const styles = StyleSheet.create({
   },
   deleteBtnText: {
     fontFamily: fonts.bold,
-    fontSize: 12,
+    fontSize: 10,
     color: colors.step.blocked.pillText,
   },
   pickRow: {
@@ -216,7 +216,7 @@ export const styles = StyleSheet.create({
   },
   pickBtnText: {
     fontFamily: fonts.bold,
-    fontSize: 12,
+    fontSize: 10,
     color: colors.textPrimary,
   },
 
@@ -231,7 +231,7 @@ export const styles = StyleSheet.create({
   },
   nowBtnText: {
     fontFamily: fonts.bold,
-    fontSize: 12,
+    fontSize: 9,
     color: colors.primary,
   },
   dateTimeGrid: {
@@ -257,7 +257,7 @@ export const styles = StyleSheet.create({
   },
   pickerBtnText: {
     fontFamily: fonts.bold,
-    fontSize: 13,
+    fontSize: 10,
     color: colors.textPrimary,
   },
 
@@ -270,7 +270,7 @@ export const styles = StyleSheet.create({
   },
   quickNotesLabel: {
     ...typography.caption,
-    fontSize: 12,
+    fontSize: 9,
     color: colors.textSecondary,
   },
   quickNoteChip: {
@@ -282,7 +282,7 @@ export const styles = StyleSheet.create({
   },
   quickNoteText: {
     fontFamily: fonts.medium,
-    fontSize: 12,
+    fontSize: 9,
     color: colors.textSecondary,
   },
 
@@ -323,7 +323,7 @@ export const styles = StyleSheet.create({
   },
   saveBtnText: {
     fontFamily: fonts.bold,
-    fontSize: 18,
+    fontSize: 11,
     color: colors.onPrimary,
   },
   closeBtn: {
@@ -376,7 +376,7 @@ export const styles = StyleSheet.create({
   },
   addMoreText: {
     fontFamily: fonts.medium,
-    fontSize: 12,
+    fontSize: 8,
     color: colors.textSecondary,
   },
 });

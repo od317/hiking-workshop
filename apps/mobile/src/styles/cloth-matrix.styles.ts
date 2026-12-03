@@ -20,7 +20,7 @@ export const styles = StyleSheet.create({
     justifyContent: "space-between",
     alignItems: "center",
   },
-  sectionTitle: { fontSize: 15, fontWeight: "700", color: ui.text },
+  sectionTitle: { fontSize: 9, fontWeight: "700", color: ui.text },
 
   row: { flexDirection: rtl.row, gap: 8, alignItems: "center" },
   rowBetween: {
@@ -37,6 +37,7 @@ export const styles = StyleSheet.create({
     paddingVertical: 9,
     backgroundColor: ui.surface,
     color: ui.text,
+    fontSize: 10,
   },
   inputError: {
     borderColor: colors.step.blocked.dot,
@@ -49,14 +50,14 @@ export const styles = StyleSheet.create({
     paddingHorizontal: 14,
     paddingVertical: 11,
   },
-  primaryBtnText: { color: "#fff", fontWeight: "700" },
+  primaryBtnText: { color: "#fff", fontWeight: "700", fontSize: 10 },
   softBtn: {
     backgroundColor: ui.tintStrong,
     borderRadius: 10,
     paddingHorizontal: 12,
     paddingVertical: 11,
   },
-  softBtnText: { color: colors.primary, fontWeight: "700", fontSize: 12 },
+  softBtnText: { color: colors.primary, fontWeight: "700", fontSize: 9 },
 
   // Add-color form
   formCard: {
@@ -80,7 +81,7 @@ export const styles = StyleSheet.create({
     justifyContent: "space-between",
     alignItems: "center",
   },
-  colorName: { fontSize: 15, fontWeight: "700", color: ui.text },
+  colorName: { fontSize: 11, fontWeight: "700", color: ui.text },
   colorActions: { flexDirection: rtl.row, alignItems: "center", gap: 10 },
   colorTotalPill: {
     backgroundColor: ui.surface,
@@ -90,7 +91,7 @@ export const styles = StyleSheet.create({
     paddingHorizontal: 10,
     paddingVertical: 3,
   },
-  colorTotalText: { fontSize: 12, fontWeight: "700", color: colors.primary },
+  colorTotalText: { fontSize: 9.5, fontWeight: "700", color: colors.primary },
 
   // Sizes inside the color, in a white box like the design's quantity box
   sizesBox: {
@@ -107,13 +108,13 @@ export const styles = StyleSheet.create({
   },
   sizeLabel: {
     width: 44,
-    fontSize: 14,
+    fontSize: 10,
     fontWeight: "700",
     color: ui.text,
   },
   qtyInput: { flex: 1, backgroundColor: ui.soft },
   cutNote: {
-    fontSize: 12,
+    fontSize: 9,
     color: colors.status.completed.text,
     fontWeight: "600",
     minWidth: 60,
@@ -128,7 +129,7 @@ export const styles = StyleSheet.create({
     paddingHorizontal: 12,
     paddingVertical: 6,
   },
-  chipText: { fontSize: 13, fontWeight: "600", color: ui.text },
+  chipText: { fontSize: 9.5, fontWeight: "600", color: ui.text },
 
   // Footer: total on one side, add-color on the other
   footerRow: {
@@ -137,10 +138,10 @@ export const styles = StyleSheet.create({
     alignItems: "center",
     paddingHorizontal: 4,
   },
-  footerTotal: { fontSize: 13, color: ui.sub },
+  footerTotal: { fontSize: 10, color: ui.sub },
   footerTotalValue: { fontWeight: "800", color: ui.text },
   addColorLink: { flexDirection: rtl.row, alignItems: "center", gap: 4 },
-  addColorText: { fontSize: 13, fontWeight: "700", color: colors.primary },
+  addColorText: { fontSize: 10, fontWeight: "700", color: colors.primary },
 
   // Save bar
   saveBtn: {
@@ -150,7 +151,7 @@ export const styles = StyleSheet.create({
     paddingVertical: 13,
     alignItems: "center",
   },
-  saveBtnText: { color: "#fff", fontWeight: "700" },
+  saveBtnText: { color: "#fff", fontWeight: "700", fontSize: 11 },
   cancelBtn: {
     borderWidth: 1,
     borderColor: ui.line,
@@ -159,6 +160,6 @@ export const styles = StyleSheet.create({
     paddingVertical: 13,
     paddingHorizontal: 18,
   },
-  cancelText: { color: ui.text, fontWeight: "700" },
-  errorText: { color: colors.step.blocked.pillText, fontSize: 12 },
+  cancelText: { color: ui.text, fontWeight: "700", fontSize: 10 },
+  errorText: { color: colors.step.blocked.pillText, fontSize: 9 },
 });

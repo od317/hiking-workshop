@@ -23,7 +23,7 @@ export const styles = StyleSheet.create({
   },
   sectionTitle: {
     fontFamily: fonts.bold,
-    fontSize: 10.5,
+    fontSize: 9,
     color: colors.textSecondary,
     flexShrink: 1,
   },

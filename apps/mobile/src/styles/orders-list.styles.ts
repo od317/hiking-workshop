@@ -28,6 +28,7 @@ export const styles = StyleSheet.create({
   },
   headerTitle: {
     ...typography.screenTitle,
+    fontSize: 13,
     fontWeight: 800,
     color: colors.textPrimary,
   },
@@ -51,6 +52,7 @@ export const styles = StyleSheet.create({
     flex: 1,
     height: "100%",
     ...typography.body,
+    fontSize: 10,
     color: colors.textPrimary,
   },
 
@@ -78,6 +80,7 @@ export const styles = StyleSheet.create({
   },
   chipText: {
     ...typography.chip,
+    fontSize: 9.5,
     color: colors.textSecondary,
   },
   chipTextActive: {
@@ -95,6 +98,7 @@ export const styles = StyleSheet.create({
   },
   empty: {
     ...typography.body,
+    fontSize: 10,
     textAlign: "center",
     marginTop: 40,
     color: colors.textMuted,
@@ -134,10 +138,12 @@ export const styles = StyleSheet.create({
   },
   orderNumber: {
     ...typography.cardTitle,
+    fontSize: 11,
     color: colors.textPrimary,
   },
   customer: {
     ...typography.caption,
+    fontSize: 9,
     color: colors.textMuted,
   },
   badge: {
@@ -157,6 +163,7 @@ export const styles = StyleSheet.create({
   },
   badgeText: {
     ...typography.badge,
+    fontSize: 9.5,
   },
   chevron: {
     width: 32,
