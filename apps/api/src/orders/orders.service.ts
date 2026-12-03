@@ -20,6 +20,17 @@ import { computeOrderTracking } from './order-tracking.helper';
 export class OrdersService {
   constructor(private readonly prisma: PrismaService) {}
 
+  /**
+   * Generates a new order code in the format `<letter>-<4 digits>`,
+   * e.g. `e-2314`. Retries are handled by the caller.
+   */
+  private generateOrderCode(): string {
+    const letters = 'abcdefghijklmnopqrstuvwxyz';
+    const letter = letters[Math.floor(Math.random() * letters.length)];
+    const digits = String(Math.floor(Math.random() * 10000)).padStart(4, '0');
+    return `${letter}-${digits}`;
+  }
+
   async create(dto: CreateOrderDto, userId: string) {
     const customer = await this.prisma.customer.findFirst({
       where: { id: dto.customerId, deletedAt: null },
@@ -27,13 +38,19 @@ export class OrdersService {
     if (!customer) throw new NotFoundException('Customer not found');
 
     return this.prisma.$transaction(async (tx) => {
-      const [{ num }] = await tx.$queryRaw<Array<{ num: string }>>`
-        SELECT 'ORD-' || lpad(nextval('order_number_seq')::text, 4, '0') AS num
-      `;
+      let orderNumber = this.generateOrderCode();
+      for (let attempt = 0; attempt < 10; attempt++) {
+        const conflict = await tx.order.findUnique({
+          where: { orderNumber },
+          select: { id: true },
+        });
+        if (!conflict) break;
+        orderNumber = this.generateOrderCode();
+      }
 
       return tx.order.create({
         data: {
-          orderNumber: num,
+          orderNumber,
           customerId: dto.customerId,
           title: dto.title?.trim(),
           note: dto.note?.trim(),
@@ -189,6 +206,7 @@ export class OrdersService {
       },
     });
   }
+
   async reorderSteps(orderId: string, dto: ReorderStepsDto) {
     const order = await this.prisma.order.findFirst({
       where: { id: orderId, deletedAt: null },
@@ -224,6 +242,7 @@ export class OrdersService {
       data: { note: note.trim(), version: { increment: 1 } },
     });
   }
+
   async getTodayBoard() {
     const startOfToday = new Date();
     startOfToday.setHours(0, 0, 0, 0);

@@ -2,6 +2,7 @@ import {
   Body,
   Controller,
   Get,
+  Header,
   Param,
   ParseEnumPipe,
   ParseUUIDPipe,
@@ -9,6 +10,8 @@ import {
   Post,
   Query,
   Req,
+  Res,
+  StreamableFile,
 } from '@nestjs/common';
 import { OrderStepType } from '@prisma/client';
 import { OrdersService } from './orders.service';
@@ -16,11 +19,14 @@ import { CreateOrderDto } from './dto/create-order.dto';
 import { UpdateStepDto } from './dto/update-step.dto';
 import { ReorderStepsDto } from './dto/reorder-steps.dto';
 import { UpdateStepNoteDto } from './dto/update-step-note.dto';
+import { OrderPdfService } from './order-pdf.service';
 
 @Controller('orders')
 export class OrdersController {
-  constructor(private readonly orders: OrdersService) {}
-
+  constructor(
+    private readonly orders: OrdersService,
+    private readonly orderPdf: OrderPdfService,
+  ) {}
   @Post()
   create(@Body() dto: CreateOrderDto, @Req() req: { user: { id: string } }) {
     return this.orders.create(dto, req.user.id);
@@ -69,5 +75,26 @@ export class OrdersController {
   @Get('today')
   getTodayBoard() {
     return this.orders.getTodayBoard(); // replace `this.orders` with whatever your constructor uses
+  }
+
+  @Get(':orderId/pdf')
+  @Header('Content-Type', 'application/pdf')
+  @Header('Cache-Control', 'no-store')
+  async downloadPdf(
+    @Param('orderId', ParseUUIDPipe) orderId: string,
+  ): Promise<StreamableFile> {
+    const { buffer, fileBaseName } =
+      await this.orderPdf.generateOrderPdf(orderId);
+    const asciiFallback =
+      fileBaseName
+        .replace(/[^\x20-\x7E]/g, '')
+        .trim()
+        .replace(/[^a-zA-Z0-9_-]/g, '_') || 'order';
+    const encodedUtf8 = encodeURIComponent(`${fileBaseName}.pdf`);
+
+    return new StreamableFile(buffer, {
+      type: 'application/pdf',
+      disposition: `attachment; filename="${asciiFallback}.pdf"; filename*=UTF-8''${encodedUtf8}`,
+    });
   }
 }

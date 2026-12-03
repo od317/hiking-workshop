@@ -48,17 +48,14 @@ export function formatOrderNumber(num?: string | null): string {
   if (!num) return "—";
   const trimmed = num.trim();
 
-  // If already in "<Letter>-<digits>" form, normalize digits to 4 chars
-  const shortMatch = trimmed.match(/^([A-Za-z])-(\d+)$/);
-  if (shortMatch) {
-    return `${shortMatch[1].toUpperCase()}-${shortMatch[2].slice(-4).padStart(4, "0")}`;
+  const codeMatch = trimmed.match(/^([A-Za-z])-(\d+)$/);
+  if (codeMatch) {
+    return `${codeMatch[1]}-${codeMatch[2].slice(-4).padStart(4, "0")}`;
   }
 
-  // Strip "ORD-" / "ORD" prefix if present and keep 4 digits
-  const stripped = trimmed.replace(/^ORD-?/i, "");
-  const digits = stripped.replace(/\D/g, "");
+  const digits = trimmed.replace(/\D/g, "");
   if (digits) {
-    return `O-${digits.slice(-4).padStart(4, "0")}`;
+    return `o-${digits.slice(-4).padStart(4, "0")}`;
   }
 
   return trimmed;
