@@ -3,7 +3,12 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { HoldStatus, OrderStepStatus, OrderStepType } from '@prisma/client';
+import {
+  HoldStatus,
+  MaterialKind,
+  OrderStepStatus,
+  OrderStepType,
+} from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { findUnmetDependencies } from '../orders/order-step-rules';
 import { UpsertOrderLinesDto } from './dto/upsert-lines.dto';
@@ -62,10 +67,78 @@ export class ProductionService {
     });
     if (!order) throw new NotFoundException('Order not found');
 
-    const lines = await this.prisma.orderLine.findMany({
-      where: { orderId },
-      orderBy: [{ color: 'asc' }, { size: 'asc' }],
-    });
+    let [lines, fabrics] = await Promise.all([
+      this.prisma.orderLine.findMany({
+        where: { orderId },
+        orderBy: [{ color: 'asc' }, { size: 'asc' }],
+      }),
+      this.prisma.orderMaterial.findMany({
+        where: { orderId, kind: MaterialKind.FABRIC, deletedAt: null },
+        include: { breakdowns: true },
+      }),
+    ]);
+
+    // Backfill any FABRIC breakdowns that don't have an OrderLine yet
+    if (fabrics.length > 0) {
+      const existingKeys = new Set(
+        lines.map((l) => `${l.color.trim()}\0${l.size.trim()}`),
+      );
+      const missing = new Map<
+        string,
+        { color: string; size: string; orderedQty: number }
+      >();
+
+      for (const f of fabrics) {
+        for (const b of f.breakdowns) {
+          const color = b.color.trim();
+          const size = b.size?.trim();
+          const qty = Math.round(Number(b.quantity));
+          if (!color || !size || qty <= 0) continue;
+
+          const key = `${color}\0${size}`;
+          if (existingKeys.has(key)) continue;
+
+          const prev = missing.get(key);
+          if (prev) prev.orderedQty += qty;
+          else missing.set(key, { color, size, orderedQty: qty });
+        }
+      }
+
+      if (missing.size > 0) {
+        const missingLines = [...missing.values()];
+        const colors = [...new Set(missingLines.map((l) => l.color))];
+
+        await this.prisma.$transaction([
+          this.prisma.orderColor.createMany({
+            data: colors.map((name) => ({ orderId, name })),
+            skipDuplicates: true,
+          }),
+          ...missingLines.map((l) =>
+            this.prisma.orderLine.upsert({
+              where: {
+                orderId_color_size: {
+                  orderId,
+                  color: l.color,
+                  size: l.size,
+                },
+              },
+              create: {
+                orderId,
+                color: l.color,
+                size: l.size,
+                orderedQty: l.orderedQty,
+              },
+              update: {},
+            }),
+          ),
+        ]);
+
+        lines = await this.prisma.orderLine.findMany({
+          where: { orderId },
+          orderBy: [{ color: 'asc' }, { size: 'asc' }],
+        });
+      }
+    }
 
     const lineIds = lines.map((l) => l.id);
 

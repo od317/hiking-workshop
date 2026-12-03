@@ -29,7 +29,7 @@ import {
   TodayStationInput,
 } from "@/lib/today-board";
 import { styles } from "@/styles/orders-list.styles";
-import { colors, fonts, radius, rtl, shadows, spacing } from "@/styles/theme";
+import { colors, fonts, radius, rtl, spacing } from "@/styles/theme";
 
 type HomeTab = "TODAY" | "ORDERS";
 type FilterKey = "ALL" | OrderStatus;
@@ -94,17 +94,20 @@ export default function OrdersListScreen() {
     <View style={styles.container}>
       <Stack.Screen options={{ headerShown: false }} />
 
-      {/* Header + Home Mode Switcher */}
+      {/* Header */}
       <View style={[styles.header, { paddingTop: insets.top + spacing.lg }]}>
         <Text style={styles.headerTitle}>
           {homeTab === "TODAY" ? "عمل اليوم" : "طلباتي"}
         </Text>
+      </View>
 
+      {/* Full-Width Top Mode Tabs (Figma) */}
+      <View style={switchStyles.outer}>
         <View style={switchStyles.wrap}>
           {(
             [
-              ["TODAY", "عمل اليوم"],
               ["ORDERS", "طلباتي"],
+              ["TODAY", "عمل اليوم"],
             ] as const
           ).map(([key, label]) => {
             const active = homeTab === key;
@@ -150,7 +153,6 @@ export default function OrdersListScreen() {
               placeholderTextColor={colors.textMuted}
               value={search}
               onChangeText={setSearch}
-              textAlign="right"
               returnKeyType="search"
             />
           </View>
@@ -286,32 +288,38 @@ export default function OrdersListScreen() {
 }
 
 const switchStyles = StyleSheet.create({
+  outer: {
+    paddingHorizontal: spacing.lg,
+    paddingTop: spacing.md,
+    paddingBottom: spacing.sm,
+  },
   wrap: {
     flexDirection: rtl.row,
-    backgroundColor: colors.panel,
+    alignItems: "center",
+    backgroundColor: "#DCEBFE",
     borderWidth: 1,
     borderColor: colors.borderStrong,
-    borderRadius: radius.md,
-    padding: 3,
-    gap: 3,
-    marginStart: "auto",
+    borderRadius: 10,
+    padding: 5,
+    gap: 6,
   },
   btn: {
-    paddingHorizontal: 12,
-    paddingVertical: 5,
+    flex: 1,
+    height: 38,
     borderRadius: radius.sm,
+    alignItems: "center",
+    justifyContent: "center",
   },
   btnActive: {
-    backgroundColor: colors.surface,
-    ...shadows.card,
+    backgroundColor: colors.primary,
   },
   text: {
     fontFamily: fonts.medium,
-    fontSize: 12,
+    fontSize: 12.5,
     color: colors.textSecondary,
   },
   textActive: {
     fontFamily: fonts.bold,
-    color: colors.primary,
+    color: colors.onPrimary,
   },
 });

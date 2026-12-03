@@ -460,6 +460,11 @@ export class MaterialsService {
 
       await this.recalculateOrderAccessories(tx, orderId);
 
+      await this.recalculateOrderAccessories(tx, orderId);
+      if (dto.kind === MaterialKind.FABRIC) {
+        await this.syncOrderLinesFromFabrics(tx, orderId);
+      }
+
       const finalItem = await tx.orderMaterial.findUniqueOrThrow({
         where: { id: created.id },
         include: {

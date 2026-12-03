@@ -49,14 +49,12 @@ export const styles = StyleSheet.create({
     fontSize: 13.5,
     lineHeight: 21,
     color: colors.textPrimary,
-    textAlign: "right",
   },
   summarySubtitle: {
     fontFamily: fonts.regular,
     fontSize: 11.5,
     lineHeight: 19,
     color: colors.textSecondary,
-    textAlign: "right",
     marginTop: 2,
   },
   summaryNum: {
@@ -259,16 +257,19 @@ export const styles = StyleSheet.create({
   },
 
   // ── Segmented Filter ──────────────────────────────────────
+  // ── Top Mode Tabs (Figma) ─────────────────────────────────
   segWrap: {
     flexDirection: rtl.row,
-    gap: 4,
-    padding: 3,
+    alignItems: "center",
+    gap: 6,
+    paddingVertical: 5,
+    paddingHorizontal: 6,
     marginTop: 4,
-    marginBottom: 2,
-    backgroundColor: colors.panel,
+    marginBottom: 4,
+    backgroundColor: "#DCEBFE",
     borderWidth: 1,
     borderColor: colors.borderStrong,
-    borderRadius: radius.md,
+    borderRadius: 10,
   },
   segBtn: {
     flex: 1,
@@ -276,32 +277,32 @@ export const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
     gap: 4,
-    paddingVertical: 6,
-    paddingHorizontal: 6,
-    borderRadius: 9,
+    height: 38,
+    paddingHorizontal: 8,
+    borderRadius: 8,
   },
   segBtnActive: {
-    backgroundColor: colors.surface,
-    ...shadows.card,
+    backgroundColor: colors.primary,
   },
   segLabel: {
     fontFamily: fonts.medium,
-    fontSize: 11.5,
+    fontSize: 13,
+    lineHeight: 20,
     color: colors.textSecondary,
   },
   segLabelActive: {
-    color: colors.primary,
     fontFamily: fonts.bold,
+    color: colors.onPrimary,
   },
   segCount: {
     fontFamily: fonts.medium,
-    fontSize: 10,
+    fontSize: 10.5,
     color: colors.textSecondary,
-    opacity: 0.7,
+    opacity: 0.75,
   },
   segCountActive: {
-    color: colors.primary,
-    opacity: 0.85,
+    color: colors.onPrimary,
+    opacity: 0.9,
   },
 
   // ── Station Accordion Card ────────────────────────────────
@@ -373,7 +374,7 @@ export const styles = StyleSheet.create({
     marginTop: -3,
   },
   stationBarTrack: {
-    height: 3.5,
+    height: 4.5,
     marginHorizontal: 12,
     marginBottom: 10,
     borderRadius: 4,

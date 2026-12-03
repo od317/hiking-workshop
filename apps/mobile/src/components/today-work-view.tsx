@@ -16,7 +16,6 @@ import Svg, { Circle } from "react-native-svg";
 
 import {
   arCount,
-  formatArabicToday,
   RowState,
   StationKey,
   stationMetaText,
@@ -387,8 +386,6 @@ export function TodayWorkView({
       .filter(({ todoRows }) => todoRows.length > 0);
   }, [stations]);
 
-  const todayLabel = useMemo(() => formatArabicToday(), []);
-
   return (
     <ScrollView
       contentContainerStyle={styles.scrollContent}
@@ -400,8 +397,6 @@ export function TodayWorkView({
         />
       }
     >
-      <Text style={styles.dateText}>{todayLabel}</Text>
-
       {/* Summary Card */}
       <View style={styles.summaryCard}>
         <View style={styles.summaryTopRow}>

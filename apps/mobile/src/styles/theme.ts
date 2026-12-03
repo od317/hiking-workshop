@@ -1,45 +1,55 @@
 import { I18nManager, Platform } from "react-native";
 
-// ── 1. Core Palette (blue2563 — single source of truth) ──────────────────
+// ── 1. Core Palette (Figma single source of truth) ───────────────────────
 const palette = {
-  // Main colors
+  // Surfaces
   bg: "#F8F9FD",
   surface: "#FFFFFF",
-  panel: "#DBEAFF",
-  tx: "#0F1A2F",
-  tx2: "#4F6178",
-  mu: "#6B7A8F",
+  panel: "#EAF2F9",
+  homeCard: "#EAF2F9",
+
+  // Text hierarchy
+  tx: "#2A2420",
+  txTitle: "#3A302A",
+  tx2: "#605850",
+  mu: "#605850",
+
+  // Brand & accents
   pr: "#1D4ED8",
-  ok: "#0F9D58",
-  wn: "#78350F",
-  bad: "#C81E1E",
-
-  // Derived colors
-  prt: "rgba(29, 78, 216, 0.12)", // #1D4ED8 at 12%
-  okb: "#E2F3EB",
-  wnb: "#FFDDAE",
-  badb: "#F8E4E4",
-  badt: "#9d4a13",
-  pb: "#CFDDF0",
-  bd: "#E9EEF5",
-  idle: "#CACDD4",
+  prt: "#EAF2F9",
   okon: "#FFFFFF",
-  homeCard: "#DBEAFF",
 
-  // Home screen (sampled from the screenshot)
+  // Semantic statuses
+  ok: "#0F9D58",
+  okb: "rgba(15, 157, 88, 0.12)",
+  wn: "#9A5B13",
+  wnb: "#FFF1E3",
+  bad: "#C0392B",
+  badSoft: "#BA4949",
+  badb: "rgba(186, 73, 73, 0.12)",
+  badBorder: "rgba(192, 57, 43, 0.66)",
+  badt: "#BA4949",
+
+  // Strokes & neutral fills
+  pb: "rgba(52, 125, 181, 0.22)",
+  bd: "#E8EFF6",
   headerLine: "#ECEFF4",
-  ringTrack: "#C9DFF8",
-  progressFill: "#2563EB",
-  softPill: "#E8F1FE",
-  alertBg: "#F8D293",
-  alertBorder: "#D4B286",
-  alertText: "#5A300D",
+  idle: "#9E958E",
+  neutralBadge: "rgba(216, 208, 200, 0.30)",
+
+  // Progress / alerts
+  ringTrack: "#D7E6F5",
+  progressFill: "#1D4ED8",
+  softPill: "#EAF2F9",
+  alertBg: "#FFF1E3",
+  alertBorder: "#E8C7A1",
+  alertText: "#78350F",
 
   // Utility
   transparent: "transparent",
   white: "#FFFFFF",
   black: "#000000",
-  backdrop: "rgba(15, 27, 61, 0.45)",
+  backdrop: "rgba(42, 36, 32, 0.45)",
   rowFill: "#DBEAFE",
   rowStroke: "rgba(52, 125, 181, 0.22)",
 } as const;
@@ -50,8 +60,8 @@ export const colors = {
   background: palette.bg,
   surface: palette.surface,
   headerBackground: palette.bg,
-  headerBorder: palette.headerLine, // was palette.pb
-  headerText: palette.tx,
+  headerBorder: palette.headerLine,
+  headerText: palette.txTitle,
   border: palette.bd,
   borderStrong: palette.pb,
   homeCard: palette.homeCard,
@@ -67,15 +77,17 @@ export const colors = {
   softSurface: palette.panel,
   inputBackground: palette.surface,
   inputBorder: palette.pb,
+  neutralBadgeBg: palette.neutralBadge,
 
   // Destructive / remove
   remove: palette.bad,
   dangerBg: palette.badb,
   dangerText: palette.badt,
-  dangerBorder: palette.badb,
+  dangerBorder: palette.badBorder,
 
   // Text
-  textPrimary: palette.tx,
+  textPrimary: palette.txTitle,
+  textBody: palette.tx,
   textSecondary: palette.tx2,
   textMuted: palette.mu,
   textSubtle: palette.mu,
@@ -87,18 +99,18 @@ export const colors = {
   iconCircle: palette.panel,
   subtleBtnBg: palette.panel,
   subtleBtnBorder: palette.pb,
-  progressTrack: palette.pb,
+  progressTrack: palette.ringTrack,
 
   // Order thumbnails
-  thumbBlue: palette.prt,
+  thumbBlue: palette.panel,
   thumbYellow: palette.wnb,
   thumbMint: palette.okb,
-  thumbBorder: palette.bd,
+  thumbBorder: palette.pb,
 
   // Tinted panels
   panel: palette.panel,
   panelBorder: palette.pb,
-  expandedBorder: palette.pr,
+  expandedBorder: palette.pb,
 
   // Accent pill ("فتح المرحلة")
   warmPillBg: palette.prt,
@@ -122,14 +134,14 @@ export const colors = {
 
   // Warning box
   warning: {
-    bg: palette.wnb,
-    dropdownBg: palette.wnb,
-    border: palette.wn,
-    divider: palette.wn,
+    bg: palette.alertBg,
+    dropdownBg: palette.alertBg,
+    border: palette.alertBorder,
+    divider: palette.alertBorder,
     icon: palette.wn,
-    title: palette.wn,
+    title: palette.alertText,
     itemBorder: palette.pb,
-    text: palette.wn,
+    text: palette.tx,
     dot: palette.wn,
     action: palette.pr,
   },
@@ -141,13 +153,13 @@ export const colors = {
       pillBg: palette.okb,
       pillText: palette.ok,
       rowBg: palette.surface,
-      chevron: palette.idle,
+      chevron: palette.pr,
     },
     inProgress: {
       dot: palette.wn,
       pillBg: palette.wnb,
       pillText: palette.wn,
-      rowBg: palette.panel,
+      rowBg: palette.surface,
       chevron: palette.pr,
     },
     notStarted: {
@@ -159,17 +171,17 @@ export const colors = {
     },
     skipped: {
       dot: palette.idle,
-      pillBg: palette.panel,
+      pillBg: palette.neutralBadge,
       pillText: palette.mu,
       rowBg: palette.surface,
       chevron: palette.idle,
     },
     blocked: {
-      dot: palette.bad,
+      dot: palette.badSoft,
       pillBg: palette.badb,
-      pillText: palette.badt,
+      pillText: palette.badSoft,
       rowBg: palette.surface,
-      chevron: palette.idle,
+      chevron: palette.badSoft,
     },
   },
 
@@ -177,19 +189,19 @@ export const colors = {
   status: {
     completed: {
       bg: palette.okb,
-      border: palette.bd,
+      border: palette.transparent,
       text: palette.ok,
       dot: palette.ok,
     },
     inProgress: {
       bg: palette.wnb,
-      border: palette.bd,
+      border: palette.transparent,
       text: palette.wn,
       dot: palette.wn,
     },
     stopped: {
       bg: palette.panel,
-      border: palette.bd,
+      border: palette.transparent,
       text: palette.mu,
       dot: palette.idle,
     },
@@ -197,19 +209,19 @@ export const colors = {
 
   // Cloth step panel (القماش والألوان)
   cloth: {
-    cardBg: palette.surface,
-    cardBorder: palette.bd,
+    cardBg: palette.panel,
+    cardBorder: palette.pb,
     divider: palette.pb,
-    indexBadgeBg: palette.panel,
-    indexBadgeText: palette.tx,
+    indexBadgeBg: palette.neutralBadge,
+    indexBadgeText: palette.txTitle,
     swatchDefault: palette.idle,
-    photoBg: palette.panel,
-    photoAddBorder: palette.idle,
-    linkBg: palette.panel,
+    photoBg: palette.surface,
+    photoAddBorder: palette.pb,
+    linkBg: palette.surface,
     linkHint: palette.mu,
-    addBg: palette.prt,
+    addBg: palette.panel,
     addText: palette.pr,
-    tableHeadBg: palette.prt,
+    tableHeadBg: palette.panel,
     tableHeadText: palette.tx2,
     tableRowBg: palette.surface,
     tableText: palette.tx,
@@ -218,7 +230,7 @@ export const colors = {
     pending: palette.wn,
     editBg: palette.pr,
     editText: palette.okon,
-    deleteBorder: palette.badb,
+    deleteBorder: palette.badBorder,
     deleteText: palette.bad,
     backdrop: palette.backdrop,
     radioBorder: palette.pb,
@@ -255,43 +267,43 @@ export const fonts = {
 export const typography = {
   screenTitle: {
     fontFamily: fonts.bold,
-    fontSize: 13.5,
+    fontSize: 12.5,
     color: colors.headerText,
   },
-  orderNumber: { fontFamily: fonts.black, fontSize: 11 },
-  stageTitle: { fontFamily: fonts.extraBold, fontSize: 10.5 },
-  kpiValue: { fontFamily: fonts.bold, fontSize: 14.5 },
-  cardTitle: { fontFamily: fonts.bold, fontSize: 13 },
-  sectionTitle: { fontFamily: fonts.bold, fontSize: 13 },
-  body: { fontFamily: fonts.regular, fontSize: 12 },
-  caption: { fontFamily: fonts.regular, fontSize: 11 },
-  caption2: { fontFamily: fonts.regular, fontSize: 9 },
-  smallMeta: { fontFamily: fonts.regular, fontSize: 7.5 },
-  chip: { fontFamily: fonts.medium, fontSize: 11.5 },
-  badge: { fontFamily: fonts.bold, fontSize: 8 },
+  orderNumber: { fontFamily: fonts.extraBold, fontSize: 11.5 },
+  stageTitle: { fontFamily: fonts.bold, fontSize: 11 },
+  kpiValue: { fontFamily: fonts.extraBold, fontSize: 13.5 },
+  cardTitle: { fontFamily: fonts.bold, fontSize: 12 },
+  sectionTitle: { fontFamily: fonts.bold, fontSize: 11.5 },
+  body: { fontFamily: fonts.regular, fontSize: 11 },
+  caption: { fontFamily: fonts.regular, fontSize: 10 },
+  caption2: { fontFamily: fonts.regular, fontSize: 9.5 },
+  smallMeta: { fontFamily: fonts.regular, fontSize: 9 },
+  chip: { fontFamily: fonts.medium, fontSize: 10.5 },
+  badge: { fontFamily: fonts.bold, fontSize: 9.5 },
 } as const;
 
 export const shadows = {
   card: Platform.select({
     ios: {
-      shadowColor: palette.tx,
-      shadowOpacity: 0.03,
-      shadowRadius: 14,
+      shadowColor: "#1D4ED8",
+      shadowOpacity: 0.05,
+      shadowRadius: 8,
       shadowOffset: { width: 0, height: 2 },
     },
     default: {
       elevation: 1,
-      shadowColor: palette.tx,
+      shadowColor: "#1D4ED8",
     },
   }),
   fab: Platform.select({
     ios: {
       shadowColor: palette.pr,
-      shadowOpacity: 0.35,
-      shadowRadius: 12,
-      shadowOffset: { width: 0, height: 6 },
+      shadowOpacity: 0.25,
+      shadowRadius: 10,
+      shadowOffset: { width: 0, height: 4 },
     },
-    default: { elevation: 6 },
+    default: { elevation: 5 },
   }),
 } as const;
 

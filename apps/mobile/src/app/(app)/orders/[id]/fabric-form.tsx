@@ -659,6 +659,10 @@ export default function FabricFormScreen() {
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["order-materials", orderId] });
       qc.invalidateQueries({ queryKey: ["materials"] });
+      qc.invalidateQueries({ queryKey: ["production", orderId] });
+      qc.invalidateQueries({ queryKey: ["fulfillment", orderId] });
+      qc.invalidateQueries({ queryKey: ["order", orderId] });
+      qc.invalidateQueries({ queryKey: ["orders", "today"] });
       router.back();
     },
     onError: (err) => {

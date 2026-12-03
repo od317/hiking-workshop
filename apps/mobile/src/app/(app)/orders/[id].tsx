@@ -262,17 +262,11 @@ function DraggableStepRow({
                 >
                   <MaterialCommunityIcons
                     name="drag-vertical"
-                    size={22}
+                    size={20}
                     color={colors.primary}
                   />
                 </View>
               </GestureDetector>
-            ) : null}
-
-            {isExpanded ? (
-              <View style={styles.stepNumberBadge}>
-                <Text style={styles.stepNumberText}>{index + 1}</Text>
-              </View>
             ) : null}
 
             <View style={{ flex: 1 }}>
@@ -289,10 +283,7 @@ function DraggableStepRow({
 
             {reworkCount ? (
               <View
-                style={[
-                  styles.stepPill,
-                  { backgroundColor: colors.dangerBg, marginRight: 6 },
-                ]}
+                style={[styles.stepPill, { backgroundColor: colors.dangerBg }]}
               >
                 <Text
                   style={[styles.stepPillText, { color: colors.dangerText }]}
@@ -310,8 +301,8 @@ function DraggableStepRow({
 
             <Ionicons
               name={isExpanded ? "chevron-up" : "chevron-back"}
-              size={18}
-              color={ui.chevron}
+              size={16}
+              color={isExpanded ? colors.primary : ui.chevron}
             />
           </Pressable>
 
@@ -700,44 +691,92 @@ export default function OrderDetailScreen() {
         }}
       >
         {/* 1. Summary Card */}
-        <View style={styles.summaryHeaderRow}>
-          <View style={styles.orderNumberRow}>
-            <Text style={styles.summaryLabel}>رقم الطلب</Text>
-            <Text style={styles.orderNumber}>
-              {formatOrderNumber(order.orderNumber)}
-            </Text>
+        {/* 1. Summary Card */}
+        <View style={styles.summaryCard}>
+          <View style={styles.summaryHeaderRow}>
+            <View style={styles.orderNumberRow}>
+              <Text style={styles.summaryLabel}>رقم الطلب</Text>
+              <Text style={styles.orderNumber}>
+                {formatOrderNumber(order.orderNumber)}
+              </Text>
+            </View>
+
+            <View style={styles.summaryHeaderActions}>
+              <Pressable
+                style={[
+                  styles.exportPdfBtn,
+                  exportPdf.isPending && { opacity: 0.6 },
+                ]}
+                disabled={exportPdf.isPending}
+                onPress={() => exportPdf.mutate()}
+              >
+                {exportPdf.isPending ? (
+                  <ActivityIndicator size="small" color={colors.primary} />
+                ) : (
+                  <Ionicons
+                    name="document-text-outline"
+                    size={13}
+                    color={colors.primary}
+                  />
+                )}
+                <Text style={styles.exportPdfBtnText}>
+                  {exportPdf.isPending ? "جاري التصدير..." : "تصدير PDF"}
+                </Text>
+              </Pressable>
+
+              <Pressable
+                style={styles.moreBtn}
+                onPress={() => setMenuOpen(true)}
+              >
+                <Ionicons
+                  name="ellipsis-vertical"
+                  size={15}
+                  color={colors.textMuted}
+                />
+              </Pressable>
+            </View>
           </View>
 
-          <View style={styles.summaryHeaderActions}>
-            <Pressable
-              style={[
-                styles.exportPdfBtn,
-                exportPdf.isPending && { opacity: 0.6 },
-              ]}
-              disabled={exportPdf.isPending}
-              onPress={() => exportPdf.mutate()}
-            >
-              {exportPdf.isPending ? (
-                <ActivityIndicator size="small" color={colors.primary} />
-              ) : (
-                <Ionicons
-                  name="document-text-outline"
-                  size={14}
-                  color={colors.primary}
-                />
-              )}
-              <Text style={styles.exportPdfBtnText}>
-                {exportPdf.isPending ? "جاري التصدير..." : "تصدير PDF"}
+          <View style={styles.summaryMiddleRow}>
+            <View style={styles.summaryTitleCol}>
+              <Text style={styles.title} numberOfLines={2}>
+                {order.title || "بدون عنوان"}
               </Text>
-            </Pressable>
+              <Text style={styles.meta}>{order.customer.name}</Text>
+            </View>
 
-            <Pressable style={styles.moreBtn} onPress={() => setMenuOpen(true)}>
+            <View style={[styles.badge, { backgroundColor: status.bg }]}>
+              <View
+                style={[styles.badgeDot, { backgroundColor: status.dot }]}
+              />
+              <Text style={[styles.badgeText, { color: status.text }]}>
+                {status.label}
+              </Text>
+            </View>
+          </View>
+
+          <View style={styles.summaryDatesRow}>
+            <View style={styles.dateMetaItem}>
               <Ionicons
-                name="ellipsis-vertical"
-                size={16}
+                name="calendar-outline"
+                size={12}
                 color={colors.textMuted}
               />
-            </Pressable>
+              <Text style={styles.dateMetaText}>
+                {formatOrderDate(order.createdAt)}
+              </Text>
+            </View>
+
+            <View style={styles.dateMetaItem}>
+              <Ionicons
+                name="time-outline"
+                size={12}
+                color={colors.textMuted}
+              />
+              <Text style={styles.dateMetaText}>
+                آخر تحديث: {formatLastUpdate(updatedAt)}
+              </Text>
+            </View>
           </View>
         </View>
 

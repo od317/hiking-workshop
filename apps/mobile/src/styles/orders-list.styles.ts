@@ -174,7 +174,7 @@ export const styles = StyleSheet.create({
     height: 56,
     alignItems: "center",
     justifyContent: "center",
-    borderRadius: radius.pill,
+    borderRadius: radius.sm,
     backgroundColor: colors.primary,
     ...shadows.fab,
   },
