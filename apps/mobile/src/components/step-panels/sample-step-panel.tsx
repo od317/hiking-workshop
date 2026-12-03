@@ -381,23 +381,7 @@ export function SampleStepPanel({ order }: { order: OrderDetail }) {
             >
               {/* Header: Number Badge + Title */}
               <View style={styles.itemHeader}>
-                <View
-                  style={[
-                    styles.itemBadge,
-                    isApproved && styles.itemBadgeApproved,
-                  ]}
-                >
-                  <Text
-                    style={[
-                      styles.itemBadgeText,
-                      isApproved && styles.itemBadgeTextApproved,
-                    ]}
-                  >
-                    {s.attemptNum}
-                  </Text>
-                </View>
-
-                <Text style={styles.itemTitle} numberOfLines={1}>
+                <Text style={styles.itemTitle} numberOfLines={2}>
                   محاولة {s.attemptNum}: {ui.titleSuffix}
                 </Text>
               </View>
@@ -487,9 +471,7 @@ export function SampleStepPanel({ order }: { order: OrderDetail }) {
                       {s.note ? (
                         <Text style={styles.itemNote}>{s.note}</Text>
                       ) : (
-                        <Text style={styles.itemNoteEmpty}>
-                          --------------------------------
-                        </Text>
+                        <View style={styles.itemNoteDashedLine} />
                       )}
                     </View>
                   </View>

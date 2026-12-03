@@ -11,13 +11,13 @@ const palette = {
   mu: "#6B7A8F",
   pr: "#1D4ED8",
   ok: "#0F9D58",
-  wn: "#b55b00",
+  wn: "#78350F",
   bad: "#C81E1E",
 
   // Derived colors
   prt: "rgba(29, 78, 216, 0.12)", // #1D4ED8 at 12%
   okb: "#E2F3EB",
-  wnb: "#FFF1E3",
+  wnb: "#FFDDAE",
   badb: "#F8E4E4",
   badt: "#9d4a13",
   pb: "#CFDDF0",

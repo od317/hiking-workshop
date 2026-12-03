@@ -420,7 +420,7 @@ export const styles = StyleSheet.create({
   // ── Order Row Inside Station ──────────────────────────────
   rowCard: {
     flexDirection: rtl.row,
-    alignItems: "center",
+    alignItems: "flex-start",
     gap: 10,
     paddingVertical: 10,
     paddingHorizontal: 12,
@@ -480,16 +480,18 @@ export const styles = StyleSheet.create({
     lineHeight: 15,
   },
   rowOrderTitle: {
-    fontFamily: fonts.regular,
-    fontSize: 11,
-    lineHeight: 17,
+    fontFamily: fonts.medium,
+    fontSize: 11.5,
+    lineHeight: 18,
     color: colors.textSecondary,
+    width: "100%",
   },
   rowSub: {
     fontFamily: fonts.regular,
     fontSize: 11,
     lineHeight: 17,
     color: colors.textSecondary,
+    width: "100%",
   },
   rowSubWarnNum: {
     fontFamily: fonts.bold,

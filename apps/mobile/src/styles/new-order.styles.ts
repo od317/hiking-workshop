@@ -150,7 +150,10 @@ export const styles = StyleSheet.create({
 
   // Bottom bar
   bottomBar: {
+    flexGrow: 0,
+    flexShrink: 0,
     flexDirection: rtl.row,
+    alignItems: "center",
     gap: 10,
     paddingHorizontal: 16,
     paddingTop: 12,

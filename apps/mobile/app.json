@@ -18,7 +18,8 @@
         "monochromeImage": "./assets/images/android-icon-monochrome.png"
       },
       "predictiveBackGestureEnabled": false,
-      "package": "com.osamadrbas.mobile"
+      "package": "com.osamadrbas.mobile",
+      "softwareKeyboardLayoutMode": "pan"
     },
     "web": {
       "output": "server",

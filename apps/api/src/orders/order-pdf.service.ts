@@ -43,6 +43,14 @@ const DISPOSITION_AR: Record<ReturnDisposition, string> = {
   WRITE_OFF: 'تالف',
 };
 
+interface StepProgress {
+  done: number;
+  remaining: number;
+  total: number;
+  unit?: string;
+  extra?: string;
+}
+
 const pad = (n: number) => String(n).padStart(2, '0');
 
 function esc(value: unknown): string {
@@ -81,6 +89,30 @@ function statusPillClass(status: OrderStepStatus): string {
   }
 }
 
+function renderProgressStrip(progress: StepProgress): string {
+  const pct =
+    progress.total > 0
+      ? Math.min(100, Math.round((progress.done / progress.total) * 100))
+      : 0;
+  const unitSuffix = progress.unit ? ` ${esc(progress.unit)}` : '';
+
+  return `
+    <div class="step-progress">
+      <div class="progress-stats">
+        <span class="stat-chip stat-done">المكتمل: <b>${progress.done}</b>${unitSuffix}</span>
+        <span class="stat-chip stat-rem">المتبقي: <b>${progress.remaining}</b>${unitSuffix}</span>
+        <span class="stat-chip stat-total">الإجمالي: <b>${progress.total}</b>${unitSuffix}</span>
+        ${progress.extra ? `<span class="stat-chip stat-extra">${esc(progress.extra)}</span>` : ''}
+      </div>
+      <div class="progress-bar-wrap">
+        <div class="progress-bar-track">
+          <div class="progress-bar-fill ${progress.remaining === 0 && progress.total > 0 ? 'fill-ok' : ''}" style="width:${pct}%"></div>
+        </div>
+        <span class="progress-pct">${pct}%</span>
+      </div>
+    </div>`;
+}
+
 @Injectable()
 export class OrderPdfService {
   constructor(private readonly prisma: PrismaService) {}
@@ -105,10 +137,6 @@ export class OrderPdfService {
     }
   }
 
-  /**
-   * Sanitizes a raw string into a safe file name (max 80 chars).
-   * Falls back to the provided fallback if the result is empty.
-   */
   private toSafeFileName(raw?: string | null, fallback = 'order'): string {
     const cleaned = (raw ?? '')
       .trim()
@@ -206,10 +234,9 @@ export class OrderPdfService {
       if (l.attachment?.key) allKeys.add(l.attachment.key);
     for (const l of sampleLinks)
       if (l.attachment?.key) allKeys.add(l.attachment.key);
-    for (const f of fabrics)
-      if (f.customAttachment?.key) allKeys.add(f.customAttachment.key);
-    for (const f of fabrics) {
-      for (const b of f.breakdowns) {
+    for (const m of materials) {
+      if (m.customAttachment?.key) allKeys.add(m.customAttachment.key);
+      for (const b of m.breakdowns) {
         if (b.attachment?.key) allKeys.add(b.attachment.key);
       }
     }
@@ -244,20 +271,20 @@ export class OrderPdfService {
       samplePhotoMap.set(l.sampleId, arr);
     }
 
-    const fabricPhotoMap = new Map<string, string[]>();
-    for (const f of fabrics) {
+    const materialPhotoMap = new Map<string, string[]>();
+    for (const m of materials) {
       const imgs: string[] = [];
-      if (f.customAttachment?.key) {
-        const uri = uriByKey.get(f.customAttachment.key);
+      if (m.customAttachment?.key) {
+        const uri = uriByKey.get(m.customAttachment.key);
         if (uri) imgs.push(uri);
       }
-      for (const b of f.breakdowns) {
+      for (const b of m.breakdowns) {
         if (b.attachment?.key) {
           const uri = uriByKey.get(b.attachment.key);
           if (uri) imgs.push(uri);
         }
       }
-      fabricPhotoMap.set(f.id, imgs);
+      materialPhotoMap.set(m.id, imgs);
     }
 
     const photoGridHtml = (imgs: string[]) =>
@@ -271,11 +298,6 @@ export class OrderPdfService {
         : '';
 
     const allBatches = order.lines.flatMap((l) => l.workshopBatches);
-    const totalOrdered = order.lines.reduce((s, l) => s + l.orderedQty, 0);
-    const totalCut = order.lines.reduce(
-      (s, l) => s + l.cuttingRecords.reduce((a, r) => a + r.quantity, 0),
-      0,
-    );
     const doneSteps = order.steps.filter(
       (s) => s.status === OrderStepStatus.DONE,
     ).length;
@@ -308,53 +330,168 @@ export class OrderPdfService {
         remainingToCut: Math.max(0, l.orderedQty - cutQty),
         workshopReceived,
         ironedQty,
+        remainingToIron: Math.max(0, l.orderedQty - ironedQty),
         fittedQty,
+        remainingToFit: Math.max(0, l.orderedQty - fittedQty),
         qcPassed,
         qcRejected,
+        remainingForQc: Math.max(0, l.orderedQty - qcPassed),
         deliveredQty,
+        remainingToDeliver: Math.max(0, l.orderedQty - deliveredQty),
         returnedQty,
         openHoldQty,
       };
     });
 
+    const totalOrdered = lineStats.reduce((s, l) => s + l.orderedQty, 0);
+    const totalCut = lineStats.reduce((s, l) => s + l.cutQty, 0);
+    const totalWorkshopSent = allBatches.reduce((s, b) => s + b.sentQty, 0);
+    const totalWorkshopRec = allBatches.reduce(
+      (s, b) => s + b.receipts.reduce((x, r) => x + r.quantity, 0),
+      0,
+    );
+    const totalIroned = lineStats.reduce((s, l) => s + l.ironedQty, 0);
+    const totalFitted = lineStats.reduce((s, l) => s + l.fittedQty, 0);
+    const totalQcPassed = lineStats.reduce((s, l) => s + l.qcPassed, 0);
+    const totalQcRejected = lineStats.reduce((s, l) => s + l.qcRejected, 0);
+    const totalDelivered = lineStats.reduce((s, l) => s + l.deliveredQty, 0);
+    const totalReturned = lineStats.reduce((s, l) => s + l.returnedQty, 0);
+    const totalOpenHold = lineStats.reduce((s, l) => s + l.openHoldQty, 0);
+
     const lineMap = new Map(lineStats.map((l) => [l.id, l]));
+
+    const getStepProgress = (
+      stepType: OrderStepType,
+      status: OrderStepStatus,
+    ): StepProgress | null => {
+      if (status === OrderStepStatus.SKIPPED) return null;
+      const taskDone = status === OrderStepStatus.DONE ? 1 : 0;
+
+      switch (stepType) {
+        case OrderStepType.PATTERN:
+          return {
+            done: taskDone,
+            remaining: 1 - taskDone,
+            total: 1,
+            extra: `${order.patterns.length} نسخة مسجلة`,
+          };
+        case OrderStepType.SAMPLE: {
+          const approved = order.samples.filter(
+            (s) => s.status === 'APPROVED',
+          ).length;
+          return {
+            done: taskDone,
+            remaining: 1 - taskDone,
+            total: 1,
+            extra: `${order.samples.length} محاولة (${approved} مقبولة)`,
+          };
+        }
+        case OrderStepType.CLOTH:
+          return {
+            done: taskDone,
+            remaining: 1 - taskDone,
+            total: 1,
+            extra: `${fabrics.length} أصناف قماش`,
+          };
+        case OrderStepType.ACCESSORIES:
+          return {
+            done: taskDone,
+            remaining: 1 - taskDone,
+            total: 1,
+            extra: `${accessories.length} أصناف إكسسوار`,
+          };
+        case OrderStepType.CUTTING:
+          return {
+            done: totalCut,
+            remaining: Math.max(0, totalOrdered - totalCut),
+            total: totalOrdered,
+            unit: 'قطعة',
+          };
+        case OrderStepType.WORKSHOP: {
+          const target = Math.max(totalOrdered, totalWorkshopSent);
+          return {
+            done: totalWorkshopRec,
+            remaining: Math.max(0, target - totalWorkshopRec),
+            total: target,
+            unit: 'قطعة',
+            extra: `مرسل للمشغل: ${totalWorkshopSent}`,
+          };
+        }
+        case OrderStepType.IRONING:
+          return {
+            done: totalIroned,
+            remaining: Math.max(0, totalOrdered - totalIroned),
+            total: totalOrdered,
+            unit: 'قطعة',
+          };
+        case OrderStepType.ACCESSORY_FITTING:
+          return {
+            done: totalFitted,
+            remaining: Math.max(0, totalOrdered - totalFitted),
+            total: totalOrdered,
+            unit: 'قطعة',
+          };
+        case OrderStepType.FINAL_CHECK:
+          return {
+            done: totalQcPassed,
+            remaining: Math.max(0, totalOrdered - totalQcPassed),
+            total: totalOrdered,
+            unit: 'قطعة',
+            extra:
+              totalQcRejected > 0 ? `مرفوض: ${totalQcRejected}` : undefined,
+          };
+        case OrderStepType.DELIVERY:
+          return {
+            done: totalDelivered,
+            remaining: Math.max(0, totalOrdered - totalDelivered),
+            total: totalOrdered,
+            unit: 'قطعة',
+            extra: totalReturned > 0 ? `مرتجع: ${totalReturned}` : undefined,
+          };
+      }
+    };
 
     const holdsHtml =
       order.holds.length > 0
         ? `<section class="section hold-section">
             <div class="section-head">
               <h2>القطع المرتجعة للتعديل والمعلقات المفتوحة (${order.holds.length})</h2>
+              <span class="pill pill-bad">${totalOpenHold} قطعة معلقة</span>
             </div>
-            <table>
-              <thead>
-                <tr>
-                  <th>اللون والمقاس</th>
-                  <th>الكمية</th>
-                  <th>من مرحلة</th>
-                  <th>إلى مرحلة</th>
-                  <th>ملاحظة التعديل</th>
-                </tr>
-              </thead>
-              <tbody>
-                ${order.holds
-                  .map(
-                    (h) => `<tr>
-                      <td>${esc(h.orderLine.color)} - ${esc(h.orderLine.size)}</td>
-                      <td><b>${h.quantity}</b></td>
-                      <td>${h.fromStage ? esc(STEP_LABELS[h.fromStage]) : '—'}</td>
-                      <td>${esc(STEP_LABELS[h.stage])}</td>
-                      <td>${esc(h.reason)}</td>
-                    </tr>`,
-                  )
-                  .join('')}
-              </tbody>
-            </table>
+            <div class="section-body">
+              <table>
+                <thead>
+                  <tr>
+                    <th>اللون / المقاس</th>
+                    <th class="num">الكمية</th>
+                    <th>من</th>
+                    <th>إلى</th>
+                    <th>ملاحظة التعديل</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  ${order.holds
+                    .map(
+                      (h) => `<tr>
+                        <td><b>${esc(h.orderLine.color)}</b> · ${esc(h.orderLine.size)}</td>
+                        <td class="num"><b>${h.quantity}</b></td>
+                        <td>${h.fromStage ? esc(STEP_LABELS[h.fromStage]) : '—'}</td>
+                        <td>${esc(STEP_LABELS[h.stage])}</td>
+                        <td class="wrap-cell wrap-wide">${esc(h.reason)}</td>
+                      </tr>`,
+                    )
+                    .join('')}
+                </tbody>
+              </table>
+            </div>
           </section>`
         : '';
 
     const stepsHtml = order.steps
       .map((step, idx) => {
+        const progress = getStepProgress(step.type, step.status);
         let body = '';
+
         if (step.status === OrderStepStatus.SKIPPED) {
           body = `<p class="empty">تم تحديد هذه المرحلة كغير مطلوبة (متجاوزة).</p>`;
         } else if (step.type === OrderStepType.PATTERN) {
@@ -362,8 +499,11 @@ export class OrderPdfService {
             ? order.patterns
                 .map(
                   (p) => `<div class="subcard">
-                    <div class="subcard-head"><strong>نسخة #${p.versionNum}</strong><span>${esc(p.designerName || '—')} · ${fmtDate(p.receivedAt, true)}</span></div>
-                    ${p.note ? `<div class="note-line">ملاحظة: ${esc(p.note)}</div>` : ''}
+                    <div class="subcard-head">
+                      <strong>نسخة #${p.versionNum}</strong>
+                      <span>${esc(p.designerName || '—')} · ${fmtDate(p.receivedAt, true)}</span>
+                    </div>
+                    ${p.note ? `<div class="note-line"><b>ملاحظة:</b> ${esc(p.note)}</div>` : ''}
                     ${photoGridHtml(patternPhotoMap.get(p.id) ?? [])}
                   </div>`,
                 )
@@ -374,9 +514,12 @@ export class OrderPdfService {
             ? order.samples
                 .map(
                   (s) => `<div class="subcard">
-                    <div class="subcard-head"><strong>محاولة #${s.attemptNum} — ${esc(SAMPLE_STATUS_AR[s.status] ?? s.status)}</strong><span>${fmtDate(s.createdAt)}</span></div>
-                    ${s.note ? `<div class="note-line">ملاحظة الفحص: ${esc(s.note)}</div>` : ''}
-                    ${s.decisionNote ? `<div class="note-line">ملاحظة الزبون: ${esc(s.decisionNote)}</div>` : ''}
+                    <div class="subcard-head">
+                      <strong>محاولة #${s.attemptNum} — ${esc(SAMPLE_STATUS_AR[s.status] ?? s.status)}</strong>
+                      <span>${fmtDate(s.createdAt)}</span>
+                    </div>
+                    ${s.note ? `<div class="note-line"><b>ملاحظة الفحص:</b> ${esc(s.note)}</div>` : ''}
+                    ${s.decisionNote ? `<div class="note-line"><b>ملاحظة الزبون:</b> ${esc(s.decisionNote)}</div>` : ''}
                     ${photoGridHtml(samplePhotoMap.get(s.id) ?? [])}
                   </div>`,
                 )
@@ -385,108 +528,373 @@ export class OrderPdfService {
         } else if (step.type === OrderStepType.CLOTH) {
           body = fabrics.length
             ? fabrics
-                .map(
-                  (f) => `<div class="subcard">
-                    <div class="subcard-head"><strong>${esc(f.material?.name ?? f.customName ?? 'قماش')}</strong><span>${fmtNum(f.quantity)} ${esc(f.unit)}</span></div>
-                    ${f.note ? `<div class="note-line">ملاحظة: ${esc(f.note)}</div>` : ''}
-                    ${photoGridHtml(fabricPhotoMap.get(f.id) ?? [])}
+                .map((f) => {
+                  const totalBd = f.breakdowns.reduce(
+                    (sum, b) => sum + Number(b.quantity || 0),
+                    0,
+                  );
+                  return `<div class="subcard">
+                    <div class="subcard-head">
+                      <strong>${esc(f.material?.name ?? f.customName ?? 'قماش')}</strong>
+                      <span>الإجمالي: <b>${fmtNum(f.quantity)}</b> ${esc(f.unit)}</span>
+                    </div>
+                    ${f.note ? `<div class="note-line"><b>ملاحظة:</b> ${esc(f.note)}</div>` : ''}
+                    ${photoGridHtml(materialPhotoMap.get(f.id) ?? [])}
                     ${
                       f.breakdowns.length
-                        ? `<table><thead><tr><th>اللون</th><th>المقاس</th><th>الكمية</th></tr></thead><tbody>${f.breakdowns
-                            .map(
-                              (b) =>
-                                `<tr><td>${esc(b.color)}</td><td>${esc(b.size || '—')}</td><td>${fmtNum(b.quantity)}</td></tr>`,
-                            )
-                            .join('')}</tbody></table>`
+                        ? `<table>
+                            <thead>
+                              <tr>
+                                <th>اللون</th>
+                                <th class="num">المقاس</th>
+                                <th class="num">الكمية</th>
+                              </tr>
+                            </thead>
+                            <tbody>
+                              ${f.breakdowns
+                                .map(
+                                  (b) =>
+                                    `<tr>
+                                      <td class="color-cell">${esc(b.color)}</td>
+                                      <td class="num">${esc(b.size || '—')}</td>
+                                      <td class="num"><b>${fmtNum(b.quantity)}</b></td>
+                                    </tr>`,
+                                )
+                                .join('')}
+                            </tbody>
+                            <tfoot>
+                              <tr>
+                                <td colspan="2">المجموع</td>
+                                <td class="num">${fmtNum(totalBd)}</td>
+                              </tr>
+                            </tfoot>
+                          </table>`
                         : ''
                     }
-                  </div>`,
-                )
+                  </div>`;
+                })
                 .join('')
             : `<p class="empty">لم يتم إضافة أقمشة لهذا الطلب.</p>`;
         } else if (step.type === OrderStepType.ACCESSORIES) {
           body = accessories.length
             ? accessories
-                .map(
-                  (a) => `<div class="subcard">
-                    <div class="subcard-head"><strong>${esc(a.material?.name ?? a.customName ?? 'إكسسوار')}</strong><span>${fmtNum(a.quantity)} ${esc(a.unit)}</span></div>
-                    ${a.note ? `<div class="note-line">ملاحظة: ${esc(a.note)}</div>` : ''}
+                .map((a) => {
+                  const totalBd = a.breakdowns.reduce(
+                    (sum, b) => sum + Number(b.quantity || 0),
+                    0,
+                  );
+                  return `<div class="subcard">
+                    <div class="subcard-head">
+                      <strong>${esc(a.material?.name ?? a.customName ?? 'إكسسوار')}</strong>
+                      <span>الإجمالي: <b>${fmtNum(a.quantity)}</b> ${esc(a.unit)}</span>
+                    </div>
+                    ${a.note ? `<div class="note-line"><b>ملاحظة:</b> ${esc(a.note)}</div>` : ''}
+                    ${photoGridHtml(materialPhotoMap.get(a.id) ?? [])}
                     ${
                       a.breakdowns.length
-                        ? `<table><thead><tr><th>اللون</th><th>مرتبط بقماش</th><th>الكمية</th></tr></thead><tbody>${a.breakdowns
-                            .map(
-                              (b) =>
-                                `<tr><td>${esc(b.color)}</td><td>${esc(b.clothColor || 'غير مرتبط')}</td><td>${fmtNum(b.quantity)} ${esc(a.unit)}</td></tr>`,
-                            )
-                            .join('')}</tbody></table>`
+                        ? `<table>
+                            <thead>
+                              <tr>
+                                <th>اللون</th>
+                                <th>مرتبط بقماش</th>
+                                <th class="num">الكمية</th>
+                              </tr>
+                            </thead>
+                            <tbody>
+                              ${a.breakdowns
+                                .map(
+                                  (b) =>
+                                    `<tr>
+                                      <td class="color-cell">${esc(b.color)}</td>
+                                      <td class="color-cell">${esc(b.clothColor || 'غير مرتبط')}</td>
+                                      <td class="num"><b>${fmtNum(b.quantity)}</b> ${esc(a.unit)}</td>
+                                    </tr>`,
+                                )
+                                .join('')}
+                            </tbody>
+                            <tfoot>
+                              <tr>
+                                <td colspan="2">المجموع</td>
+                                <td class="num">${fmtNum(totalBd)} ${esc(a.unit)}</td>
+                              </tr>
+                            </tfoot>
+                          </table>`
                         : ''
                     }
-                  </div>`,
-                )
+                  </div>`;
+                })
                 .join('')
             : `<p class="empty">لم يتم إضافة إكسسوارات لهذا الطلب.</p>`;
         } else if (step.type === OrderStepType.CUTTING) {
           body = lineStats.length
-            ? `<table><thead><tr><th>اللون</th><th>المقاس</th><th>المطلوب</th><th>تم قصه</th><th>المتبقي</th><th>معلق/تعديل</th></tr></thead><tbody>${lineStats
-                .map(
-                  (l) =>
-                    `<tr><td>${esc(l.color)}</td><td>${esc(l.size)}</td><td>${l.orderedQty}</td><td>${l.cutQty}</td><td>${l.remainingToCut}</td><td>${l.openHoldQty}</td></tr>`,
-                )
-                .join('')}</tbody></table>`
+            ? `<table>
+                <thead>
+                  <tr>
+                    <th>اللون</th>
+                    <th class="num">مقاس</th>
+                    <th class="num">مطلوب</th>
+                    <th class="num">مقصوص</th>
+                    <th class="num">متبقي</th>
+                    <th class="num">معلق</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  ${lineStats
+                    .map(
+                      (l) => `<tr>
+                        <td class="color-cell">${esc(l.color)}</td>
+                        <td class="num">${esc(l.size)}</td>
+                        <td class="num">${l.orderedQty}</td>
+                        <td class="num num-ok">${l.cutQty}</td>
+                        <td class="num ${l.remainingToCut > 0 ? 'num-wn' : ''}">${l.remainingToCut}</td>
+                        <td class="num ${l.openHoldQty > 0 ? 'num-bad' : ''}">${l.openHoldQty}</td>
+                      </tr>`,
+                    )
+                    .join('')}
+                </tbody>
+                <tfoot>
+                  <tr>
+                    <td colspan="2">الإجمالي</td>
+                    <td class="num">${totalOrdered}</td>
+                    <td class="num">${totalCut}</td>
+                    <td class="num">${Math.max(0, totalOrdered - totalCut)}</td>
+                    <td class="num">${totalOpenHold}</td>
+                  </tr>
+                </tfoot>
+              </table>`
             : `<p class="empty">لا توجد بنود إنتاج بعد.</p>`;
         } else if (step.type === OrderStepType.WORKSHOP) {
           body = allBatches.length
-            ? `<table><thead><tr><th>المشغل</th><th>اللون والمقاس</th><th>مرسل</th><th>مستلم</th><th>أجر القطعة</th></tr></thead><tbody>${allBatches
-                .map((b) => {
-                  const rec = b.receipts.reduce((s, r) => s + r.quantity, 0);
-                  return `<tr><td>${esc(b.workshop.name)}</td><td>${esc(b.orderLine.color)} - ${esc(b.orderLine.size)}</td><td>${b.sentQty}</td><td>${rec}</td><td>${b.ratePerPieceMinor} ل.س</td></tr>`;
-                })
-                .join('')}</tbody></table>`
+            ? `<table>
+                <thead>
+                  <tr>
+                    <th>المشغل</th>
+                    <th>اللون / المقاس</th>
+                    <th class="num">مرسل</th>
+                    <th class="num">مستلم</th>
+                    <th class="num">متبقي</th>
+                    <th class="num">الأجر</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  ${allBatches
+                    .map((b) => {
+                      const rec = b.receipts.reduce(
+                        (s, r) => s + r.quantity,
+                        0,
+                      );
+                      const rem = Math.max(0, b.sentQty - rec);
+                      return `<tr>
+                        <td class="wrap-cell wrap-med">
+                          <b>${esc(b.workshop.name)}</b>
+                          ${b.note?.trim() ? `<div class="cell-sub">${esc(b.note.trim())}</div>` : ''}
+                        </td>
+                        <td>${esc(b.orderLine.color)} · ${esc(b.orderLine.size)}</td>
+                        <td class="num">${b.sentQty}</td>
+                        <td class="num num-ok">${rec}</td>
+                        <td class="num ${rem > 0 ? 'num-wn' : ''}">${rem}</td>
+                        <td class="num">${b.ratePerPieceMinor} ل.س</td>
+                      </tr>`;
+                    })
+                    .join('')}
+                </tbody>
+                <tfoot>
+                  <tr>
+                    <td colspan="2">الإجمالي</td>
+                    <td class="num">${totalWorkshopSent}</td>
+                    <td class="num">${totalWorkshopRec}</td>
+                    <td class="num">${Math.max(0, totalWorkshopSent - totalWorkshopRec)}</td>
+                    <td class="num">—</td>
+                  </tr>
+                </tfoot>
+              </table>`
             : `<p class="empty">لم يتم إرسال دفعات للمشغل بعد.</p>`;
         } else if (
           step.type === OrderStepType.IRONING ||
           step.type === OrderStepType.ACCESSORY_FITTING
         ) {
           const isIron = step.type === OrderStepType.IRONING;
+          const totalDone = isIron ? totalIroned : totalFitted;
           body = lineStats.length
-            ? `<table><thead><tr><th>اللون</th><th>المقاس</th><th>المطلوب</th><th>مستلم من المشغل</th><th>${isIron ? 'مكوي' : 'تم التركيب'}</th></tr></thead><tbody>${lineStats
-                .map(
-                  (l) =>
-                    `<tr><td>${esc(l.color)}</td><td>${esc(l.size)}</td><td>${l.orderedQty}</td><td>${l.workshopReceived}</td><td>${isIron ? l.ironedQty : l.fittedQty}</td></tr>`,
-                )
-                .join('')}</tbody></table>`
+            ? `<table>
+                <thead>
+                  <tr>
+                    <th>اللون</th>
+                    <th class="num">مقاس</th>
+                    <th class="num">مطلوب</th>
+                    <th class="num">من المشغل</th>
+                    <th class="num">${isIron ? 'مكوي' : 'مركّب'}</th>
+                    <th class="num">متبقي</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  ${lineStats
+                    .map((l) => {
+                      const doneVal = isIron ? l.ironedQty : l.fittedQty;
+                      const remVal = isIron
+                        ? l.remainingToIron
+                        : l.remainingToFit;
+                      return `<tr>
+                        <td class="color-cell">${esc(l.color)}</td>
+                        <td class="num">${esc(l.size)}</td>
+                        <td class="num">${l.orderedQty}</td>
+                        <td class="num">${l.workshopReceived}</td>
+                        <td class="num num-ok">${doneVal}</td>
+                        <td class="num ${remVal > 0 ? 'num-wn' : ''}">${remVal}</td>
+                      </tr>`;
+                    })
+                    .join('')}
+                </tbody>
+                <tfoot>
+                  <tr>
+                    <td colspan="2">الإجمالي</td>
+                    <td class="num">${totalOrdered}</td>
+                    <td class="num">${totalWorkshopRec}</td>
+                    <td class="num">${totalDone}</td>
+                    <td class="num">${Math.max(0, totalOrdered - totalDone)}</td>
+                  </tr>
+                </tfoot>
+              </table>`
             : `<p class="empty">لا توجد بيانات قطع بعد.</p>`;
         } else if (step.type === OrderStepType.FINAL_CHECK) {
           body = lineStats.length
-            ? `<table><thead><tr><th>اللون</th><th>المقاس</th><th>المطلوب</th><th>ناجح</th><th>مرفوض</th></tr></thead><tbody>${lineStats
-                .map(
-                  (l) =>
-                    `<tr><td>${esc(l.color)}</td><td>${esc(l.size)}</td><td>${l.orderedQty}</td><td>${l.qcPassed}</td><td>${l.qcRejected}</td></tr>`,
-                )
-                .join('')}</tbody></table>`
+            ? `<table>
+                <thead>
+                  <tr>
+                    <th>اللون</th>
+                    <th class="num">مقاس</th>
+                    <th class="num">مطلوب</th>
+                    <th class="num">ناجح</th>
+                    <th class="num">مرفوض</th>
+                    <th class="num">متبقي</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  ${lineStats
+                    .map(
+                      (l) => `<tr>
+                        <td class="color-cell">${esc(l.color)}</td>
+                        <td class="num">${esc(l.size)}</td>
+                        <td class="num">${l.orderedQty}</td>
+                        <td class="num num-ok">${l.qcPassed}</td>
+                        <td class="num ${l.qcRejected > 0 ? 'num-bad' : ''}">${l.qcRejected}</td>
+                        <td class="num ${l.remainingForQc > 0 ? 'num-wn' : ''}">${l.remainingForQc}</td>
+                      </tr>`,
+                    )
+                    .join('')}
+                </tbody>
+                <tfoot>
+                  <tr>
+                    <td colspan="2">الإجمالي</td>
+                    <td class="num">${totalOrdered}</td>
+                    <td class="num">${totalQcPassed}</td>
+                    <td class="num">${totalQcRejected}</td>
+                    <td class="num">${Math.max(0, totalOrdered - totalQcPassed)}</td>
+                  </tr>
+                </tfoot>
+              </table>`
             : `<p class="empty">لا توجد بيانات فحص بعد.</p>`;
         } else if (step.type === OrderStepType.DELIVERY) {
+          const deliveriesTable =
+            order.deliveries.length > 0
+              ? `<div class="sub-heading">سجل التسليمات (${order.deliveries.length})</div>
+                 <table>
+                   <thead>
+                     <tr>
+                       <th>التاريخ</th>
+                       <th>القطع المسلمة</th>
+                       <th>ملاحظة</th>
+                     </tr>
+                   </thead>
+                   <tbody>
+                     ${order.deliveries
+                       .map((d) => {
+                         const itemsText = d.items
+                           .map((it) => {
+                             const ln = lineMap.get(it.orderLineId);
+                             return ln
+                               ? `${esc(ln.color)} (${esc(ln.size)}): <b>${it.quantity}</b>`
+                               : `${it.quantity} قطعة`;
+                           })
+                           .join('، ');
+                         return `<tr>
+                           <td>${fmtDate(d.createdAt, true)}</td>
+                           <td class="wrap-cell wrap-wide">${itemsText}</td>
+                           <td class="wrap-cell wrap-med">${esc(d.note || '—')}</td>
+                         </tr>`;
+                       })
+                       .join('')}
+                   </tbody>
+                 </table>`
+              : '';
+
           const returnsTable =
             order.returns.length > 0
-              ? `<div class="sub-heading">المرتجعات (${order.returns.length})</div><table><thead><tr><th>التاريخ</th><th>البنود</th><th>السبب</th></tr></thead><tbody>${order.returns
-                  .map((r) => {
-                    const itemsText = r.items
-                      .map((it) => {
-                        const ln = lineMap.get(it.orderLineId);
-                        return `${ln ? `${esc(ln.color)} (${esc(ln.size)})` : 'بند'}: ${it.quantity} (${esc(DISPOSITION_AR[it.disposition])})`;
-                      })
-                      .join('، ');
-                    return `<tr><td>${fmtDate(r.createdAt, true)}</td><td>${itemsText}</td><td>${esc(r.reason || '—')}</td></tr>`;
-                  })
-                  .join('')}</tbody></table>`
+              ? `<div class="sub-heading">سجل المرتجعات (${order.returns.length})</div>
+                 <table>
+                   <thead>
+                     <tr>
+                       <th>التاريخ</th>
+                       <th>البنود</th>
+                       <th>السبب</th>
+                     </tr>
+                   </thead>
+                   <tbody>
+                     ${order.returns
+                       .map((r) => {
+                         const itemsText = r.items
+                           .map((it) => {
+                             const ln = lineMap.get(it.orderLineId);
+                             return `${ln ? `${esc(ln.color)} (${esc(ln.size)})` : 'بند'}: <b>${it.quantity}</b> (${esc(DISPOSITION_AR[it.disposition])})`;
+                           })
+                           .join('، ');
+                         return `<tr>
+                           <td>${fmtDate(r.createdAt, true)}</td>
+                           <td class="wrap-cell wrap-wide">${itemsText}</td>
+                           <td class="wrap-cell wrap-med">${esc(r.reason || '—')}</td>
+                         </tr>`;
+                       })
+                       .join('')}
+                   </tbody>
+                 </table>`
               : '';
+
           body = lineStats.length
-            ? `<table><thead><tr><th>اللون</th><th>المقاس</th><th>المطلوب</th><th>مسلّم</th><th>مرتجع</th></tr></thead><tbody>${lineStats
-                .map(
-                  (l) =>
-                    `<tr><td>${esc(l.color)}</td><td>${esc(l.size)}</td><td>${l.orderedQty}</td><td>${l.deliveredQty}</td><td>${l.returnedQty}</td></tr>`,
-                )
-                .join('')}</tbody></table>${returnsTable}`
+            ? `<table>
+                <thead>
+                  <tr>
+                    <th>اللون</th>
+                    <th class="num">مقاس</th>
+                    <th class="num">مطلوب</th>
+                    <th class="num">مسلّم</th>
+                    <th class="num">متبقي</th>
+                    <th class="num">مرتجع</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  ${lineStats
+                    .map(
+                      (l) => `<tr>
+                        <td class="color-cell">${esc(l.color)}</td>
+                        <td class="num">${esc(l.size)}</td>
+                        <td class="num">${l.orderedQty}</td>
+                        <td class="num num-ok">${l.deliveredQty}</td>
+                        <td class="num ${l.remainingToDeliver > 0 ? 'num-wn' : ''}">${l.remainingToDeliver}</td>
+                        <td class="num ${l.returnedQty > 0 ? 'num-bad' : ''}">${l.returnedQty}</td>
+                      </tr>`,
+                    )
+                    .join('')}
+                </tbody>
+                <tfoot>
+                  <tr>
+                    <td colspan="2">الإجمالي</td>
+                    <td class="num">${totalOrdered}</td>
+                    <td class="num">${totalDelivered}</td>
+                    <td class="num">${Math.max(0, totalOrdered - totalDelivered)}</td>
+                    <td class="num">${totalReturned}</td>
+                  </tr>
+                </tfoot>
+              </table>${deliveriesTable}${returnsTable}`
             : `<p class="empty">لا توجد بيانات تسليم بعد.</p>`;
         }
 
@@ -495,7 +903,7 @@ export class OrderPdfService {
           ? `<div class="rework-box">${stageHolds
               .map(
                 (h) =>
-                  `<div>• <b>${esc(h.orderLine.color)} (${esc(h.orderLine.size)})</b> — ${h.quantity} قطعة: ${esc(h.reason)}</div>`,
+                  `<div class="rework-line">• <b>${esc(h.orderLine.color)} (${esc(h.orderLine.size)})</b> — ${h.quantity} قطعة: ${esc(h.reason)}</div>`,
               )
               .join('')}</div>`
           : '';
@@ -505,6 +913,7 @@ export class OrderPdfService {
             <h2>${idx + 1}. ${esc(STEP_LABELS[step.type])}</h2>
             <span class="pill ${statusPillClass(step.status)}">${esc(STATUS_LABELS[step.status])}</span>
           </div>
+          ${progress ? renderProgressStrip(progress) : ''}
           ${step.note?.trim() ? `<div class="step-note"><b>ملاحظة المرحلة:</b> ${esc(step.note.trim())}</div>` : ''}
           ${stageHoldsHtml}
           <div class="section-body">${body}</div>
@@ -517,43 +926,243 @@ export class OrderPdfService {
 <head>
   <meta charset="utf-8" />
   <style>
-    @page { size: A4; margin: 14mm; }
+    @page { size: A4; margin: 0; }
     * { box-sizing: border-box; }
-    body { margin: 0; font-family: "Cairo", "Segoe UI", Tahoma, Arial, sans-serif; color: #0F1A2F; background: #FFF; font-size: 11px; line-height: 1.5; direction: rtl; }
-    .header { border: 1px solid #CFDDF0; border-top: 4px solid #1D4ED8; border-radius: 10px; padding: 14px; background: #F8F9FD; margin-bottom: 12px; }
-    .header-top { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 8px; }
-    .order-num { font-size: 17px; font-weight: 800; color: #1D4ED8; margin: 0; }
-    .order-title { font-size: 13px; font-weight: 700; margin-top: 2px; }
+    body {
+      margin: 0;
+      font-family: "Cairo", "Segoe UI", Tahoma, Arial, sans-serif;
+      color: #0F1A2F;
+      background: #FFF;
+      font-size: 13px;
+      line-height: 1.5;
+      direction: rtl;
+    }
+    .header {
+      border: 1px solid #CFDDF0;
+      border-top: 4px solid #1D4ED8;
+      border-radius: 10px;
+      padding: 12px 14px;
+      background: #F8F9FD;
+      margin-bottom: 12px;
+      break-inside: avoid;
+    }
+    .header-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 10px;
+      margin-bottom: 8px;
+    }
+    .order-num { font-size: 19px; font-weight: 800; color: #1D4ED8; margin: 0; }
+    .order-title { font-size: 14px; font-weight: 700; margin-top: 2px; }
+    .export-date { font-size: 11px; color: #6B7A8F; white-space: nowrap; }
     .info-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
     .info-box { background: #FFF; border: 1px solid #CFDDF0; border-radius: 8px; padding: 7px 10px; }
-    .info-label { font-size: 9.5px; color: #6B7A8F; display: block; }
-    .info-val { font-size: 12px; font-weight: 700; }
-    .order-note { margin-top: 8px; padding: 7px 10px; background: #FFF; border-right: 3px solid #1D4ED8; border-radius: 6px; color: #4F6178; }
-    .section { border: 1px solid #CFDDF0; border-radius: 10px; margin-bottom: 10px; overflow: hidden; page-break-inside: avoid; break-inside: avoid; }
+    .info-label { font-size: 10.5px; color: #6B7A8F; display: block; }
+    .info-val { font-size: 13px; font-weight: 700; }
+    .order-note {
+      margin-top: 8px;
+      padding: 7px 10px;
+      background: #FFF;
+      border-right: 3px solid #1D4ED8;
+      border-radius: 6px;
+      color: #4F6178;
+      overflow-wrap: anywhere;
+      word-break: break-word;
+    }
+    .section {
+      border: 1px solid #CFDDF0;
+      border-radius: 10px;
+      margin-bottom: 12px;
+      overflow: hidden;
+    }
     .hold-section { border-color: #C81E1E; }
     .hold-section .section-head { background: #F8E4E4; color: #9F1D25; }
-    .section-head { display: flex; justify-content: space-between; align-items: center; padding: 8px 12px; background: #DBEAFF; border-bottom: 1px solid #CFDDF0; }
-    .section-head h2 { margin: 0; font-size: 12.5px; font-weight: 700; }
+    .section-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      padding: 8px 12px;
+      background: #DBEAFF;
+      border-bottom: 1px solid #CFDDF0;
+      break-after: avoid;
+      page-break-after: avoid;
+    }
+    .section-head h2 { margin: 0; font-size: 14.5px; font-weight: 800; }
+    .step-progress {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 8px;
+      padding: 7px 12px;
+      background: #F8F9FD;
+      border-bottom: 1px solid #E2EAF5;
+      break-inside: avoid;
+      break-after: avoid;
+    }
+    .progress-stats {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      align-items: center;
+    }
+    .stat-chip {
+      font-size: 12px;
+      padding: 2px 8px;
+      border-radius: 6px;
+      background: #FFF;
+      border: 1px solid #CFDDF0;
+      color: #334155;
+      font-variant-numeric: tabular-nums;
+    }
+    .stat-done { background: #E2F3EB; border-color: #B7E4CE; color: #0B6B3B; }
+    .stat-rem { background: #FFF1E3; border-color: #F6D2AE; color: #9A4A00; }
+    .stat-total { background: #EEF4FF; border-color: #C7D8FA; color: #1D4ED8; }
+    .stat-extra { background: #FFF; border-color: #D8E1EE; color: #4F6178; }
+    .progress-bar-wrap {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      min-width: 115px;
+    }
+    .progress-bar-track {
+      flex: 1;
+      height: 7px;
+      background: #E2EAF5;
+      border-radius: 999px;
+      overflow: hidden;
+    }
+    .progress-bar-fill {
+      height: 100%;
+      background: #1D4ED8;
+      border-radius: 999px;
+    }
+    .progress-bar-fill.fill-ok { background: #0F9D58; }
+    .progress-pct {
+      font-size: 12px;
+      font-weight: 800;
+      color: #1D4ED8;
+      min-width: 34px;
+      text-align: left;
+      font-variant-numeric: tabular-nums;
+    }
     .section-body { padding: 10px 12px; }
-    .pill { padding: 2px 9px; border-radius: 999px; font-size: 10px; font-weight: 700; }
+    .pill { padding: 2px 10px; border-radius: 999px; font-size: 11px; font-weight: 700; white-space: nowrap; }
     .pill-ok { background: #E2F3EB; color: #0F9D58; }
     .pill-wn { background: #FFF1E3; color: #b55b00; }
     .pill-bad { background: #F8E4E4; color: #9F1D25; }
     .pill-muted { background: #FFF; color: #6B7A8F; border: 1px solid #CFDDF0; }
-    .step-note { margin: 8px 12px 0; padding: 6px 10px; background: #F8F9FD; border-radius: 6px; color: #4F6178; }
-    .rework-box { margin: 8px 12px 0; padding: 8px 10px; background: #F8E4E4; border-radius: 6px; color: #9F1D25; }
-    .subcard { border: 1px solid #E9EEF5; border-radius: 8px; padding: 8px; margin-bottom: 8px; page-break-inside: avoid; break-inside: avoid; }
+    .step-note {
+      margin: 8px 12px 0;
+      padding: 6px 10px;
+      background: #F8F9FD;
+      border-radius: 6px;
+      color: #334155;
+      overflow-wrap: anywhere;
+      word-break: break-word;
+    }
+    .rework-box {
+      margin: 8px 12px 0;
+      padding: 7px 10px;
+      background: #F8E4E4;
+      border-radius: 6px;
+      color: #9F1D25;
+      break-inside: avoid;
+    }
+    .rework-line {
+      overflow-wrap: anywhere;
+      word-break: break-word;
+      margin-bottom: 2px;
+    }
+    .rework-line:last-child { margin-bottom: 0; }
+    .subcard {
+      border: 1px solid #E2EAF5;
+      border-radius: 8px;
+      padding: 8px 10px;
+      margin-bottom: 8px;
+      break-inside: avoid;
+    }
     .subcard:last-child { margin-bottom: 0; }
-    .subcard-head { display: flex; justify-content: space-between; margin-bottom: 4px; }
-    .note-line { color: #6B7A8F; margin-bottom: 4px; }
-    .sub-heading { font-weight: 700; color: #4F6178; margin: 10px 0 4px; }
+    .subcard-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 4px;
+      font-size: 13px;
+    }
+    .note-line {
+      color: #4F6178;
+      margin-bottom: 5px;
+      overflow-wrap: anywhere;
+      word-break: break-word;
+    }
+    .sub-heading { font-weight: 700; font-size: 12.5px; color: #334155; margin: 10px 0 5px; }
     .photo-grid { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0; }
     .photo-item { width: 96px; height: 80px; border: 1px solid #CFDDF0; border-radius: 6px; overflow: hidden; }
     .photo-item img { width: 100%; height: 100%; object-fit: cover; }
-    table { width: 100%; border-collapse: collapse; margin-top: 4px; font-size: 10.5px; }
-    th, td { border: 1px solid #CFDDF0; padding: 5px 7px; text-align: right; }
-    th { background: #F8F9FD; color: #4F6178; font-weight: 700; }
-    .empty { margin: 0; color: #6B7A8F; }
+
+    /* Shrink-to-fit tables: cells take only the space needed for their content */
+    table {
+      width: auto;
+      max-width: 100%;
+      table-layout: auto;
+      border-collapse: collapse;
+      margin-top: 4px;
+      font-size: 12.5px;
+    }
+    thead { display: table-header-group; }
+    tr { break-inside: avoid; page-break-inside: avoid; }
+    th, td {
+      border: 1px solid #CFDDF0;
+      padding: 5px 9px;
+      text-align: right;
+      vertical-align: top;
+      white-space: nowrap;
+    }
+    th {
+      background: #F1F5FB;
+      color: #334155;
+      font-weight: 800;
+      font-size: 11.5px;
+    }
+    tbody tr:nth-child(even) { background: #FAFBFD; }
+    tfoot td {
+      background: #EEF4FF;
+      font-weight: 800;
+      color: #0F1A2F;
+      border-top: 2px solid #B7CBE8;
+    }
+    .num {
+      text-align: center;
+      font-variant-numeric: tabular-nums;
+    }
+    .num-ok { color: #0F9D58; font-weight: 700; }
+    .num-wn { color: #b55b00; font-weight: 700; }
+    .num-bad { color: #C81E1E; font-weight: 700; }
+    .color-cell {
+      white-space: normal;
+      max-width: 110px;
+      overflow-wrap: break-word;
+      word-break: break-word;
+    }
+    .wrap-cell {
+      white-space: normal;
+      line-height: 1.45;
+      overflow-wrap: break-word;
+      word-break: break-word;
+    }
+    .wrap-med { max-width: 190px; }
+    .wrap-wide { max-width: 240px; }
+    .cell-sub {
+      margin-top: 2px;
+      font-size: 11.5px;
+      color: #6B7A8F;
+      line-height: 1.4;
+    }
+    .empty { margin: 0; color: #6B7A8F; font-size: 12.5px; }
   </style>
 </head>
 <body>
@@ -563,12 +1172,12 @@ export class OrderPdfService {
         <h1 class="order-num">تقرير الطلب ${esc(order.orderNumber)}</h1>
         <div class="order-title">${esc(order.title || 'بدون عنوان')}</div>
       </div>
-      <div style="font-size:10px;color:#6B7A8F;">تاريخ التصدير: ${fmtDate(new Date(), true)}</div>
+      <div class="export-date">تاريخ التصدير: ${fmtDate(new Date(), true)}</div>
     </div>
     <div class="info-grid">
       <div class="info-box"><span class="info-label">الزبون</span><span class="info-val">${esc(order.customer.name)}</span></div>
       <div class="info-box"><span class="info-label">تاريخ الإنشاء</span><span class="info-val">${fmtDate(order.createdAt)}</span></div>
-      <div class="info-box"><span class="info-label">الإنجاز</span><span class="info-val">${doneSteps}/${order.steps.length} مراحل · ${totalOrdered} قطعة (مقصوص: ${totalCut})</span></div>
+      <div class="info-box"><span class="info-label">الإنجاز العام</span><span class="info-val">${doneSteps}/${order.steps.length} مراحل · ${totalOrdered} قطعة</span></div>
     </div>
     ${order.note?.trim() ? `<div class="order-note"><b>ملاحظات الطلب:</b> ${esc(order.note.trim())}</div>` : ''}
   </header>
@@ -588,11 +1197,9 @@ export class OrderPdfService {
       const pdfBytes = await page.pdf({
         format: 'A4',
         printBackground: true,
-        margin: { top: '12mm', bottom: '12mm', left: '12mm', right: '12mm' },
+        margin: { top: '8mm', bottom: '8mm', left: '8mm', right: '8mm' },
       });
 
-      // Derive a user-friendly file base name from the order title/note,
-      // falling back to the order number if neither is set.
       const fileBaseName = this.toSafeFileName(
         order.title || order.note,
         order.orderNumber,

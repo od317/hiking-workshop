@@ -36,8 +36,6 @@ if (
   UIManager.setLayoutAnimationEnabledExperimental(true);
 }
 
-type FilterMode = "all" | "todo" | "done";
-
 const RING_SIZE = 66;
 const RING_STROKE = 6;
 const RING_HALF = RING_SIZE / 2;
@@ -187,10 +185,8 @@ function StationOrderRow({
   const pct = row.total > 0 ? Math.min(100, (row.done / row.total) * 100) : 0;
 
   const hasExtraTags =
-    Boolean(!row.isDone && (row.late || row.due || row.hold)) ||
-    Boolean(row.who);
+    Boolean(row.late || row.due || row.hold) || Boolean(row.who);
 
-  // Resolve the uploaded order image (if any); fall back to the emoji thumb.
   const resolvedUri = row.imageUrl
     ? row.imageUrl.startsWith("http")
       ? row.imageUrl
@@ -198,7 +194,7 @@ function StationOrderRow({
     : null;
 
   return (
-    <View style={[styles.rowCard, row.isDone && styles.rowCardDone]}>
+    <View style={styles.rowCard}>
       {/* Right side in RTL: order photo or fallback emoji */}
       <View style={styles.rowThumb}>
         {resolvedUri ? (
@@ -215,7 +211,7 @@ function StationOrderRow({
       {/* Center: order number + status pill, title/note, optional progress/tags */}
       <View style={styles.rowMain}>
         <View style={styles.rowTitleLine}>
-          <Text style={[styles.rowOrderNum, row.isDone && styles.rowMutedText]}>
+          <Text style={styles.rowOrderNum}>
             {formatOrderNumber(row.orderNumber)}
           </Text>
 
@@ -226,15 +222,15 @@ function StationOrderRow({
           </View>
         </View>
 
-        {row.title || row.note ? (
-          <Text style={styles.rowSub} numberOfLines={1}>
-            {[row.title, !row.isDone && !isQty ? row.note : null]
-              .filter(Boolean)
-              .join(" · ")}
-          </Text>
+        {row.title ? (
+          <Text style={styles.rowOrderTitle}>{row.title}</Text>
         ) : null}
 
-        {isQty && !row.isDone ? (
+        {!isQty && row.note ? (
+          <Text style={styles.rowSub}>{row.note}</Text>
+        ) : null}
+
+        {isQty ? (
           <>
             <Text style={styles.rowSub}>
               باقي <Text style={styles.rowSubWarnNum}>{row.left}</Text> قطعة{" "}
@@ -253,7 +249,7 @@ function StationOrderRow({
 
         {hasExtraTags ? (
           <View style={styles.tagsRow}>
-            {!row.isDone && row.late ? (
+            {row.late ? (
               <View style={[styles.tag, styles.tagBad]}>
                 <Ionicons
                   name="warning-outline"
@@ -264,7 +260,7 @@ function StationOrderRow({
                   متأخر{row.due ? ` · كان ${row.due}` : ""}
                 </Text>
               </View>
-            ) : !row.isDone && row.due ? (
+            ) : row.due ? (
               <View style={styles.tag}>
                 <Ionicons
                   name="time-outline"
@@ -275,7 +271,7 @@ function StationOrderRow({
               </View>
             ) : null}
 
-            {!row.isDone && row.hold ? (
+            {row.hold ? (
               <View style={[styles.tag, styles.tagBad]}>
                 <Ionicons
                   name="warning-outline"
@@ -330,7 +326,6 @@ export function TodayWorkView({
   onRefresh: () => void;
 }) {
   const router = useRouter();
-  const [filter, setFilter] = useState<FilterMode>("all");
   const [openKeys, setOpenKeys] = useState<Set<StationKey>>(new Set());
   const [initialized, setInitialized] = useState(false);
 
@@ -361,8 +356,6 @@ export function TodayWorkView({
     let doneQty = 0;
     let alerts = 0;
     let activeStations = 0;
-    let allRows = 0;
-    let doneRows = 0;
 
     for (const s of stations) {
       if (s.kind === "qty") {
@@ -371,8 +364,6 @@ export function TodayWorkView({
       }
       alerts += s.alertCount;
       if (s.state === "idle" || s.state === "warn") activeStations++;
-      allRows += s.rows.length;
-      doneRows += s.rows.filter((r) => r.isDone).length;
     }
 
     const pct = totalQty > 0 ? Math.round((doneQty / totalQty) * 100) : 0;
@@ -384,36 +375,19 @@ export function TodayWorkView({
       pct,
       alerts,
       activeStations,
-      counts: {
-        all: allRows,
-        todo: allRows - doneRows,
-        done: doneRows,
-      },
     };
   }, [stations]);
 
-  const visibleStations = useMemo(() => {
+  const pendingStations = useMemo(() => {
     return stations
-      .map((s) => {
-        const pend = s.rows.filter((r) => !r.isDone);
-        const done = s.rows.filter((r) => r.isDone);
-        const showP = filter !== "done" ? pend : [];
-        const showD = filter !== "todo" ? done : [];
-        return { station: s, showP, showD };
-      })
-      .filter(({ station, showP, showD }) => {
-        if (station.state === "empty") return filter === "all";
-        return showP.length > 0 || showD.length > 0;
-      });
-  }, [stations, filter]);
+      .map((s) => ({
+        station: s,
+        todoRows: s.rows.filter((r) => !r.isDone),
+      }))
+      .filter(({ todoRows }) => todoRows.length > 0);
+  }, [stations]);
 
   const todayLabel = useMemo(() => formatArabicToday(), []);
-
-  const FILTER_TABS: { key: FilterMode; label: string }[] = [
-    { key: "all", label: "الكل" },
-    { key: "todo", label: "المتبقي" },
-    { key: "done", label: "المنجز" },
-  ];
 
   return (
     <ScrollView
@@ -465,34 +439,12 @@ export function TodayWorkView({
         </View>
       </View>
 
-      {/* 3-Way Segmented Filter */}
-      <View style={styles.segWrap}>
-        {FILTER_TABS.map((tab) => {
-          const active = filter === tab.key;
-          return (
-            <Pressable
-              key={tab.key}
-              style={[styles.segBtn, active && styles.segBtnActive]}
-              onPress={() => setFilter(tab.key)}
-            >
-              <Text style={[styles.segLabel, active && styles.segLabelActive]}>
-                {tab.label}
-              </Text>
-              <Text style={[styles.segCount, active && styles.segCountActive]}>
-                {summary.counts[tab.key]}
-              </Text>
-            </Pressable>
-          );
-        })}
-      </View>
-
-      {/* Stations List */}
-      {visibleStations.length === 0 ? (
-        <Text style={styles.emptyState}>لا توجد عناصر في هذا العرض</Text>
+      {/* Stations List (Pending items only) */}
+      {pendingStations.length === 0 ? (
+        <Text style={styles.emptyState}>لا توجد مهام متبقية اليوم</Text>
       ) : (
-        visibleStations.map(({ station, showP, showD }) => {
-          const isEmpty = station.state === "empty";
-          const isOpen = !isEmpty && openKeys.has(station.key);
+        pendingStations.map(({ station, todoRows }) => {
+          const isOpen = openKeys.has(station.key);
           const theme = stationTheme(station.state);
           const barPct =
             station.total > 0
@@ -503,7 +455,6 @@ export function TodayWorkView({
             <View key={station.key} style={styles.stationCard}>
               <Pressable
                 style={styles.stationHead}
-                disabled={isEmpty}
                 onPress={() => toggleStation(station.key)}
               >
                 <View
@@ -520,13 +471,7 @@ export function TodayWorkView({
                 </View>
 
                 <View style={styles.stationTitleCol}>
-                  <Text
-                    style={[
-                      styles.stationTitle,
-                      isEmpty && styles.stationTitleEmpty,
-                    ]}
-                    numberOfLines={1}
-                  >
+                  <Text style={styles.stationTitle} numberOfLines={1}>
                     {station.name}
                   </Text>
                   <Text style={styles.stationMeta} numberOfLines={1}>
@@ -534,89 +479,54 @@ export function TodayWorkView({
                   </Text>
                 </View>
 
-                {!isEmpty ? (
-                  <>
-                    <View style={styles.stationCountCol}>
-                      <View style={styles.ltrFractionRow}>
-                        <Text style={styles.stationCountDone}>
-                          {station.done}
-                        </Text>
-                        <Text style={styles.stationCountTotal}>
-                          /{station.total}
-                        </Text>
-                      </View>
-                      <Text style={styles.stationCountUnit}>
-                        {station.kind === "qty" ? "قطعة" : "مهام"}
-                      </Text>
-                    </View>
+                <View style={styles.stationCountCol}>
+                  <View style={styles.ltrFractionRow}>
+                    <Text style={styles.stationCountDone}>{station.done}</Text>
+                    <Text style={styles.stationCountTotal}>
+                      /{station.total}
+                    </Text>
+                  </View>
+                  <Text style={styles.stationCountUnit}>
+                    {station.kind === "qty" ? "قطعة" : "مهام"}
+                  </Text>
+                </View>
 
-                    <Ionicons
-                      name={isOpen ? "chevron-up" : "chevron-down"}
-                      size={18}
-                      color={colors.textMuted}
-                    />
-                  </>
-                ) : null}
+                <Ionicons
+                  name={isOpen ? "chevron-up" : "chevron-down"}
+                  size={18}
+                  color={colors.textMuted}
+                />
               </Pressable>
 
-              {!isEmpty ? (
-                <View style={styles.stationBarTrack}>
-                  <View
-                    style={[
-                      styles.stationBarFill,
-                      { width: `${barPct}%`, backgroundColor: theme.barColor },
-                    ]}
-                  />
-                </View>
-              ) : null}
+              <View style={styles.stationBarTrack}>
+                <View
+                  style={[
+                    styles.stationBarFill,
+                    { width: `${barPct}%`, backgroundColor: theme.barColor },
+                  ]}
+                />
+              </View>
 
               {isOpen ? (
                 <View style={styles.stationBody}>
-                  {showP.length > 0 ? (
-                    <>
-                      <View style={styles.groupLabelRow}>
-                        <Text style={styles.groupLabelText}>المتبقي</Text>
-                        <View style={styles.groupCountPill}>
-                          <Text style={styles.groupCountText}>
-                            {showP.length}
-                          </Text>
-                        </View>
-                      </View>
-                      {showP.map((row) => (
-                        <StationOrderRow
-                          key={`${station.key}-p-${row.orderId}`}
-                          station={station}
-                          row={row}
-                          onOpen={(orderId) =>
-                            router.push(`/(app)/orders/${orderId}`)
-                          }
-                        />
-                      ))}
-                    </>
-                  ) : null}
-
-                  {showD.length > 0 ? (
-                    <>
-                      <View style={styles.groupLabelRow}>
-                        <Text style={styles.groupLabelText}>تم اليوم</Text>
-                        <View style={styles.groupCountPill}>
-                          <Text style={styles.groupCountText}>
-                            {showD.length}
-                          </Text>
-                        </View>
-                      </View>
-                      {showD.map((row) => (
-                        <StationOrderRow
-                          key={`${station.key}-d-${row.orderId}`}
-                          station={station}
-                          row={row}
-                          onOpen={(orderId) =>
-                            router.push(`/(app)/orders/${orderId}`)
-                          }
-                        />
-                      ))}
-                    </>
-                  ) : null}
+                  <View style={styles.groupLabelRow}>
+                    <Text style={styles.groupLabelText}>المتبقي</Text>
+                    <View style={styles.groupCountPill}>
+                      <Text style={styles.groupCountText}>
+                        {todoRows.length}
+                      </Text>
+                    </View>
+                  </View>
+                  {todoRows.map((row) => (
+                    <StationOrderRow
+                      key={`${station.key}-p-${row.orderId}`}
+                      station={station}
+                      row={row}
+                      onOpen={(orderId) =>
+                        router.push(`/(app)/orders/${orderId}`)
+                      }
+                    />
+                  ))}
                 </View>
               ) : null}
             </View>

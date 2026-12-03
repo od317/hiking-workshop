@@ -22,6 +22,7 @@ import { pickPhoto } from "@/lib/pick-photo";
 import { uploadAttachment } from "@/lib/upload-attachment";
 import { styles } from "@/styles/new-order.styles";
 import { colors } from "@/styles/theme";
+import { KeyboardBottomBar } from "@/components/keyboard-bottom-bar";
 
 const MAX_PHOTOS = 10;
 const SCREEN_PADDING = 16;
@@ -286,19 +287,7 @@ export default function NewOrderScreen() {
       </ScrollView>
 
       {/* BOTTOM BAR */}
-      <View
-        style={[
-          styles.bottomBar,
-          { paddingBottom: Math.max(insets.bottom, 12) },
-        ]}
-      >
-        <Pressable
-          style={styles.cancelBtn}
-          disabled={createOrder.isPending}
-          onPress={() => router.back()}
-        >
-          <Ionicons name="close" size={22} color="#1f2937" />
-        </Pressable>
+      <KeyboardBottomBar style={styles.bottomBar}>
         <Pressable
           style={[
             styles.createBtn,
@@ -308,12 +297,19 @@ export default function NewOrderScreen() {
           onPress={() => createOrder.mutate()}
         >
           {createOrder.isPending ? (
-            <ActivityIndicator color="#fff" />
+            <ActivityIndicator color={colors.onPrimary} />
           ) : (
             <Text style={styles.createText}>إنشاء الطلب</Text>
           )}
         </Pressable>
-      </View>
+        <Pressable
+          style={styles.cancelBtn}
+          disabled={createOrder.isPending}
+          onPress={() => router.back()}
+        >
+          <Ionicons name="close" size={22} color={colors.textPrimary} />
+        </Pressable>
+      </KeyboardBottomBar>
     </View>
   );
 }

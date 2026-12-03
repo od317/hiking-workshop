@@ -51,6 +51,7 @@ export function StepFlowBar({
   const insets = useSafeAreaInsets();
 
   const [carryOpen, setCarryOpen] = useState(true);
+  const [reworkOpen, setReworkOpen] = useState(false);
   const [resolvingId, setResolvingId] = useState<string | null>(null);
   const [resolutionNote, setResolutionNote] = useState("");
 
@@ -272,98 +273,112 @@ export function StepFlowBar({
       {/* 2. Incoming Send-Back / Rework Tickets for THIS Step */}
       {incomingReworks.length > 0 ? (
         <View style={styles.reworkSection}>
-          <View style={styles.reworkHeader}>
+          <Pressable
+            style={[styles.reworkHeader, { justifyContent: "space-between" }]}
+            onPress={() => setReworkOpen((v) => !v)}
+          >
+            <View style={styles.carryHeaderMain}>
+              <Ionicons
+                name="return-up-back-outline"
+                size={16}
+                color={colors.dangerText}
+              />
+              <Text style={styles.reworkHeaderTitle}>
+                قطع مرتجعة للتعديل في هذه المرحلة ({incomingReworks.length})
+              </Text>
+            </View>
             <Ionicons
-              name="return-up-back-outline"
+              name={reworkOpen ? "chevron-up" : "chevron-down"}
               size={16}
               color={colors.dangerText}
             />
-            <Text style={styles.reworkHeaderTitle}>
-              قطع مرتجعة للتعديل في هذه المرحلة ({incomingReworks.length})
-            </Text>
-          </View>
+          </Pressable>
 
-          {incomingReworks.map((h) => {
-            const isResolving = resolvingId === h.id;
-            return (
-              <View key={h.id} style={styles.reworkCard}>
-                <View style={styles.reworkTopRow}>
-                  <View style={styles.reworkLineInfo}>
-                    <View
-                      style={[
-                        styles.dot,
-                        { backgroundColor: colorDot(h.orderLine.color) },
-                      ]}
-                    />
-                    <Text style={styles.reworkLineText} numberOfLines={1}>
-                      {h.orderLine.color} - مقاس {h.orderLine.size}
-                    </Text>
+          {reworkOpen
+            ? incomingReworks.map((h) => {
+                const isResolving = resolvingId === h.id;
+                return (
+                  <View key={h.id} style={styles.reworkCard}>
+                    <View style={styles.reworkTopRow}>
+                      <View style={styles.reworkLineInfo}>
+                        <View
+                          style={[
+                            styles.dot,
+                            { backgroundColor: colorDot(h.orderLine.color) },
+                          ]}
+                        />
+                        <Text style={styles.reworkLineText} numberOfLines={1}>
+                          {h.orderLine.color} - مقاس {h.orderLine.size}
+                        </Text>
+                      </View>
+
+                      <View style={styles.qtyBadge}>
+                        <Text style={styles.qtyBadgeText}>
+                          {h.quantity} قطعة
+                        </Text>
+                      </View>
+                    </View>
+
+                    {h.fromStage ? (
+                      <Text style={styles.reworkFromText}>
+                        مرجعة من مرحلة: {STEP_LABELS[h.fromStage]}
+                      </Text>
+                    ) : null}
+
+                    <View style={styles.reworkNoteBox}>
+                      <Text style={styles.reworkNoteText}>{h.reason}</Text>
+                    </View>
+
+                    {isResolving ? (
+                      <View style={styles.resolveRow}>
+                        <TextInput
+                          style={styles.resolveInput}
+                          placeholder="ملاحظة الحل (اختياري)..."
+                          placeholderTextColor={colors.textMuted}
+                          value={resolutionNote}
+                          onChangeText={setResolutionNote}
+                          textAlign="right"
+                        />
+                        <Pressable
+                          style={[
+                            styles.resolveBtn,
+                            resolveRework.isPending && { opacity: 0.5 },
+                          ]}
+                          disabled={resolveRework.isPending}
+                          onPress={() => resolveRework.mutate(h.id)}
+                        >
+                          <Text style={styles.resolveBtnText}>تأكيد</Text>
+                        </Pressable>
+                        <Pressable
+                          style={styles.resolveCancelBtn}
+                          onPress={() => {
+                            setResolvingId(null);
+                            setResolutionNote("");
+                          }}
+                        >
+                          <Text style={styles.resolveCancelText}>إلغاء</Text>
+                        </Pressable>
+                      </View>
+                    ) : (
+                      <Pressable
+                        style={styles.resolveBtn}
+                        onPress={() => {
+                          setResolutionNote("");
+                          setResolvingId(h.id);
+                        }}
+                      >
+                        <Ionicons
+                          name="checkmark-circle-outline"
+                          size={15}
+                          color={colors.onPrimary}
+                        />
+                        <Text style={styles.resolveBtnText}>تمت المعالجة</Text>
+                      </Pressable>
+                    )}
                   </View>
-
-                  <View style={styles.qtyBadge}>
-                    <Text style={styles.qtyBadgeText}>{h.quantity} قطعة</Text>
-                  </View>
-                </View>
-
-                {h.fromStage ? (
-                  <Text style={styles.reworkFromText}>
-                    مرجعة من مرحلة: {STEP_LABELS[h.fromStage]}
-                  </Text>
-                ) : null}
-
-                <View style={styles.reworkNoteBox}>
-                  <Text style={styles.reworkNoteText}>{h.reason}</Text>
-                </View>
-
-                {isResolving ? (
-                  <View style={styles.resolveRow}>
-                    <TextInput
-                      style={styles.resolveInput}
-                      placeholder="ملاحظة الحل (اختياري)..."
-                      placeholderTextColor={colors.textMuted}
-                      value={resolutionNote}
-                      onChangeText={setResolutionNote}
-                      textAlign="right"
-                    />
-                    <Pressable
-                      style={[
-                        styles.resolveBtn,
-                        resolveRework.isPending && { opacity: 0.5 },
-                      ]}
-                      disabled={resolveRework.isPending}
-                      onPress={() => resolveRework.mutate(h.id)}
-                    >
-                      <Text style={styles.resolveBtnText}>تأكيد</Text>
-                    </Pressable>
-                    <Pressable
-                      style={styles.resolveCancelBtn}
-                      onPress={() => {
-                        setResolvingId(null);
-                        setResolutionNote("");
-                      }}
-                    >
-                      <Text style={styles.resolveCancelText}>إلغاء</Text>
-                    </Pressable>
-                  </View>
-                ) : (
-                  <Pressable
-                    style={styles.resolveBtn}
-                    onPress={() => {
-                      setResolutionNote("");
-                      setResolvingId(h.id);
-                    }}
-                  >
-                    <Ionicons
-                      name="checkmark-circle-outline"
-                      size={15}
-                      color={colors.onPrimary}
-                    />
-                    <Text style={styles.resolveBtnText}>تمت المعالجة</Text>
-                  </Pressable>
-                )}
-              </View>
-            );
-          })}
+                );
+              })
+            : null}
         </View>
       ) : null}
 
