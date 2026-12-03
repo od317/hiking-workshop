@@ -34,6 +34,7 @@ export interface OrderSummary {
   orderNumber: string;
   title?: string | null;
   note?: string | null;
+  imageUrl?: string | null;
   createdAt: string;
   customer: Pick<Customer, "id" | "name" | "phone">;
   steps: OrderStep[];

@@ -3,33 +3,45 @@ import { I18nManager, Platform } from "react-native";
 // ── 1. Core Palette (blue2563 — single source of truth) ──────────────────
 const palette = {
   // Main colors
-  bg: "#F3F7FF",
+  bg: "#F8F9FD",
   surface: "#FFFFFF",
-  panel: "#E8EFFD",
-  tx: "#0F1B3D",
-  tx2: "#3B4A72",
-  mu: "#6573A0",
-  pr: "#2563EB",
+  panel: "#DBEAFF",
+  tx: "#0F1A2F",
+  tx2: "#4F6178",
+  mu: "#6B7A8F",
+  pr: "#1D4ED8",
   ok: "#0F9D58",
   wn: "#b55b00",
   bad: "#C81E1E",
 
   // Derived colors
-  prt: "rgba(37, 99, 235, 0.12)", // #2563EB at 12%
+  prt: "rgba(29, 78, 216, 0.12)", // #1D4ED8 at 12%
   okb: "#E2F3EB",
-  wnb: "#FAE5DD",
+  wnb: "#FFF1E3",
   badb: "#F8E4E4",
   badt: "#9d4a13",
-  pb: "#D0D8E8",
-  bd: "#ECEDEF",
+  pb: "#CFDDF0",
+  bd: "#E9EEF5",
   idle: "#CACDD4",
   okon: "#FFFFFF",
-  homeCard: "#EFF3FB",
+  homeCard: "#DBEAFF",
+
+  // Home screen (sampled from the screenshot)
+  headerLine: "#ECEFF4",
+  ringTrack: "#C9DFF8",
+  progressFill: "#2563EB",
+  softPill: "#E8F1FE",
+  alertBg: "#F8D293",
+  alertBorder: "#D4B286",
+  alertText: "#5A300D",
+
   // Utility
   transparent: "transparent",
   white: "#FFFFFF",
   black: "#000000",
-  backdrop: "rgba(15, 27, 61, 0.45)", // --tx at 45%
+  backdrop: "rgba(15, 27, 61, 0.45)",
+  rowFill: "#DBEAFE",
+  rowStroke: "rgba(52, 125, 181, 0.22)",
 } as const;
 
 // ── 2. Global Design Tokens ──────────────────────────────────────────────
@@ -38,15 +50,18 @@ export const colors = {
   background: palette.bg,
   surface: palette.surface,
   headerBackground: palette.bg,
-  headerBorder: palette.pb,
+  headerBorder: palette.headerLine, // was palette.pb
   headerText: palette.tx,
   border: palette.bd,
   borderStrong: palette.pb,
   homeCard: palette.homeCard,
+
   // Brand & primary
   primary: palette.pr,
   primaryTint: palette.prt,
   onPrimary: palette.okon,
+  rowFill: palette.rowFill,
+  rowStroke: palette.rowStroke,
 
   // Tinted surfaces & inputs
   softSurface: palette.panel,

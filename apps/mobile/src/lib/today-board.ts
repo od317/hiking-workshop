@@ -28,6 +28,7 @@ export interface TodayRowInput {
   late?: boolean;
   hold?: string | null;
   who?: string | null;
+  imageUrl?: string | null;
 }
 
 export interface TodayStationInput {
@@ -222,6 +223,7 @@ export function buildStationsFromOrders(
           orderId: order.id,
           orderNumber: order.orderNumber,
           title: label,
+          imageUrl: order.imageUrl,
           note: def.defaultNote,
           status:
             step.status === "DONE"

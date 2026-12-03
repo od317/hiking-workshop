@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import {
+  Image,
   LayoutAnimation,
   Platform,
   Pressable,
@@ -11,6 +12,7 @@ import {
 } from "react-native";
 import { useRouter } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
+import Svg, { Circle } from "react-native-svg";
 
 import {
   arCount,
@@ -22,9 +24,11 @@ import {
   TodayRow,
   TodayStation,
 } from "@/lib/today-board";
+import { API_URL } from "@/lib/api-client";
+import { formatOrderNumber, getOrderThumb } from "@/lib/order-status";
 import { styles } from "@/styles/today-work.styles";
 import { colors } from "@/styles/theme";
-import Svg, { Circle } from "react-native-svg";
+
 if (
   Platform.OS === "android" &&
   UIManager.setLayoutAnimationEnabledExperimental
@@ -137,6 +141,36 @@ function rowColors(state: RowState) {
   }
 }
 
+function statusBadgeColors(state: RowState) {
+  switch (state) {
+    case "done":
+      return {
+        bg: colors.step.done.pillBg,
+        text: colors.step.done.pillText,
+        label: "تم الانتهاء",
+      };
+    case "hold":
+    case "late":
+      return {
+        bg: colors.dangerBg,
+        text: colors.dangerText,
+        label: state === "hold" ? "معلق" : "متأخر",
+      };
+    case "doing":
+      return {
+        bg: colors.step.inProgress.pillBg,
+        text: colors.step.inProgress.pillText,
+        label: "قيد العمل",
+      };
+    default:
+      return {
+        bg: colors.surface,
+        text: colors.textSecondary,
+        label: "لم يبدأ",
+      };
+  }
+}
+
 function StationOrderRow({
   station,
   row,
@@ -148,84 +182,82 @@ function StationOrderRow({
 }) {
   const isQty = station.kind === "qty";
   const palette = rowColors(row.state);
+  const badge = statusBadgeColors(row.state);
+  const thumb = getOrderThumb(row.orderNumber);
   const pct = row.total > 0 ? Math.min(100, (row.done / row.total) * 100) : 0;
 
-  const hasTags =
-    (!isQty && !row.isDone) ||
+  const hasExtraTags =
     Boolean(!row.isDone && (row.late || row.due || row.hold)) ||
     Boolean(row.who);
 
+  // Resolve the uploaded order image (if any); fall back to the emoji thumb.
+  const resolvedUri = row.imageUrl
+    ? row.imageUrl.startsWith("http")
+      ? row.imageUrl
+      : `${API_URL}${row.imageUrl}`
+    : null;
+
   return (
     <View style={[styles.rowCard, row.isDone && styles.rowCardDone]}>
-      {/* Status dot / checkmark */}
-      {row.isDone ? (
-        <View style={styles.dotDone}>
-          <Ionicons name="checkmark" size={11} color={colors.onPrimary} />
-        </View>
-      ) : (
-        <View style={[styles.dot, { backgroundColor: palette.dot }]} />
-      )}
+      {/* Right side in RTL: order photo or fallback emoji */}
+      <View style={styles.rowThumb}>
+        {resolvedUri ? (
+          <Image
+            source={{ uri: resolvedUri }}
+            style={styles.rowThumbImg}
+            resizeMode="cover"
+          />
+        ) : (
+          <Text style={styles.rowThumbEmoji}>{thumb.emoji}</Text>
+        )}
+      </View>
 
-      {/* Main content */}
+      {/* Center: order number + status pill, title/note, optional progress/tags */}
       <View style={styles.rowMain}>
         <View style={styles.rowTitleLine}>
           <Text style={[styles.rowOrderNum, row.isDone && styles.rowMutedText]}>
-            {row.orderNumber}
+            {formatOrderNumber(row.orderNumber)}
           </Text>
-          {row.title ? (
-            <Text
-              style={[styles.rowOrderTitle, row.isDone && styles.rowMutedText]}
-              numberOfLines={1}
-            >
-              {row.title}
+
+          <View style={[styles.rowStatusPill, { backgroundColor: badge.bg }]}>
+            <Text style={[styles.rowStatusPillText, { color: badge.text }]}>
+              {badge.label}
             </Text>
-          ) : null}
+          </View>
         </View>
 
-        {row.isDone ? (
-          <Text style={styles.rowSubDone}>تم الانتهاء</Text>
-        ) : isQty ? (
-          <Text style={styles.rowSub}>
-            باقي <Text style={styles.rowSubWarnNum}>{row.left}</Text> قطعة{" "}
-            {station.verb ?? ""}
+        {row.title || row.note ? (
+          <Text style={styles.rowSub} numberOfLines={1}>
+            {[row.title, !row.isDone && !isQty ? row.note : null]
+              .filter(Boolean)
+              .join(" · ")}
           </Text>
-        ) : row.note ? (
-          <Text style={styles.rowSub}>{row.note}</Text>
         ) : null}
 
-        {isQty ? (
-          <View style={styles.rowBarTrack}>
-            <View
-              style={[
-                styles.rowBarFill,
-                { width: `${pct}%`, backgroundColor: palette.bar },
-              ]}
-            />
-          </View>
-        ) : null}
-
-        {hasTags ? (
-          <View style={styles.tagsRow}>
-            {!isQty && !row.isDone ? (
+        {isQty && !row.isDone ? (
+          <>
+            <Text style={styles.rowSub}>
+              باقي <Text style={styles.rowSubWarnNum}>{row.left}</Text> قطعة{" "}
+              {station.verb ?? ""}
+            </Text>
+            <View style={styles.rowBarTrack}>
               <View
-                style={[styles.tag, row.state === "doing" && styles.tagDoing]}
-              >
-                <Text
-                  style={[
-                    styles.tagText,
-                    row.state === "doing" && styles.tagDoingText,
-                  ]}
-                >
-                  {row.state === "doing" ? "قيد العمل" : "لم يبدأ"}
-                </Text>
-              </View>
-            ) : null}
+                style={[
+                  styles.rowBarFill,
+                  { width: `${pct}%`, backgroundColor: palette.bar },
+                ]}
+              />
+            </View>
+          </>
+        ) : null}
 
+        {hasExtraTags ? (
+          <View style={styles.tagsRow}>
             {!row.isDone && row.late ? (
               <View style={[styles.tag, styles.tagBad]}>
                 <Ionicons
                   name="warning-outline"
-                  size={12}
+                  size={11}
                   color={colors.dangerText}
                 />
                 <Text style={[styles.tagText, styles.tagBadText]}>
@@ -236,7 +268,7 @@ function StationOrderRow({
               <View style={styles.tag}>
                 <Ionicons
                   name="time-outline"
-                  size={12}
+                  size={11}
                   color={colors.textSecondary}
                 />
                 <Text style={styles.tagText}>حتى {row.due}</Text>
@@ -247,7 +279,7 @@ function StationOrderRow({
               <View style={[styles.tag, styles.tagBad]}>
                 <Ionicons
                   name="warning-outline"
-                  size={12}
+                  size={11}
                   color={colors.dangerText}
                 />
                 <Text style={[styles.tagText, styles.tagBadText]}>
@@ -265,7 +297,7 @@ function StationOrderRow({
         ) : null}
       </View>
 
-      {/* Side: fraction + عرض */}
+      {/* Left side in RTL: optional qty fraction + عرض */}
       <View style={styles.rowSide}>
         {isQty ? (
           <View style={styles.ltrFractionRow}>

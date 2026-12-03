@@ -420,51 +420,64 @@ export const styles = StyleSheet.create({
   // ── Order Row Inside Station ──────────────────────────────
   rowCard: {
     flexDirection: rtl.row,
-    alignItems: "flex-start",
-    gap: 9,
-    paddingVertical: 9,
-    paddingHorizontal: 10,
-    backgroundColor: colors.homeCard,
+    alignItems: "center",
+    gap: 10,
+    paddingVertical: 10,
+    paddingHorizontal: 12,
+    backgroundColor: colors.rowFill,
     borderWidth: 1,
-    borderColor: colors.borderStrong,
+    borderColor: colors.rowStroke,
     borderRadius: radius.md,
   },
   rowCardDone: {
-    backgroundColor: colors.homeCard,
+    backgroundColor: colors.rowFill,
   },
-  dot: {
-    width: 9,
-    height: 9,
-    marginTop: 6,
-    borderRadius: 5,
-    flexShrink: 0,
-  },
-  dotDone: {
-    width: 16,
-    height: 16,
-    marginTop: 3,
-    borderRadius: 8,
-    backgroundColor: colors.step.done.dot,
+  rowThumb: {
+    width: 44,
+    height: 44,
+    borderRadius: 10,
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.borderStrong,
     alignItems: "center",
     justifyContent: "center",
+    overflow: "hidden",
     flexShrink: 0,
+  },
+  rowThumbImg: {
+    width: "100%",
+    height: "100%",
+  },
+  rowThumbEmoji: {
+    fontSize: 18,
   },
   rowMain: {
     flex: 1,
     minWidth: 0,
+    alignItems: rtl.alignStart,
+    gap: 2,
   },
   rowTitleLine: {
     flexDirection: rtl.row,
     flexWrap: "wrap",
-    alignItems: "baseline",
-    columnGap: 6,
-    rowGap: 1,
+    alignItems: "center",
+    gap: 6,
   },
   rowOrderNum: {
     fontFamily: fonts.extraBold,
-    fontSize: 12,
+    fontSize: 12.5,
     lineHeight: 18,
     color: colors.textPrimary,
+  },
+  rowStatusPill: {
+    paddingHorizontal: 8,
+    paddingVertical: 1.5,
+    borderRadius: radius.pill,
+  },
+  rowStatusPillText: {
+    fontFamily: fonts.bold,
+    fontSize: 10,
+    lineHeight: 15,
   },
   rowOrderTitle: {
     fontFamily: fonts.regular,
@@ -472,15 +485,11 @@ export const styles = StyleSheet.create({
     lineHeight: 17,
     color: colors.textSecondary,
   },
-  rowMutedText: {
-    color: colors.textMuted,
-  },
   rowSub: {
     fontFamily: fonts.regular,
     fontSize: 11,
     lineHeight: 17,
-    color: colors.textPrimary,
-    marginTop: 2,
+    color: colors.textSecondary,
   },
   rowSubWarnNum: {
     fontFamily: fonts.bold,
@@ -492,13 +501,13 @@ export const styles = StyleSheet.create({
     fontSize: 11,
     lineHeight: 17,
     color: colors.step.done.dot,
-    marginTop: 2,
   },
   rowBarTrack: {
     height: 4,
-    marginTop: 7,
+    width: "100%",
+    marginTop: 5,
     borderRadius: 4,
-    backgroundColor: colors.borderStrong,
+    backgroundColor: colors.panel,
     overflow: "hidden",
     flexDirection: rtl.row,
   },
@@ -510,7 +519,7 @@ export const styles = StyleSheet.create({
     flexDirection: rtl.row,
     flexWrap: "wrap",
     gap: 5,
-    marginTop: 7,
+    marginTop: 5,
   },
   tag: {
     flexDirection: rtl.row,
@@ -536,34 +545,28 @@ export const styles = StyleSheet.create({
   tagBadText: {
     color: colors.dangerText,
   },
-  tagDoing: {
-    backgroundColor: colors.step.inProgress.pillBg,
-    borderColor: "transparent",
-  },
-  tagDoingText: {
-    color: colors.step.inProgress.pillText,
-  },
 
   // ── Row Side Column (Fraction + عرض) ──────────────────────
   rowSide: {
     alignItems: "center",
+    justifyContent: "center",
     gap: 2,
-    minWidth: 44,
+    minWidth: 42,
     flexShrink: 0,
   },
   rowFractionDone: {
     fontFamily: fonts.extraBold,
-    fontSize: 12.5,
+    fontSize: 12,
     color: colors.textPrimary,
   },
   rowFractionTotal: {
     fontFamily: fonts.regular,
-    fontSize: 10.5,
+    fontSize: 10,
     color: colors.textMuted,
   },
   viewBtn: {
     paddingHorizontal: 8,
-    paddingVertical: 3,
+    paddingVertical: 4,
     borderRadius: radius.sm,
   },
   viewBtnPressed: {
@@ -571,7 +574,7 @@ export const styles = StyleSheet.create({
   },
   viewBtnText: {
     fontFamily: fonts.bold,
-    fontSize: 11.5,
+    fontSize: 12,
     color: colors.primary,
   },
 

@@ -43,6 +43,27 @@ export function getOrderThumb(key: string) {
   return THUMBS[hash % THUMBS.length];
 }
 
+/** Formats order codes such as "ORD-0004" into one letter + 4 digits ("O-0004"). */
+export function formatOrderNumber(num?: string | null): string {
+  if (!num) return "—";
+  const trimmed = num.trim();
+
+  // If already in "<Letter>-<digits>" form, normalize digits to 4 chars
+  const shortMatch = trimmed.match(/^([A-Za-z])-(\d+)$/);
+  if (shortMatch) {
+    return `${shortMatch[1].toUpperCase()}-${shortMatch[2].slice(-4).padStart(4, "0")}`;
+  }
+
+  // Strip "ORD-" / "ORD" prefix if present and keep 4 digits
+  const stripped = trimmed.replace(/^ORD-?/i, "");
+  const digits = stripped.replace(/\D/g, "");
+  if (digits) {
+    return `O-${digits.slice(-4).padStart(4, "0")}`;
+  }
+
+  return trimmed;
+}
+
 /** Visual style of one production step row, keyed by the step's status. */
 export const STEP_STATUS_UI: Record<
   OrderSummary["steps"][number]["status"],

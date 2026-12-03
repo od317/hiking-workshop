@@ -63,8 +63,8 @@ export class OrdersService {
     });
   }
 
-  findAll(filters?: { customerId?: string; search?: string }) {
-    return this.prisma.order.findMany({
+  async findAll(filters?: { customerId?: string; search?: string }) {
+    const orders = await this.prisma.order.findMany({
       where: {
         deletedAt: null,
         ...(filters?.customerId ? { customerId: filters.customerId } : {}),
@@ -90,8 +90,21 @@ export class OrdersService {
       include: {
         customer: { select: { id: true, name: true, phone: true } },
         steps: { orderBy: { sortOrder: 'asc' } },
+        attachments: {
+          include: { attachment: { select: { id: true, key: true } } },
+          orderBy: { createdAt: 'asc' },
+          take: 1,
+        },
       },
       orderBy: { createdAt: 'desc' },
+    });
+
+    return orders.map((o) => {
+      const firstKey = o.attachments[0]?.attachment?.key;
+      return {
+        ...o,
+        imageUrl: firstKey ? `/uploads/${firstKey}` : null,
+      };
     });
   }
 
@@ -282,6 +295,11 @@ export class OrdersService {
               },
             },
           },
+        },
+        attachments: {
+          include: { attachment: { select: { id: true, key: true } } },
+          orderBy: { createdAt: 'asc' },
+          take: 1,
         },
       },
       orderBy: { updatedAt: 'desc' },

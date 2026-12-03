@@ -13,11 +13,11 @@ import { Stack, useRouter } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import { useQuery } from "@tanstack/react-query";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-
 import { TodayWorkView } from "@/components/today-work-view";
 import { OrderSummary } from "@/lib/api";
 import { apiFetch } from "@/lib/api-client";
 import {
+  formatOrderNumber,
   getOrderStatus,
   getOrderThumb,
   OrderStatus,
@@ -227,7 +227,7 @@ export default function OrdersListScreen() {
 
                     <View style={styles.cardBody}>
                       <Text style={styles.orderNumber} numberOfLines={1}>
-                        {item.orderNumber}
+                        {formatOrderNumber(item.orderNumber)}
                       </Text>
                       <Text style={styles.customer} numberOfLines={1}>
                         {item.title || item.customer.name}
