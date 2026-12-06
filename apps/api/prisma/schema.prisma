@@ -200,20 +200,23 @@ model OrderStep {
 }
 
 model Pattern {
-  id           String              @id @default(uuid()) @db.Uuid
-  orderId      String              @db.Uuid
-  order        Order               @relation(fields: [orderId], references: [id])
-  versionNum   Int
-  designerName String?
-  receivedAt   DateTime?
-  note         String?
-  attachments  PatternAttachment[]
-  createdById  String              @db.Uuid
-  createdBy    User                @relation("PatternCreatedBy", fields: [createdById], references: [id])
-  createdAt    DateTime            @default(now())
-  updatedAt    DateTime            @updatedAt
-  deletedAt    DateTime?
-  version      Int                 @default(1)
+  id                String              @id @default(uuid()) @db.Uuid
+  orderId           String              @db.Uuid
+  order             Order               @relation(fields: [orderId], references: [id])
+  versionNum        Int
+  designerName      String?
+  receivedAt        DateTime?
+  stepDate          DateTime?
+  spreadingLocation String?
+  spreadingDate     DateTime?
+  note              String?
+  attachments       PatternAttachment[]
+  createdById       String              @db.Uuid
+  createdBy         User                @relation("PatternCreatedBy", fields: [createdById], references: [id])
+  createdAt         DateTime            @default(now())
+  updatedAt         DateTime            @updatedAt
+  deletedAt         DateTime?
+  version           Int                 @default(1)
 
   @@unique([orderId, versionNum])
 }
@@ -221,7 +224,8 @@ model Pattern {
 model PatternAttachment {
   patternId    String     @db.Uuid
   attachmentId String     @db.Uuid
-  pattern      Pattern    @relation(fields: [patternId], references: [id])
+  note         String?
+  pattern      Pattern    @relation(fields: [patternId], references: [id], onDelete: Cascade)
   attachment   Attachment @relation(fields: [attachmentId], references: [id])
   createdAt    DateTime   @default(now())
 

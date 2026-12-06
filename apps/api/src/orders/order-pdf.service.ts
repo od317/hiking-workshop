@@ -216,21 +216,41 @@ export class OrderPdfService {
     const fabrics = materials.filter((m) => m.kind === 'FABRIC');
     const accessories = materials.filter((m) => m.kind === 'ACCESSORY');
 
-    const [patternLinks, sampleLinks] = await Promise.all([
-      this.prisma.patternAttachment.findMany({
-        where: { patternId: { in: order.patterns.map((p) => p.id) } },
-        include: { attachment: true },
-        orderBy: { createdAt: 'asc' },
-      }),
-      this.prisma.sampleAttachment.findMany({
-        where: { sampleId: { in: order.samples.map((s) => s.id) } },
-        include: { attachment: true },
-        orderBy: { createdAt: 'asc' },
-      }),
-    ]);
+    // ⚡ Include note and attachment on the pattern links
+    const patternAttachments = order.patterns.length
+      ? await this.prisma.patternAttachment.findMany({
+          where: { patternId: { in: order.patterns.map((p) => p.id) } },
+          include: { attachment: true },
+          orderBy: { createdAt: 'asc' },
+        })
+      : [];
+
+    const sampleLinks = order.samples.length
+      ? await this.prisma.sampleAttachment.findMany({
+          where: { sampleId: { in: order.samples.map((s) => s.id) } },
+          include: { attachment: true },
+          orderBy: { createdAt: 'asc' },
+        })
+      : [];
+
+    // ⚡ Group .plt / .zip pattern files by pattern id, keeping their notes
+    const patternFilesByPatternId = new Map<
+      string,
+      Array<{ fileName: string; note: string | null }>
+    >();
+    for (const row of patternAttachments) {
+      const fileName =
+        row.attachment?.key?.split('/').pop() || row.attachmentId;
+      const lower = fileName.toLowerCase();
+      if (lower.endsWith('.plt') || lower.endsWith('.zip')) {
+        const list = patternFilesByPatternId.get(row.patternId) ?? [];
+        list.push({ fileName, note: row.note?.trim() || null });
+        patternFilesByPatternId.set(row.patternId, list);
+      }
+    }
 
     const allKeys = new Set<string>();
-    for (const l of patternLinks)
+    for (const l of patternAttachments)
       if (l.attachment?.key) allKeys.add(l.attachment.key);
     for (const l of sampleLinks)
       if (l.attachment?.key) allKeys.add(l.attachment.key);
@@ -250,7 +270,12 @@ export class OrderPdfService {
     }
 
     const patternPhotoMap = new Map<string, string[]>();
-    for (const l of patternLinks) {
+    for (const l of patternAttachments) {
+      const fileName =
+        l.attachment?.key?.split('/').pop() || l.attachmentId || '';
+      const lower = fileName.toLowerCase();
+      // Only render actual images (skip .plt / .zip and other non-image files)
+      if (lower.endsWith('.plt') || lower.endsWith('.zip')) continue;
       const uri = l.attachment?.key
         ? uriByKey.get(l.attachment.key)
         : undefined;
@@ -497,16 +522,31 @@ export class OrderPdfService {
         } else if (step.type === OrderStepType.PATTERN) {
           body = order.patterns.length
             ? order.patterns
-                .map(
-                  (p) => `<div class="subcard">
+                .map((p) => {
+                  const filesHtml = (patternFilesByPatternId.get(p.id) ?? [])
+                    .map(
+                      (f) =>
+                        `<div class="file-line">📎 <b>${esc(f.fileName)}</b>${
+                          f.note
+                            ? ` — <span class="note-inline">${esc(f.note)}</span>`
+                            : ''
+                        }</div>`,
+                    )
+                    .join('');
+
+                  return `<div class="subcard">
                     <div class="subcard-head">
                       <strong>نسخة #${p.versionNum}</strong>
                       <span>${esc(p.designerName || '—')} · ${fmtDate(p.receivedAt, true)}</span>
                     </div>
+                    ${p.stepDate ? `<div class="note-line"><b>تاريخ المرحلة:</b> ${fmtDate(p.stepDate)}</div>` : ''}
+                    ${p.spreadingLocation ? `<div class="note-line"><b>مكان مد الباترون:</b> ${esc(p.spreadingLocation)}</div>` : ''}
+                    ${p.spreadingDate ? `<div class="note-line"><b>تاريخ مد الباترون:</b> ${fmtDate(p.spreadingDate)}</div>` : ''}
                     ${p.note ? `<div class="note-line"><b>ملاحظة:</b> ${esc(p.note)}</div>` : ''}
+                    ${filesHtml ? `<div class="files-block">${filesHtml}</div>` : ''}
                     ${photoGridHtml(patternPhotoMap.get(p.id) ?? [])}
-                  </div>`,
-                )
+                  </div>`;
+                })
                 .join('')
             : `<p class="empty">لا توجد نسخ باترون مسجلة.</p>`;
         } else if (step.type === OrderStepType.SAMPLE) {
@@ -1103,12 +1143,28 @@ export class OrderPdfService {
       overflow-wrap: anywhere;
       word-break: break-word;
     }
+    .note-inline {
+      color: #4F6178;
+      font-size: 19px;
+    }
+    .files-block {
+      margin-top: 6px;
+      padding-top: 6px;
+      border-top: 1px dashed #CFDDF0;
+    }
+    .file-line {
+      font-size: 19.5px;
+      color: #1D4ED8;
+      margin-bottom: 3px;
+      overflow-wrap: anywhere;
+      word-break: break-word;
+    }
+    .file-line:last-child { margin-bottom: 0; }
     .sub-heading { font-weight: 700; font-size: 19.5px; color: #334155; margin: 10px 0 5px; }
     .photo-grid { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0; }
     .photo-item { width: 96px; height: 80px; border: 1px solid #CFDDF0; border-radius: 6px; overflow: hidden; }
     .photo-item img { width: 100%; height: 100%; object-fit: cover; }
 
-    /* Shrink-to-fit tables: cells take only the space needed for their content */
     table {
       width: auto;
       max-width: 100%;

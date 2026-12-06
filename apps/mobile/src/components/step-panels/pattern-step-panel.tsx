@@ -1,7 +1,17 @@
 import { useState } from "react";
-import { Alert, Image, Modal, Pressable, Text, View } from "react-native";
+import {
+  ActivityIndicator,
+  Alert,
+  Image,
+  Modal,
+  Pressable,
+  Text,
+  View,
+} from "react-native";
 import { useRouter } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
+import { Paths, File } from "expo-file-system";
+import * as Sharing from "expo-sharing";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { EditDeleteActions } from "@/components/edit-delete-actions";
@@ -20,9 +30,28 @@ function formatDateTime(iso?: string | null) {
   return `${date} - ${pad(d.getHours())}:${pad(d.getMinutes())}`;
 }
 
+function formatDateOnly(iso?: string | null) {
+  if (!iso) return null;
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return null;
+  return `${pad(d.getDate())}/${pad(d.getMonth() + 1)}/${d.getFullYear()}`;
+}
+
 function resolveUrl(url: string) {
   return url.startsWith("http") ? url : `${API_URL}${url}`;
 }
+
+type PatternWithExtras = Pattern & {
+  stepDate?: string | null;
+  spreadingLocation?: string | null;
+  spreadingDate?: string | null;
+  attachments?: Array<{
+    patternId: string;
+    attachmentId: string;
+    note?: string | null;
+    attachment: Attachment;
+  }>;
+};
 
 function PatternThumbnail({
   patternId,
@@ -64,16 +93,13 @@ function PatternThumbnail({
   );
 }
 
-/**
- * Pattern step content inside the expanded card: the list of versions.
- * Adding and editing happen on their own screen (pattern-form).
- */
 export function PatternStepPanel({ order }: { order: OrderDetail }) {
   const router = useRouter();
   const qc = useQueryClient();
 
   const [previewUrls, setPreviewUrls] = useState<string[]>([]);
   const [previewIdx, setPreviewIdx] = useState(0);
+  const [downloadingKey, setDownloadingKey] = useState<string | null>(null);
 
   const openPreview = (urls: string[]) => {
     setPreviewUrls(urls);
@@ -91,6 +117,32 @@ export function PatternStepPanel({ order }: { order: OrderDetail }) {
         patternId ? `?patternId=${patternId}` : ""
       }` as any,
     );
+
+  const handleDownloadFile = async (
+    patternId: string,
+    attachmentId: string,
+    fileName: string,
+  ) => {
+    const key = `${patternId}:${attachmentId}`;
+    setDownloadingKey(key);
+    try {
+      const downloadUrl = `${API_URL}/patterns/${patternId}/attachments/${attachmentId}/download`;
+      const destFile = new File(Paths.cache, fileName);
+      const downloaded = await File.downloadFileAsync(downloadUrl, destFile, {
+        idempotent: true,
+      });
+
+      if (await Sharing.isAvailableAsync()) {
+        await Sharing.shareAsync(downloaded.uri);
+      } else {
+        Alert.alert("تم التنزيل", `تم حفظ الملف: ${fileName}`);
+      }
+    } catch {
+      Alert.alert("خطأ", "تعذر تنزيل الملف");
+    } finally {
+      setDownloadingKey(null);
+    }
+  };
 
   const deletePattern = useMutation({
     mutationFn: (patternId: string) =>
@@ -142,16 +194,24 @@ export function PatternStepPanel({ order }: { order: OrderDetail }) {
       {order.patterns.length === 0 ? (
         <Text style={styles.empty}>لا يوجد باترون بعد</Text>
       ) : (
-        order.patterns.map((p) => {
+        order.patterns.map((rawP) => {
+          const p = rawP as PatternWithExtras;
           const isLatest = p.versionNum === latestVersion;
           const formattedDate = formatDateTime(p.receivedAt);
+          const formattedStepDate = formatDateOnly(p.stepDate);
+          const formattedSpreadingDate = formatDateOnly(p.spreadingDate);
+
+          const patternFiles = (p.attachments ?? []).filter((link) => {
+            const k = link.attachment?.key?.toLowerCase() ?? "";
+            return k.endsWith(".plt") || k.endsWith(".zip");
+          });
 
           return (
             <View
               key={p.id}
               style={[styles.itemCard, isLatest && styles.itemCardLatest]}
             >
-              {/* Header: Badge + Title, with Approved Pill on its own row */}
+              {/* Header: Badge + Title */}
               <View style={styles.headerBlock}>
                 <View style={styles.itemHeader}>
                   <Text style={styles.itemTitle}>
@@ -183,8 +243,12 @@ export function PatternStepPanel({ order }: { order: OrderDetail }) {
                 </View>
               </View>
 
-              {/* Full-width Meta Chips (Designer & Received Date) */}
-              {p.designerName || formattedDate ? (
+              {/* Meta Chips (Designer, Received Date, Step Date, Spreading Location & Date) */}
+              {p.designerName ||
+              formattedDate ||
+              formattedStepDate ||
+              p.spreadingLocation ||
+              formattedSpreadingDate ? (
                 <View style={styles.metaRow}>
                   {p.designerName ? (
                     <View style={styles.metaChip}>
@@ -211,6 +275,99 @@ export function PatternStepPanel({ order }: { order: OrderDetail }) {
                       </Text>
                     </View>
                   ) : null}
+
+                  {formattedStepDate ? (
+                    <View style={styles.metaChip}>
+                      <Ionicons
+                        name="calendar-outline"
+                        size={12}
+                        color={colors.primary}
+                      />
+                      <Text style={styles.metaText}>
+                        تاريخ المرحلة: {formattedStepDate}
+                      </Text>
+                    </View>
+                  ) : null}
+
+                  {p.spreadingLocation ? (
+                    <View style={styles.metaChip}>
+                      <Ionicons
+                        name="location-outline"
+                        size={12}
+                        color={colors.primary}
+                      />
+                      <Text style={styles.metaText}>
+                        مكان مد الباترون: {p.spreadingLocation}
+                      </Text>
+                    </View>
+                  ) : null}
+
+                  {formattedSpreadingDate ? (
+                    <View style={styles.metaChip}>
+                      <Ionicons
+                        name="calendar-outline"
+                        size={12}
+                        color={colors.primary}
+                      />
+                      <Text style={styles.metaText}>
+                        تاريخ مد الباترون: {formattedSpreadingDate}
+                      </Text>
+                    </View>
+                  ) : null}
+                </View>
+              ) : null}
+
+              {/* Attached .plt / .zip Files + Notes + Download */}
+              {patternFiles.length > 0 ? (
+                <View style={{ gap: 6, marginTop: 6 }}>
+                  {patternFiles.map((link) => {
+                    const fileName =
+                      link.attachment?.key?.split("/").pop() ||
+                      `${link.attachmentId}.plt`;
+                    const isBusy =
+                      downloadingKey === `${p.id}:${link.attachmentId}`;
+
+                    return (
+                      <View key={link.attachmentId} style={styles.metaChip}>
+                        <Ionicons
+                          name="document-outline"
+                          size={14}
+                          color={colors.primary}
+                        />
+                        <View style={{ flex: 1 }}>
+                          <Text style={styles.metaText}>{fileName}</Text>
+                          {link.note?.trim() ? (
+                            <Text style={styles.metaText}>
+                              ملاحظة: {link.note.trim()}
+                            </Text>
+                          ) : null}
+                        </View>
+                        <Pressable
+                          disabled={isBusy}
+                          onPress={() =>
+                            handleDownloadFile(
+                              p.id,
+                              link.attachmentId,
+                              fileName,
+                            )
+                          }
+                        >
+                          {isBusy ? (
+                            <ActivityIndicator
+                              size="small"
+                              color={colors.primary}
+                            />
+                          ) : (
+                            <Ionicons
+                              name="download-outline"
+                              size={16}
+                              color={colors.primary}
+                            />
+                          )}
+                        </Pressable>
+                      </View>
+                    );
+                  })}
                 </View>
               ) : null}
 

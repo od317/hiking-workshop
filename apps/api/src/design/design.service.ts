@@ -1,3 +1,6 @@
+import * as fs from 'node:fs';
+import * as fsp from 'node:fs/promises';
+import * as path from 'node:path';
 import {
   BadRequestException,
   Injectable,
@@ -11,9 +14,53 @@ import { CreateSampleDto } from './dto/create-sample.dto';
 import { DecideSampleDto } from './dto/decide-sample.dto';
 import { UpdatePatternDto } from './dto/update-pattern.dto';
 import { UpdateSampleDto } from './dto/update-sample.dto';
+
+const ALLOWED_PATTERN_EXTS = new Set(['.plt', '.zip']);
+
 @Injectable()
 export class DesignService {
   constructor(private readonly prisma: PrismaService) {}
+
+  private normalizePatternFiles(dto: {
+    files?: Array<{ attachmentId: string; note?: string | null }>;
+    attachmentIds?: string[];
+  }): Array<{ attachmentId: string; note: string | null }> {
+    const map = new Map<string, string | null>();
+    for (const f of dto.files ?? []) {
+      map.set(f.attachmentId, f.note?.trim() || null);
+    }
+    for (const id of dto.attachmentIds ?? []) {
+      if (!map.has(id)) map.set(id, null);
+    }
+    return [...map.entries()].map(([attachmentId, note]) => ({
+      attachmentId,
+      note,
+    }));
+  }
+
+  private async validatePatternAttachments(
+    tx:
+      | PrismaService
+      | Parameters<Parameters<PrismaService['$transaction']>[0]>[0],
+    items: Array<{ attachmentId: string; note: string | null }>,
+  ) {
+    if (items.length === 0) return;
+    const attachments = await tx.attachment.findMany({
+      where: { id: { in: items.map((i) => i.attachmentId) }, deletedAt: null },
+      select: { id: true, key: true },
+    });
+    if (attachments.length !== items.length) {
+      throw new BadRequestException('One or more attachments were not found');
+    }
+    for (const att of attachments) {
+      const ext = path.extname(att.key || '').toLowerCase();
+      if (ext && !ALLOWED_PATTERN_EXTS.has(ext)) {
+        throw new BadRequestException(
+          `Only .plt and .zip files are allowed for pattern files (got ${ext})`,
+        );
+      }
+    }
+  }
 
   async createPattern(orderId: string, dto: CreatePatternDto, userId: string) {
     const order = await this.prisma.order.findFirst({
@@ -22,7 +69,11 @@ export class DesignService {
     });
     if (!order) throw new NotFoundException('Order not found');
 
+    const fileItems = this.normalizePatternFiles(dto);
+
     return this.prisma.$transaction(async (tx) => {
+      await this.validatePatternAttachments(tx, fileItems);
+
       const latest = await tx.pattern.findFirst({
         where: { orderId },
         orderBy: { versionNum: 'desc' },
@@ -36,13 +87,17 @@ export class DesignService {
           versionNum,
           designerName: dto.designerName?.trim() || null,
           receivedAt: dto.receivedAt ? new Date(dto.receivedAt) : null,
+          stepDate: dto.stepDate ? new Date(dto.stepDate) : null,
+          spreadingLocation: dto.spreadingLocation?.trim() || null,
+          spreadingDate: dto.spreadingDate ? new Date(dto.spreadingDate) : null,
           note: dto.note?.trim() || null,
           createdById: userId,
-          ...(dto.attachmentIds?.length
+          ...(fileItems.length
             ? {
                 attachments: {
-                  create: dto.attachmentIds.map((attachmentId) => ({
-                    attachmentId,
+                  create: fileItems.map((f) => ({
+                    attachmentId: f.attachmentId,
+                    note: f.note,
                   })),
                 },
               }
@@ -78,6 +133,7 @@ export class DesignService {
       include: { attachments: { include: { attachment: true } } },
     });
   }
+
   async updatePattern(id: string, dto: UpdatePatternDto) {
     const existing = await this.prisma.pattern.findFirst({
       where: { id, deletedAt: null },
@@ -85,19 +141,52 @@ export class DesignService {
     });
     if (!existing) throw new NotFoundException('Pattern not found');
 
-    return this.prisma.pattern.update({
-      where: { id },
-      data: {
-        ...(dto.designerName !== undefined
-          ? { designerName: dto.designerName?.trim() || null }
-          : {}),
-        ...(dto.receivedAt !== undefined
-          ? { receivedAt: dto.receivedAt ? new Date(dto.receivedAt) : null }
-          : {}),
-        ...(dto.note !== undefined ? { note: dto.note?.trim() || null } : {}),
-        version: { increment: 1 },
-      },
-      include: { attachments: { include: { attachment: true } } },
+    const hasFiles = dto.files !== undefined;
+    const fileItems = hasFiles ? this.normalizePatternFiles(dto) : [];
+
+    return this.prisma.$transaction(async (tx) => {
+      if (hasFiles) {
+        await this.validatePatternAttachments(tx, fileItems);
+        await tx.patternAttachment.deleteMany({ where: { patternId: id } });
+      }
+
+      return tx.pattern.update({
+        where: { id },
+        data: {
+          ...(dto.designerName !== undefined
+            ? { designerName: dto.designerName?.trim() || null }
+            : {}),
+          ...(dto.receivedAt !== undefined
+            ? { receivedAt: dto.receivedAt ? new Date(dto.receivedAt) : null }
+            : {}),
+          ...(dto.stepDate !== undefined
+            ? { stepDate: dto.stepDate ? new Date(dto.stepDate) : null }
+            : {}),
+          ...(dto.spreadingLocation !== undefined
+            ? { spreadingLocation: dto.spreadingLocation?.trim() || null }
+            : {}),
+          ...(dto.spreadingDate !== undefined
+            ? {
+                spreadingDate: dto.spreadingDate
+                  ? new Date(dto.spreadingDate)
+                  : null,
+              }
+            : {}),
+          ...(dto.note !== undefined ? { note: dto.note?.trim() || null } : {}),
+          ...(hasFiles && fileItems.length
+            ? {
+                attachments: {
+                  create: fileItems.map((f) => ({
+                    attachmentId: f.attachmentId,
+                    note: f.note,
+                  })),
+                },
+              }
+            : {}),
+          version: { increment: 1 },
+        },
+        include: { attachments: { include: { attachment: true } } },
+      });
     });
   }
 
@@ -113,6 +202,38 @@ export class DesignService {
       data: { deletedAt: new Date(), version: { increment: 1 } },
     });
     return { deleted: true };
+  }
+
+  async getPatternAttachmentDownload(patternId: string, attachmentId: string) {
+    const link = await this.prisma.patternAttachment.findFirst({
+      where: {
+        patternId,
+        attachmentId,
+        pattern: { deletedAt: null },
+        attachment: { deletedAt: null },
+      },
+      include: { attachment: true },
+    });
+    if (!link?.attachment) {
+      throw new NotFoundException('Pattern file not found');
+    }
+
+    const uploadDir =
+      process.env.UPLOAD_DIR || path.resolve(process.cwd(), 'uploads');
+    const safeName = path.basename(link.attachment.key);
+    const fullPath = path.join(uploadDir, safeName);
+
+    try {
+      await fsp.access(fullPath);
+    } catch {
+      throw new NotFoundException('File missing on disk');
+    }
+
+    return {
+      stream: fs.createReadStream(fullPath),
+      fileName: safeName,
+      mimeType: link.attachment.mimeType || 'application/octet-stream',
+    };
   }
 
   async createSample(orderId: string, dto: CreateSampleDto, userId: string) {
@@ -257,6 +378,7 @@ export class DesignService {
       return updated;
     });
   }
+
   async updateSample(id: string, dto: UpdateSampleDto) {
     const existing = await this.prisma.sample.findFirst({
       where: { id, deletedAt: null },

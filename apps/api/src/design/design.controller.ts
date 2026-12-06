@@ -3,12 +3,17 @@ import {
   Controller,
   Delete,
   Get,
+  Header,
   Param,
   ParseUUIDPipe,
   Patch,
   Post,
   Req,
+  Res,
+  StreamableFile,
 } from '@nestjs/common';
+import type { Response } from 'express';
+
 import { UpdatePatternDto } from './dto/update-pattern.dto';
 import { DesignService } from './design.service';
 import { CreatePatternDto } from './dto/create-pattern.dto';
@@ -69,6 +74,7 @@ export class DesignController {
   deletePattern(@Param('id', ParseUUIDPipe) id: string) {
     return this.design.deletePattern(id);
   }
+
   @Patch('samples/:id')
   updateSample(
     @Param('id', ParseUUIDPipe) id: string,
@@ -80,5 +86,22 @@ export class DesignController {
   @Delete('samples/:id')
   deleteSample(@Param('id', ParseUUIDPipe) id: string) {
     return this.design.deleteSample(id);
+  }
+
+  @Get('patterns/:patternId/attachments/:attachmentId/download')
+  async downloadPatternFile(
+    @Param('patternId', ParseUUIDPipe) patternId: string,
+    @Param('attachmentId', ParseUUIDPipe) attachmentId: string,
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    const file = await this.design.getPatternAttachmentDownload(
+      patternId,
+      attachmentId,
+    );
+    res.set({
+      'Content-Type': file.mimeType,
+      'Content-Disposition': `attachment; filename="${encodeURIComponent(file.fileName)}"`,
+    });
+    return new StreamableFile(file.stream);
   }
 }

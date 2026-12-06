@@ -11,7 +11,7 @@ allowBuilds:
   argon2: true
   esbuild: true
   prisma: true
-
+  puppeteer: false
 minimumReleaseAgeExclude:
   - '@puppeteer/browsers@3.3.1'
   - puppeteer-core@26.0.0

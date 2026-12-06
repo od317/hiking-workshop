@@ -9,7 +9,7 @@ async function main() {
     );
     process.exit(1);
   }
-  const username = rawUsername.trim().toLowerCase();
+const username = rawUsername.trim().toLowerCase();
   const fullName = nameParts.join(' ') || username;
 
   const prisma = new PrismaClient();

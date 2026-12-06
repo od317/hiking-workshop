@@ -19,6 +19,7 @@ import DateTimePicker, {
 } from "@react-native-community/datetimepicker";
 import { Ionicons } from "@expo/vector-icons";
 import * as ImagePicker from "expo-image-picker";
+import * as DocumentPicker from "expo-document-picker";
 import { File } from "expo-file-system";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -37,6 +38,35 @@ const SUGGESTED_NOTES = [
   "زيادة خياطة 1.5 سم",
 ];
 
+type PickerTarget =
+  | { field: "receivedAt"; mode: "date" | "time" }
+  | { field: "stepDate"; mode: "date" }
+  | { field: "spreadingDate"; mode: "date" };
+
+interface PendingPatternFile {
+  uri: string;
+  name: string;
+  mimeType: string;
+  note: string;
+}
+
+type PatternAttachmentWithNote = Attachment & {
+  note?: string | null;
+  patternId?: string;
+};
+
+type PatternWithExtras = Pattern & {
+  stepDate?: string | null;
+  spreadingLocation?: string | null;
+  spreadingDate?: string | null;
+  attachments?: Array<{
+    patternId: string;
+    attachmentId: string;
+    note?: string | null;
+    attachment: Attachment;
+  }>;
+};
+
 const pad = (n: number) => String(n).padStart(2, "0");
 
 function formatDate(d: Date) {
@@ -45,6 +75,11 @@ function formatDate(d: Date) {
 
 function formatTime(d: Date) {
   return `${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+
+function isAllowedPatternFile(name: string) {
+  const lower = name.toLowerCase();
+  return lower.endsWith(".plt") || lower.endsWith(".zip");
 }
 
 export default function PatternFormScreen() {
@@ -73,7 +108,9 @@ export default function PatternFormScreen() {
   });
 
   const editing = useMemo(
-    () => order?.patterns.find((p) => p.id === editingId) ?? null,
+    () =>
+      (order?.patterns.find((p) => p.id === editingId) as
+        PatternWithExtras | undefined) ?? null,
     [order, editingId],
   );
 
@@ -81,8 +118,16 @@ export default function PatternFormScreen() {
   const [designerName, setDesignerName] = useState("");
   const [note, setNote] = useState("");
   const [receivedAt, setReceivedAt] = useState<Date>(new Date());
-  const [pickerMode, setPickerMode] = useState<"date" | "time" | null>(null);
+  const [stepDate, setStepDate] = useState<Date>(new Date());
+  const [spreadingLocation, setSpreadingLocation] = useState("");
+  const [spreadingDate, setSpreadingDate] = useState<Date | null>(null);
+  const [pickerTarget, setPickerTarget] = useState<PickerTarget | null>(null);
+
   const [pendingUris, setPendingUris] = useState<string[]>([]);
+  const [pendingFiles, setPendingFiles] = useState<PendingPatternFile[]>([]);
+  const [existingFileNotes, setExistingFileNotes] = useState<
+    Record<string, string>
+  >({});
 
   const [keyboardVisible, setKeyboardVisible] = useState(false);
 
@@ -112,13 +157,69 @@ export default function PatternFormScreen() {
       setReceivedAt(
         editing.receivedAt ? new Date(editing.receivedAt) : new Date(),
       );
+      setStepDate(editing.stepDate ? new Date(editing.stepDate) : new Date());
+      setSpreadingLocation(editing.spreadingLocation ?? "");
+      setSpreadingDate(
+        editing.spreadingDate ? new Date(editing.spreadingDate) : null,
+      );
+
+      const notesMap: Record<string, string> = {};
+      for (const link of editing.attachments ?? []) {
+        const key = link.attachment?.key?.toLowerCase() ?? "";
+        if (key.endsWith(".plt") || key.endsWith(".zip")) {
+          notesMap[link.attachmentId] = link.note ?? "";
+        }
+      }
+      setExistingFileNotes(notesMap);
       setHydrated(true);
     }
   }, [editing, hydrated]);
 
-  const applyPickedValue = (mode: "date" | "time", selected: Date) => {
+  const existingPatternFiles = useMemo<PatternAttachmentWithNote[]>(() => {
+    if (!editing?.attachments) return [];
+    return editing.attachments
+      .filter((link) => {
+        const key = link.attachment?.key?.toLowerCase() ?? "";
+        return key.endsWith(".plt") || key.endsWith(".zip");
+      })
+      .map((link) => ({
+        ...link.attachment,
+        patternId: link.patternId,
+        note: existingFileNotes[link.attachmentId] ?? link.note ?? "",
+      }));
+  }, [editing, existingFileNotes]);
+
+  const getFieldDate = (field: PickerTarget["field"]): Date => {
+    if (field === "stepDate") return stepDate;
+    if (field === "spreadingDate") return spreadingDate ?? new Date();
+    return receivedAt;
+  };
+
+  const applyPickedValue = (target: PickerTarget, selected: Date) => {
+    if (target.field === "stepDate") {
+      const next = new Date(stepDate);
+      next.setFullYear(
+        selected.getFullYear(),
+        selected.getMonth(),
+        selected.getDate(),
+      );
+      setStepDate(next);
+      return;
+    }
+
+    if (target.field === "spreadingDate") {
+      const next = new Date(spreadingDate ?? new Date());
+      next.setFullYear(
+        selected.getFullYear(),
+        selected.getMonth(),
+        selected.getDate(),
+      );
+      setSpreadingDate(next);
+      return;
+    }
+
     const next = new Date(receivedAt);
-    if (mode === "date") {
+    if (target.mode === "date") {
       next.setFullYear(
         selected.getFullYear(),
         selected.getMonth(),
@@ -130,30 +231,31 @@ export default function PatternFormScreen() {
     setReceivedAt(next);
   };
 
-  const openPicker = (mode: "date" | "time") => {
+  const openPicker = (target: PickerTarget) => {
+    const currentVal = getFieldDate(target.field);
     if (Platform.OS === "android") {
       DateTimePickerAndroid.open({
-        value: receivedAt,
-        mode,
+        value: currentVal,
+        mode: target.mode,
         is24Hour: true,
         onChange: (event, selected) => {
           if (event.type === "set" && selected) {
-            applyPickedValue(mode, selected);
+            applyPickedValue(target, selected);
           }
         },
       });
       return;
     }
-    setPickerMode(mode);
+    setPickerTarget(target);
   };
 
   const onIosPickerChange = (event: DateTimePickerEvent, selected?: Date) => {
-    if (event.type === "dismissed" || !selected || !pickerMode) {
-      setPickerMode(null);
+    if (event.type === "dismissed" || !selected || !pickerTarget) {
+      setPickerTarget(null);
       return;
     }
-    applyPickedValue(pickerMode, selected);
-    setPickerMode(null);
+    applyPickedValue(pickerTarget, selected);
+    setPickerTarget(null);
   };
 
   const appendSuggestedNote = (suggestion: string) => {
@@ -199,26 +301,108 @@ export default function PatternFormScreen() {
     ]);
   };
 
-  const deleteExistingPhoto = useMutation({
+  const pickPatternFiles = async () => {
+    try {
+      const res = await DocumentPicker.getDocumentAsync({
+        type: "*/*",
+        multiple: true,
+        copyToCacheDirectory: true,
+      });
+      if (res.canceled || !res.assets?.length) return;
+
+      const valid: PendingPatternFile[] = [];
+      const rejected: string[] = [];
+
+      for (const asset of res.assets) {
+        const fileName = asset.name || asset.uri.split("/").pop() || "file";
+        if (isAllowedPatternFile(fileName)) {
+          valid.push({
+            uri: asset.uri,
+            name: fileName,
+            mimeType:
+              asset.mimeType ||
+              (fileName.toLowerCase().endsWith(".zip")
+                ? "application/zip"
+                : "application/octet-stream"),
+            note: "",
+          });
+        } else {
+          rejected.push(fileName);
+        }
+      }
+
+      if (rejected.length > 0) {
+        Alert.alert(
+          "صيغة غير مدعومة",
+          `يُسمح فقط بملفات .plt و .zip. تم تجاهل: ${rejected.join("، ")}`,
+        );
+      }
+
+      if (valid.length > 0) {
+        setPendingFiles((prev) => [...prev, ...valid]);
+      }
+    } catch {
+      Alert.alert("خطأ", "تعذر اختيار الملفات");
+    }
+  };
+
+  const deleteExistingAttachment = useMutation({
     mutationFn: (attachmentId: string) =>
       apiFetch(`/attachments/${attachmentId}`, { method: "DELETE" }),
-    onSuccess: () =>
+    onSuccess: () => {
       qc.invalidateQueries({
         queryKey: ["attachments", "PATTERN", editingId],
-      }),
+      });
+      qc.invalidateQueries({ queryKey: ["order", id] });
+    },
     onError: (err) =>
       Alert.alert(
         "خطأ",
-        err instanceof ApiError ? err.message : "تعذر حذف الصورة",
+        err instanceof ApiError ? err.message : "تعذر حذف الملف",
       ),
   });
 
   const savePattern = useMutation({
     mutationFn: async () => {
+      const uploadedFileRecords: Array<{
+        attachmentId: string;
+        note: string | null;
+      }> = [];
+
+      if (pendingFiles.length > 0) {
+        for (const f of pendingFiles) {
+          const form = new FormData();
+          form.append("file", new File(f.uri));
+          form.append("entityType", "PATTERN");
+          form.append("purpose", "pattern-file");
+          const uploaded = await apiUpload<{ id: string }>(
+            "/attachments/upload",
+            form,
+          );
+          if (uploaded?.id) {
+            uploadedFileRecords.push({
+              attachmentId: uploaded.id,
+              note: f.note.trim() || null,
+            });
+          }
+        }
+      }
+
+      const existingFileRecords = existingPatternFiles.map((file) => ({
+        attachmentId: file.id,
+        note: (existingFileNotes[file.id] ?? file.note ?? "").trim() || null,
+      }));
+
+      const allFiles = [...existingFileRecords, ...uploadedFileRecords];
+
       const body = {
         designerName: designerName.trim() || null,
         note: note.trim() || null,
         receivedAt: receivedAt.toISOString(),
+        stepDate: stepDate.toISOString(),
+        spreadingLocation: spreadingLocation.trim() || null,
+        spreadingDate: spreadingDate ? spreadingDate.toISOString() : null,
+        ...(editingId || allFiles.length > 0 ? { files: allFiles } : {}),
       };
 
       const saved = editingId
@@ -308,6 +492,181 @@ export default function PatternFormScreen() {
           </View>
         </View>
 
+        {/* Step Date */}
+        <View style={styles.card}>
+          <View style={styles.cardHeader}>
+            <View style={styles.cardTitleRow}>
+              <Ionicons
+                name="calendar-outline"
+                size={18}
+                color={colors.primary}
+              />
+              <Text style={styles.cardTitle}>تاريخ المرحلة</Text>
+            </View>
+            <Pressable
+              style={styles.nowBtn}
+              onPress={() => setStepDate(new Date())}
+            >
+              <Ionicons name="refresh" size={14} color={colors.primary} />
+              <Text style={styles.nowBtnText}>اليوم</Text>
+            </Pressable>
+          </View>
+
+          <Pressable
+            style={styles.pickerBtn}
+            onPress={() => openPicker({ field: "stepDate", mode: "date" })}
+          >
+            <Ionicons
+              name="calendar-outline"
+              size={16}
+              color={colors.primary}
+            />
+            <Text style={styles.pickerBtnText}>{formatDate(stepDate)}</Text>
+          </Pressable>
+        </View>
+
+        {/* Spreading Location & Date (مكان مد الباترون + تاريخ مد الباترون) */}
+        <View style={styles.card}>
+          <Text style={styles.cardTitle}>مكان مد الباترون وتاريخه</Text>
+
+          <Text style={styles.subLabel}>مكان مد الباترون</Text>
+          <View style={styles.softRow}>
+            <Ionicons
+              name="location-outline"
+              size={18}
+              color={colors.primary}
+            />
+            <TextInput
+              style={styles.softInput}
+              placeholder="مثال: طاولة المد رقم 1 / الصالة الرئيسية"
+              placeholderTextColor={colors.textMuted}
+              value={spreadingLocation}
+              onChangeText={setSpreadingLocation}
+              textAlign="right"
+            />
+          </View>
+
+          <View style={styles.cardHeader}>
+            <Text style={styles.subLabel}>تاريخ مد الباترون</Text>
+            <View style={{ flexDirection: "row", gap: 8 }}>
+              <Pressable
+                style={styles.nowBtn}
+                onPress={() => setSpreadingDate(new Date())}
+              >
+                <Ionicons name="refresh" size={14} color={colors.primary} />
+                <Text style={styles.nowBtnText}>اليوم</Text>
+              </Pressable>
+              {spreadingDate ? (
+                <Pressable
+                  style={styles.nowBtn}
+                  onPress={() => setSpreadingDate(null)}
+                >
+                  <Text style={[styles.nowBtnText, { color: colors.remove }]}>
+                    مسح
+                  </Text>
+                </Pressable>
+              ) : null}
+            </View>
+          </View>
+
+          <Pressable
+            style={styles.pickerBtn}
+            onPress={() => openPicker({ field: "spreadingDate", mode: "date" })}
+          >
+            <Ionicons
+              name="calendar-outline"
+              size={16}
+              color={colors.primary}
+            />
+            <Text style={styles.pickerBtnText}>
+              {spreadingDate ? formatDate(spreadingDate) : "اختر تاريخ المد"}
+            </Text>
+          </Pressable>
+        </View>
+
+        {/* .plt & .zip Files + Per-File Note */}
+        <View style={styles.card}>
+          <View style={styles.cardHeader}>
+            <Text style={styles.cardTitle}>ملفات الباترون (.plt / .zip)</Text>
+            <Pressable style={styles.nowBtn} onPress={pickPatternFiles}>
+              <Ionicons
+                name="document-attach-outline"
+                size={16}
+                color={colors.primary}
+              />
+              <Text style={styles.nowBtnText}>إضافة ملف</Text>
+            </Pressable>
+          </View>
+
+          {existingPatternFiles.map((file) => (
+            <View key={file.id} style={styles.previewBox}>
+              <View style={styles.cardHeader}>
+                <Text style={styles.previewName} numberOfLines={1}>
+                  {file.key.split("/").pop() || file.id}
+                </Text>
+                <Pressable
+                  onPress={() => deleteExistingAttachment.mutate(file.id)}
+                >
+                  <Ionicons
+                    name="trash-outline"
+                    size={16}
+                    color={colors.remove}
+                  />
+                </Pressable>
+              </View>
+
+              <TextInput
+                style={styles.softInput}
+                placeholder="ملاحظة خاصة بهذا الملف..."
+                placeholderTextColor={colors.textMuted}
+                value={existingFileNotes[file.id] ?? file.note ?? ""}
+                onChangeText={(txt) =>
+                  setExistingFileNotes((prev) => ({ ...prev, [file.id]: txt }))
+                }
+                textAlign="right"
+              />
+            </View>
+          ))}
+
+          {pendingFiles.map((file, idx) => (
+            <View key={`${file.uri}-${idx}`} style={styles.previewBox}>
+              <View style={styles.cardHeader}>
+                <Text style={styles.previewName} numberOfLines={1}>
+                  {file.name}
+                </Text>
+                <Pressable
+                  onPress={() =>
+                    setPendingFiles((prev) => prev.filter((_, i) => i !== idx))
+                  }
+                >
+                  <Ionicons name="close" size={16} color={colors.remove} />
+                </Pressable>
+              </View>
+
+              <TextInput
+                style={styles.softInput}
+                placeholder="ملاحظة خاصة بهذا الملف..."
+                placeholderTextColor={colors.textMuted}
+                value={file.note}
+                onChangeText={(txt) =>
+                  setPendingFiles((prev) =>
+                    prev.map((item, i) =>
+                      i === idx ? { ...item, note: txt } : item,
+                    ),
+                  )
+                }
+                textAlign="right"
+              />
+            </View>
+          ))}
+
+          {existingPatternFiles.length === 0 && pendingFiles.length === 0 ? (
+            <Text style={styles.subLabel}>
+              لم يتم إرفاق ملفات .plt أو .zip بعد
+            </Text>
+          ) : null}
+        </View>
+
         {/* 1. Photos grid */}
         <View style={styles.card}>
           <Text style={styles.cardTitle}>
@@ -323,7 +682,7 @@ export default function PatternFormScreen() {
                 />
                 <Pressable
                   style={styles.photoRemoveBadge}
-                  onPress={() => deleteExistingPhoto.mutate(photo.id)}
+                  onPress={() => deleteExistingAttachment.mutate(photo.id)}
                 >
                   <Ionicons name="close" size={14} color="#FFFFFF" />
                 </Pressable>
@@ -396,7 +755,9 @@ export default function PatternFormScreen() {
               </Text>
               <Pressable
                 style={styles.pickerBtn}
-                onPress={() => openPicker("date")}
+                onPress={() =>
+                  openPicker({ field: "receivedAt", mode: "date" })
+                }
               >
                 <Ionicons
                   name="calendar-outline"
@@ -415,7 +776,9 @@ export default function PatternFormScreen() {
               </Text>
               <Pressable
                 style={styles.pickerBtn}
-                onPress={() => openPicker("time")}
+                onPress={() =>
+                  openPicker({ field: "receivedAt", mode: "time" })
+                }
               >
                 <Ionicons
                   name="time-outline"
@@ -429,10 +792,10 @@ export default function PatternFormScreen() {
             </View>
           </View>
 
-          {Platform.OS === "ios" && pickerMode ? (
+          {Platform.OS === "ios" && pickerTarget ? (
             <DateTimePicker
-              value={receivedAt}
-              mode={pickerMode}
+              value={getFieldDate(pickerTarget.field)}
+              mode={pickerTarget.mode}
               is24Hour
               display="spinner"
               onChange={onIosPickerChange}
