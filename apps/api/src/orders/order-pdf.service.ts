@@ -153,6 +153,9 @@ export class OrderPdfService {
       where: { id: orderId, deletedAt: null },
       include: {
         customer: true,
+        sourceOrder: {
+          select: { id: true, orderNumber: true, title: true },
+        },
         steps: { orderBy: { sortOrder: 'asc' } },
         patterns: {
           where: { deletedAt: null },
@@ -199,6 +202,30 @@ export class OrderPdfService {
 
     if (!order) {
       throw new NotFoundException('الطلب غير موجود');
+    }
+
+    // ⚡ Repeat banner
+    let repeatBannerHtml = '';
+    if (order.sourceOrder?.orderNumber) {
+      const computedRepeatCount =
+        typeof order.repeatCount === 'number' && order.repeatCount > 0
+          ? order.repeatCount
+          : await this.prisma.order.count({
+              where: {
+                sourceOrderId: order.sourceOrder.id,
+                deletedAt: null,
+                createdAt: { lte: order.createdAt },
+              },
+            });
+
+      const label = `موديل مكرر للمرة ${computedRepeatCount} عن الموديل رقم ${order.sourceOrder.orderNumber}`;
+      repeatBannerHtml = `<div class="repeat-banner">
+        <span class="repeat-icon">🔁</span>
+        <div class="repeat-text">
+          <div class="repeat-label"><b>${esc(label)}</b></div>
+          ${order.repeatNote ? `<div class="repeat-note">ملاحظة التكرار: ${esc(order.repeatNote)}</div>` : ''}
+        </div>
+      </div>`;
     }
 
     const materials = await this.prisma.orderMaterial.findMany({
@@ -1011,6 +1038,28 @@ export class OrderPdfService {
       overflow-wrap: anywhere;
       word-break: break-word;
     }
+    .repeat-banner {
+      margin-top: 10px;
+      display: flex;
+      align-items: flex-start;
+      gap: 8px;
+      padding: 8px 10px;
+      background: #EEF4FF;
+      border: 1px solid #C7D8FA;
+      border-radius: 8px;
+      color: #1D4ED8;
+      font-size: 20px;
+      break-inside: avoid;
+    }
+    .repeat-icon { font-size: 22px; line-height: 1; }
+    .repeat-text { flex: 1; min-width: 0; }
+    .repeat-label { font-weight: 800; margin-bottom: 2px; }
+    .repeat-note {
+      color: #4F6178;
+      font-size: 19.5px;
+      overflow-wrap: anywhere;
+      word-break: break-word;
+    }
     .section {
       border: 1px solid #CFDDF0;
       border-radius: 10px;
@@ -1240,6 +1289,7 @@ export class OrderPdfService {
       <div class="info-box"><span class="info-label">الإنجاز العام</span><span class="info-val">${doneSteps}/${order.steps.length} مراحل · ${totalOrdered} قطعة</span></div>
     </div>
     ${order.note?.trim() ? `<div class="order-note"><b>ملاحظات الطلب:</b> ${esc(order.note.trim())}</div>` : ''}
+    ${repeatBannerHtml}
   </header>
   ${holdsHtml}
   ${stepsHtml}

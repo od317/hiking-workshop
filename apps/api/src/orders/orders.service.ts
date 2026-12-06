@@ -37,6 +37,16 @@ export class OrdersService {
     });
     if (!customer) throw new NotFoundException('Customer not found');
 
+    if (dto.sourceOrderId) {
+      const sourceOrder = await this.prisma.order.findFirst({
+        where: { id: dto.sourceOrderId, deletedAt: null },
+        select: { id: true },
+      });
+      if (!sourceOrder) {
+        throw new NotFoundException('Source order not found');
+      }
+    }
+
     return this.prisma.$transaction(async (tx) => {
       let orderNumber = this.generateOrderCode();
       for (let attempt = 0; attempt < 10; attempt++) {
@@ -48,10 +58,12 @@ export class OrdersService {
         orderNumber = this.generateOrderCode();
       }
 
-      return tx.order.create({
+      const created = await tx.order.create({
         data: {
           orderNumber,
           customerId: dto.customerId,
+          sourceOrderId: dto.sourceOrderId ?? null,
+          repeatNote: dto.repeatNote?.trim() || null,
           title: dto.title?.trim(),
           note: dto.note?.trim(),
           createdById: userId,
@@ -73,10 +85,23 @@ export class OrdersService {
         },
         include: {
           customer: true,
+          sourceOrder: {
+            select: { id: true, orderNumber: true, title: true },
+          },
           steps: { orderBy: { sortOrder: 'asc' } },
           attachments: { include: { attachment: true } },
         },
       });
+
+      const repeatCounts = new Map<string, number>();
+      if (created.sourceOrderId) {
+        const count = await tx.order.count({
+          where: { sourceOrderId: created.sourceOrderId, deletedAt: null },
+        });
+        repeatCounts.set(created.sourceOrderId, count);
+      }
+
+      return this.attachRepeatMeta(created, repeatCounts);
     });
   }
 
@@ -106,6 +131,9 @@ export class OrdersService {
       },
       include: {
         customer: { select: { id: true, name: true, phone: true } },
+        sourceOrder: {
+          select: { id: true, orderNumber: true, title: true },
+        },
         steps: { orderBy: { sortOrder: 'asc' } },
         attachments: {
           include: { attachment: { select: { id: true, key: true } } },
@@ -113,15 +141,40 @@ export class OrdersService {
           take: 1,
         },
       },
-      orderBy: { createdAt: 'desc' },
+      orderBy: { createdAt: 'asc' },
     });
+
+    // Compute how many repeats have been made for each source order
+    const sourceIds = [
+      ...new Set(
+        orders
+          .map((o) => o.sourceOrder?.id)
+          .filter((id): id is string => Boolean(id)),
+      ),
+    ];
+    const repeatCounts = new Map<string, number>();
+    if (sourceIds.length > 0) {
+      const children = await this.prisma.order.findMany({
+        where: { sourceOrderId: { in: sourceIds }, deletedAt: null },
+        select: { id: true, sourceOrderId: true },
+        orderBy: { createdAt: 'asc' },
+      });
+      for (const ch of children) {
+        if (!ch.sourceOrderId) continue;
+        repeatCounts.set(
+          ch.sourceOrderId,
+          (repeatCounts.get(ch.sourceOrderId) ?? 0) + 1,
+        );
+      }
+    }
 
     return orders.map((o) => {
       const firstKey = o.attachments[0]?.attachment?.key;
-      return {
+      const withImage = {
         ...o,
         imageUrl: firstKey ? `/uploads/${firstKey}` : null,
       };
+      return this.attachRepeatMeta(withImage, repeatCounts);
     });
   }
 
@@ -130,6 +183,9 @@ export class OrdersService {
       where: { id, deletedAt: null },
       include: {
         customer: true,
+        sourceOrder: {
+          select: { id: true, orderNumber: true, title: true },
+        },
         steps: {
           orderBy: { sortOrder: 'asc' },
           include: { attachments: { include: { attachment: true } } },
@@ -167,7 +223,19 @@ export class OrdersService {
       },
     });
     if (!order) throw new NotFoundException('Order not found');
-    return { ...order, tracking: computeOrderTracking(order) };
+
+    const repeatCounts = new Map<string, number>();
+    if (order.sourceOrderId) {
+      const count = await this.prisma.order.count({
+        where: { sourceOrderId: order.sourceOrderId, deletedAt: null },
+      });
+      repeatCounts.set(order.sourceOrderId, count);
+    }
+
+    return {
+      ...this.attachRepeatMeta(order, repeatCounts),
+      tracking: computeOrderTracking(order),
+    };
   }
 
   async updateStep(
@@ -624,5 +692,30 @@ export class OrdersService {
       verb: st.verb,
       rows: buckets.get(st.key) ?? [],
     }));
+  }
+
+  private attachRepeatMeta<
+    T extends {
+      sourceOrder?: {
+        id: string;
+        orderNumber: string;
+        title?: string | null;
+      } | null;
+    },
+  >(order: T, repeatCountsBySourceId: Map<string, number>) {
+    const src = order.sourceOrder;
+    if (!src) {
+      return {
+        ...order,
+        repeatCount: null as number | null,
+        repeatLabel: null as string | null,
+      };
+    }
+    const repeatCount = repeatCountsBySourceId.get(src.id) ?? 1;
+    return {
+      ...order,
+      repeatCount,
+      repeatLabel: `موديل مكرر للمرة ${repeatCount} عن الموديل رقم ${src.orderNumber}`,
+    };
   }
 }

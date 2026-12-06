@@ -16,7 +16,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { ScreenHeader } from "@/components/ScreenHeader";
-import { Customer, OrderDetail } from "@/lib/api";
+import { Customer, OrderDetail, OrderSummary } from "@/lib/api";
 import { ApiError, apiFetch } from "@/lib/api-client";
 import { pickPhoto } from "@/lib/pick-photo";
 import { uploadAttachment } from "@/lib/upload-attachment";
@@ -42,9 +42,19 @@ export default function NewOrderScreen() {
   const [note, setNote] = useState("");
   const [photos, setPhotos] = useState<string[]>([]);
 
+  // Repeated model state
+  const [isRepeatedModel, setIsRepeatedModel] = useState(false);
+  const [sourceOrderId, setSourceOrderId] = useState<string | null>(null);
+  const [repeatNote, setRepeatNote] = useState("");
+
   const { data: customers } = useQuery({
     queryKey: ["customers"],
     queryFn: () => apiFetch<Customer[]>("/customers"),
+  });
+
+  const { data: existingOrders = [] } = useQuery({
+    queryKey: ["orders", "repeat-options"],
+    queryFn: () => apiFetch<OrderSummary[]>("/orders"),
   });
 
   const createCustomer = useMutation({
@@ -76,6 +86,8 @@ export default function NewOrderScreen() {
         method: "POST",
         body: {
           customerId,
+          sourceOrderId: isRepeatedModel ? sourceOrderId : null,
+          repeatNote: isRepeatedModel ? repeatNote.trim() || null : null,
           title: title.trim() || undefined,
           note: note.trim() || undefined,
         },
@@ -178,6 +190,84 @@ export default function NewOrderScreen() {
               <Text style={styles.smallBtnText}>إضافة</Text>
             </Pressable>
           </View>
+        </View>
+
+        {/* REPEATED MODEL */}
+        <View style={styles.card}>
+          <View style={styles.sectionHeader}>
+            <Text style={styles.sectionTitle}>موديل مكرر</Text>
+            <Pressable
+              style={[styles.chip, isRepeatedModel && styles.chipSelected]}
+              onPress={() => {
+                setIsRepeatedModel((prev) => {
+                  const next = !prev;
+                  if (!next) {
+                    setSourceOrderId(null);
+                    setRepeatNote("");
+                  }
+                  return next;
+                });
+              }}
+            >
+              <Text
+                style={[
+                  styles.chipText,
+                  isRepeatedModel && styles.chipTextSelected,
+                ]}
+              >
+                {isRepeatedModel ? "مفعّل" : "إضافة كموديل مكرر"}
+              </Text>
+            </Pressable>
+          </View>
+
+          {isRepeatedModel ? (
+            <>
+              <Text style={styles.subLabel}>اختر الموديل الأصلي:</Text>
+              <View style={styles.chipWrap}>
+                {existingOrders.map((o) => {
+                  const selected = o.id === sourceOrderId;
+                  return (
+                    <Pressable
+                      key={o.id}
+                      style={[styles.chip, selected && styles.chipSelected]}
+                      onPress={() => setSourceOrderId(o.id)}
+                    >
+                      <Text
+                        style={[
+                          styles.chipText,
+                          selected && styles.chipTextSelected,
+                        ]}
+                      >
+                        {o.orderNumber}
+                        {o.title ? ` - ${o.title}` : ""}
+                      </Text>
+                    </Pressable>
+                  );
+                })}
+              </View>
+
+              {sourceOrderId ? (
+                <Text style={styles.subLabel}>
+                  موديل مكرر للمرة{" "}
+                  {existingOrders.filter(
+                    (o) => o.sourceOrder?.id === sourceOrderId,
+                  ).length + 1}{" "}
+                  عن الموديل رقم{" "}
+                  {existingOrders.find((o) => o.id === sourceOrderId)
+                    ?.orderNumber ?? ""}
+                </Text>
+              ) : null}
+
+              <TextInput
+                style={styles.input}
+                placeholder="ملاحظة التكرار (اختياري)..."
+                placeholderTextColor={colors.textMuted}
+                value={repeatNote}
+                onChangeText={setRepeatNote}
+                textAlign="right"
+              />
+            </>
+          ) : null}
         </View>
 
         {/* TITLE */}

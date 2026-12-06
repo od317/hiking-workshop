@@ -5,6 +5,14 @@ export class CreateOrderDto {
   customerId!: string;
 
   @IsOptional()
+  @IsUUID('4')
+  sourceOrderId?: string | null;
+
+  @IsOptional()
+  @IsString()
+  repeatNote?: string | null;
+
+  @IsOptional()
   @IsString()
   title?: string;
 

@@ -145,32 +145,38 @@ model Customer {
 }
 
 model Order {
-  id          String            @id @default(uuid()) @db.Uuid
-  orderNumber String            @unique
-  customerId  String            @db.Uuid
-  customer    Customer          @relation(fields: [customerId], references: [id])
-  title       String?
-  note        String?
-  steps       OrderStep[]
-  attachments OrderAttachment[]
-  patterns    Pattern[]
-  samples     Sample[]
-  createdById String            @db.Uuid
-  createdBy   User              @relation("OrderCreatedBy", fields: [createdById], references: [id])
-  createdAt   DateTime          @default(now())
-  updatedAt   DateTime          @updatedAt
-  deletedAt   DateTime?
-  version     Int               @default(1)
+  id             String            @id @default(uuid()) @db.Uuid
+  orderNumber    String            @unique
+  customerId     String            @db.Uuid
+  customer       Customer          @relation(fields: [customerId], references: [id])
+  sourceOrderId  String?           @db.Uuid
+  sourceOrder    Order?            @relation("OrderRepeatChain", fields: [sourceOrderId], references: [id])
+  repeatedOrders Order[]           @relation("OrderRepeatChain")
+  repeatNote     String?
+  title          String?
+  note           String?
+  steps          OrderStep[]
+  attachments    OrderAttachment[]
+  patterns       Pattern[]
+  samples        Sample[]
+  createdById    String            @db.Uuid
+  createdBy      User              @relation("OrderCreatedBy", fields: [createdById], references: [id])
+  createdAt      DateTime          @default(now())
+  updatedAt      DateTime          @updatedAt
+  deletedAt      DateTime?
+  version        Int               @default(1)
   stockMovements StockMovement[]
   materials      OrderMaterial[]
-  lines OrderLine[]
-  holds Hold[]
+  lines          OrderLine[]
+  holds          Hold[]
   workshopBatches WorkshopBatch[]
-  deliveries Delivery[]
-  returns    Return[]
-  invoices Invoice[]
-  expenses Expense[]
-  colors OrderColor[]
+  deliveries     Delivery[]
+  returns        Return[]
+  invoices       Invoice[]
+  expenses       Expense[]
+  colors         OrderColor[]
+
+  @@index([sourceOrderId])
 }
 
 model OrderAttachment {

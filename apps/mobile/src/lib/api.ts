@@ -20,6 +20,12 @@ export interface Customer {
   note?: string | null;
 }
 
+export interface SourceOrderRef {
+  id: string;
+  orderNumber: string;
+  title?: string | null;
+}
+
 export interface OrderStep {
   id: string;
   orderId: string;
@@ -29,11 +35,21 @@ export interface OrderStep {
   note?: string | null;
 }
 
+export interface SourceOrderRef {
+  id: string;
+  orderNumber: string;
+  title?: string | null;
+}
+
 export interface OrderSummary {
   id: string;
   orderNumber: string;
   title?: string | null;
   note?: string | null;
+  repeatNote?: string | null;
+  repeatCount?: number | null;
+  repeatLabel?: string | null;
+  sourceOrder?: SourceOrderRef | null;
   imageUrl?: string | null;
   createdAt: string;
   customer: Pick<Customer, "id" | "name" | "phone">;
