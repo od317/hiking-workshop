@@ -184,7 +184,7 @@ export function CuttingStepPanel({ order }: { order: OrderDetail }) {
             <View key={line.id} style={styles.lineCard}>
               {/* Header */}
               <View style={styles.lineHeader}>
-                <Text style={styles.lineTitle}>دفعة قص  </Text>
+                <Text style={styles.lineTitle}>دفعة قص </Text>
                 <View style={styles.lineSubRow}>
                   <View
                     style={[
@@ -215,8 +215,20 @@ export function CuttingStepPanel({ order }: { order: OrderDetail }) {
                     }));
                   }}
                 >
-                  <Text style={styles.lineStatLabel}>العدد الكلي</Text>
-                  <Text style={styles.lineStatValue}>
+                  <Text
+                    style={[
+                      styles.lineStatLabel,
+                      mode === "TOTAL" && styles.lineStatLabelActive,
+                    ]}
+                  >
+                    العدد الكلي
+                  </Text>
+                  <Text
+                    style={[
+                      styles.lineStatValue,
+                      mode === "TOTAL" && styles.lineStatValueActive,
+                    ]}
+                  >
                     {line.orderedQty} قطع
                   </Text>
                 </Pressable>
@@ -233,8 +245,22 @@ export function CuttingStepPanel({ order }: { order: OrderDetail }) {
                     setQtyMap((prev) => ({ ...prev, [line.id]: "" }));
                   }}
                 >
-                  <Text style={styles.lineStatLabel}>تم قصه</Text>
-                  <Text style={styles.lineStatValue}>{line.cutQty} قطع</Text>
+                  <Text
+                    style={[
+                      styles.lineStatLabel,
+                      mode === "CUT" && styles.lineStatLabelActive,
+                    ]}
+                  >
+                    تم قصه
+                  </Text>
+                  <Text
+                    style={[
+                      styles.lineStatValue,
+                      mode === "CUT" && styles.lineStatValueActive,
+                    ]}
+                  >
+                    {line.cutQty} قطع
+                  </Text>
                 </Pressable>
               </View>
 

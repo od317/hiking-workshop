@@ -19,7 +19,7 @@ export const styles = StyleSheet.create({
   sectionTitle: {
     flexShrink: 1,
     fontFamily: fonts.bold,
-    fontSize: 9,
+    fontSize: 8,
     color: colors.textPrimary,
     textAlign: "auto",
     writingDirection: "rtl",
@@ -27,8 +27,8 @@ export const styles = StyleSheet.create({
   addBtn: {
     flexDirection: rtl.row,
     alignItems: "center",
-    gap: 6,
-    paddingHorizontal: spacing.md,
+    gap: 4,
+    paddingHorizontal: spacing.sm,
     paddingVertical: 7,
     borderRadius: radius.sm,
     backgroundColor: colors.cloth.addBg,
@@ -36,8 +36,8 @@ export const styles = StyleSheet.create({
     borderColor: colors.cloth.cardBorder,
   },
   addBtnText: {
-    fontFamily: fonts.medium,
-    fontSize: 9,
+    fontFamily: fonts.bold,
+    fontSize: 8,
     color: colors.cloth.addText,
   },
 
@@ -52,9 +52,9 @@ export const styles = StyleSheet.create({
   // ── Color / fabric card ───────────────────────────────────
   card: {
     width: "100%",
-    backgroundColor: colors.cloth.cardBg,
+    backgroundColor: colors.card,
     borderWidth: 1,
-    borderColor: colors.cloth.cardBorder,
+    borderColor: colors.cardBorder,
     borderRadius: radius.lg,
     padding: spacing.md,
     gap: spacing.md,
@@ -128,7 +128,7 @@ export const styles = StyleSheet.create({
   table: {
     borderRadius: radius.md,
     overflow: "hidden",
-    backgroundColor: "#F3F8FD",
+    backgroundColor: colors.surface,
   },
   tableRow: {
     flexDirection: rtl.row,
@@ -142,7 +142,7 @@ export const styles = StyleSheet.create({
     borderBottomWidth: 0,
   },
   tableHead: {
-    backgroundColor: "#D6E6FD",
+    backgroundColor: "#3287ff4c",
     borderBottomWidth: 0,
     paddingVertical: 10,
   },
@@ -211,7 +211,8 @@ export const styles = StyleSheet.create({
     paddingVertical: 11,
     borderRadius: radius.sm,
     borderWidth: 1,
-    borderColor: colors.cloth.deleteBorder,
+    borderColor: colors.dangerBorder,
+    backgroundColor: colors.surface,
     alignItems: "center",
   },
   deleteBtnText: {
@@ -281,15 +282,16 @@ export const styles = StyleSheet.create({
     color: colors.textMuted,
   },
   fabricNamePill: {
-    backgroundColor: "#F1F5F9", // Light gray/blue
+    backgroundColor: colors.surface,
     paddingHorizontal: 8,
     paddingVertical: 3,
     borderRadius: 6,
-    marginStart: "auto", // Pushes it to the opposite end of the row
+    marginStart: "auto",
   },
   fabricNameText: {
-    fontSize: 9,
-    fontWeight: "600",
-    color: "#475569",
+    fontFamily: fonts.bold,
+    fontSize: 8,
+    lineHeight: 16,
+    color: colors.primary,
   },
 });

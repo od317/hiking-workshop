@@ -20,12 +20,11 @@ export const styles = StyleSheet.create({
     flexDirection: rtl.row,
     alignItems: "center",
     justifyContent: "space-between",
-    gap: spacing.sm,
   },
   sectionTitle: {
     flexShrink: 1,
     fontFamily: fonts.medium,
-    fontSize: 9,
+    fontSize: 8,
     color: colors.textPrimary,
     textAlign: "right",
   },
@@ -33,17 +32,17 @@ export const styles = StyleSheet.create({
     flexShrink: 0,
     flexDirection: rtl.row,
     alignItems: "center",
-    gap: 6,
+    gap: 2,
     height: 30,
-    paddingHorizontal: spacing.md,
-    backgroundColor: colors.inputBackground,
+    paddingHorizontal: spacing.sm,
+    backgroundColor: colors.addButtonbg,
     borderWidth: 1,
     borderColor: colors.inputBorder,
     borderRadius: radius.sm,
   },
   addBtnText: {
     fontFamily: fonts.bold,
-    fontSize: 9,
+    fontSize: 8,
     color: colors.primary,
   },
 
@@ -51,9 +50,9 @@ export const styles = StyleSheet.create({
   card: {
     padding: spacing.md,
     gap: spacing.md,
-    backgroundColor: colors.surface,
+    backgroundColor: colors.card,
     borderWidth: 1,
-    borderColor: colors.border,
+    borderColor: colors.cardBorder,
     borderRadius: radius.lg,
     ...shadows.card,
   },
@@ -90,7 +89,7 @@ export const styles = StyleSheet.create({
     gap: spacing.md,
     paddingVertical: spacing.sm,
     paddingHorizontal: spacing.md,
-    backgroundColor: colors.softSurface,
+    backgroundColor: colors.surface,
     borderWidth: 1,
     borderColor: colors.panelBorder,
     borderRadius: radius.md,
@@ -161,15 +160,14 @@ export const styles = StyleSheet.create({
   },
   qtyPillText: {
     fontFamily: fonts.bold,
-    fontSize: 9.5,
-    color: colors.warmPillText,
+    fontSize: 8,
+    color: colors.warning.title,
   },
   note: {
     ...typography.caption,
     fontSize: 10,
     lineHeight: 17,
     color: colors.textSecondary,
-    textAlign: "right",
   },
 
   // ── Card footer: edit (right) + delete ────────────────────
@@ -178,7 +176,7 @@ export const styles = StyleSheet.create({
   },
   divider: {
     height: 1,
-    backgroundColor: colors.border,
+    backgroundColor: colors.driver,
   },
   footer: {
     flexDirection: rtl.row,
@@ -186,7 +184,7 @@ export const styles = StyleSheet.create({
   },
   footerBtn: {
     width: "36%",
-    height: 32,
+    height: 38,
     alignItems: "center",
     justifyContent: "center",
     borderRadius: radius.sm,

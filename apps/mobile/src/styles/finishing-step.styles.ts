@@ -3,22 +3,24 @@ import { StyleSheet } from "react-native";
 import { colors, fonts, radius, rtl, shadows, spacing } from "@/styles/theme";
 
 const figma = {
-  cardBorder: "rgba(216, 208, 200, 0.45)",
+  cardBorder: "#347db538",
   softBlueBg: "#F0F9FF",
   statBlueBg: "#E9F1F7",
   inputBorder: "rgba(52, 125, 181, 0.44)",
   cutBlue: "#0284C7",
+  greenbg: "#DCFCE7",
+  greenText: "#15803D",
 };
 
 export const styles = StyleSheet.create({
   // ── Summary Card ──────────────────────────────────────────
   summaryCard: {
-    backgroundColor: colors.surface,
+    backgroundColor: colors.card,
     borderRadius: radius.lg,
     paddingHorizontal: spacing.md,
     paddingVertical: 12,
     borderWidth: 1,
-    borderColor: figma.cardBorder,
+    borderColor: colors.cardBorder,
     flexDirection: rtl.row,
     alignItems: "center",
     justifyContent: "space-between",
@@ -77,7 +79,7 @@ export const styles = StyleSheet.create({
 
   // ── Line Card ─────────────────────────────────────────────
   card: {
-    backgroundColor: colors.surface,
+    backgroundColor: colors.card,
     borderRadius: radius.lg,
     padding: spacing.lg,
     borderWidth: 1,
@@ -127,7 +129,7 @@ export const styles = StyleSheet.create({
     paddingHorizontal: 8,
     paddingVertical: 3,
     borderRadius: radius.pill,
-    backgroundColor: figma.statBlueBg,
+    backgroundColor: colors.surface,
   },
   availPillText: {
     fontFamily: fonts.bold,
@@ -138,7 +140,7 @@ export const styles = StyleSheet.create({
     paddingHorizontal: 8,
     paddingVertical: 3,
     borderRadius: radius.pill,
-    backgroundColor: figma.softBlueBg,
+    backgroundColor: figma.greenbg,
     borderWidth: 1,
     borderColor: figma.statBlueBg,
   },
@@ -149,7 +151,7 @@ export const styles = StyleSheet.create({
   progressText: {
     fontFamily: fonts.bold,
     fontSize: 9.5,
-    color: colors.primary,
+    color: figma.greenText,
   },
   progressTextDone: {
     color: colors.status.completed.text,
@@ -242,7 +244,7 @@ export const styles = StyleSheet.create({
     height: 44,
     paddingHorizontal: spacing.md,
     borderRadius: radius.md,
-    backgroundColor: figma.statBlueBg,
+    backgroundColor: colors.surface,
     alignItems: "center",
     justifyContent: "center",
   },

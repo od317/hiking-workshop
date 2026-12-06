@@ -54,33 +54,6 @@ export function StepHeader({ orderId, stepType, hidePhotos }: StepHeaderProps) {
   return (
     <View style={styles.wrap}>
       <View style={styles.actionsRow}>
-        {isSkipped ? null : (
-          <Pressable
-            style={[
-              styles.actionBtn,
-              isDone ? styles.actionBtnNeutral : styles.actionBtnComplete,
-              busy && styles.actionBtnDisabled,
-            ]}
-            disabled={busy}
-            onPress={() => updateStep.mutate(isDone ? "IN_PROGRESS" : "DONE")}
-          >
-            {isDone ? null : (
-              <Ionicons
-                name="checkmark-circle"
-                size={18}
-                color={colors.onPrimary}
-              />
-            )}
-            <Text
-              style={[styles.actionText, isDone && styles.actionTextNeutral]}
-              numberOfLines={1}
-              adjustsFontSizeToFit
-            >
-              {isDone ? "إعادة فتح المرحلة" : "تحديد كمكتمل"}
-            </Text>
-          </Pressable>
-        )}
-
         {canSkip && !isDone ? (
           <Pressable
             style={[
@@ -116,12 +89,6 @@ export function StepHeader({ orderId, stepType, hidePhotos }: StepHeaderProps) {
           />
         </View>
       )}
-
-      <StepNote
-        orderId={orderId}
-        stepType={stepType}
-        initial={currentStep.note}
-      />
     </View>
   );
 }

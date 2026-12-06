@@ -15,7 +15,7 @@ const figma = {
 export const styles = StyleSheet.create({
   // ── Color Group Card ──────────────────────────────────────
   colorCard: {
-    backgroundColor: figma.groupBg,
+    backgroundColor: colors.card,
     borderRadius: radius.lg,
     borderWidth: 1,
     borderColor: figma.groupBorder,
@@ -195,9 +195,9 @@ export const styles = StyleSheet.create({
   },
   input: {
     height: 44,
-    backgroundColor: colors.surface,
+    backgroundColor: "#EAF2F9",
     borderWidth: 1,
-    borderColor: figma.inputBorder,
+    borderColor: colors.cardBorder,
     borderRadius: radius.md,
     paddingHorizontal: spacing.md,
     fontFamily: fonts.bold,

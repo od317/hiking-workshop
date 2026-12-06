@@ -232,12 +232,7 @@ export function FinishingStepPanel({
                           complete && styles.progressPillDone,
                         ]}
                       >
-                        <Text
-                          style={[
-                            styles.progressText,
-                            complete && styles.progressTextDone,
-                          ]}
-                        >
+                        <Text style={[styles.progressText]}>
                           {doneQty} / {receivedQty}
                         </Text>
                       </View>

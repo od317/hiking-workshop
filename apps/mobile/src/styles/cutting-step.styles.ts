@@ -15,11 +15,11 @@ const figma = {
 export const styles = StyleSheet.create({
   // ── Summary Card ──────────────────────────────────────────
   summaryCard: {
-    backgroundColor: colors.surface,
+    backgroundColor: colors.card,
     borderRadius: radius.lg,
     padding: spacing.lg,
     borderWidth: 1,
-    borderColor: figma.cardBorder,
+    borderColor: colors.cardBorder,
     gap: spacing.md,
     ...shadows.card,
   },
@@ -30,9 +30,8 @@ export const styles = StyleSheet.create({
   summaryTitle: {
     width: "100%",
     fontFamily: fonts.bold,
-    fontSize: 11,
+    fontSize: 10,
     color: colors.textPrimary,
-    textAlign: "right",
     writingDirection: "rtl",
   },
   summarySub: {
@@ -40,7 +39,6 @@ export const styles = StyleSheet.create({
     fontFamily: fonts.regular,
     fontSize: 9,
     color: colors.textSecondary,
-    textAlign: "right",
     writingDirection: "rtl",
   },
   statsRow: {
@@ -56,7 +54,7 @@ export const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
     gap: 2,
-    backgroundColor: figma.statBlueBg,
+    backgroundColor: colors.surface,
     borderWidth: 1,
     borderColor: figma.cardBorder,
   },
@@ -81,7 +79,7 @@ export const styles = StyleSheet.create({
   statLabelCut: {
     fontFamily: fonts.medium,
     fontSize: 9,
-    color: figma.warnLabel,
+    color: colors.textSecondary,
     textAlign: "center",
   },
   statValue: {
@@ -93,13 +91,13 @@ export const styles = StyleSheet.create({
   statValueCut: {
     fontFamily: fonts.bold,
     fontSize: 11,
-    color: figma.cutBlue,
+    color: colors.ok,
     textAlign: "center",
   },
 
   // ── Cutting Batch Card ("دفعة قص") ────────────────────────
   lineCard: {
-    backgroundColor: colors.surface,
+    backgroundColor: colors.card,
     borderRadius: radius.lg,
     padding: spacing.lg,
     borderWidth: 1,
@@ -143,36 +141,37 @@ export const styles = StyleSheet.create({
   lineDivider: {
     width: "100%",
     height: 1,
-    backgroundColor: figma.statBlueBg,
+    backgroundColor: colors.driver,
   },
 
+  // ── Stats Toggle Pill Bar ─────────────────────────────────
   // ── Stats Toggle Pill Bar ─────────────────────────────────
   lineStatsBar: {
     width: "100%",
     flexDirection: rtl.row,
     alignItems: "center",
-    backgroundColor: figma.statBlueBg,
-    borderRadius: radius.md,
-    padding: 6,
-    gap: 6,
+    backgroundColor: colors.surface,
+    borderRadius: radius.sm,
+    padding: 10,
+    gap: 14,
   },
   lineStatCell: {
     flex: 1,
     alignItems: "center",
     justifyContent: "center",
-    paddingVertical: 8,
+    paddingVertical: 4,
     paddingHorizontal: 8,
     borderRadius: radius.sm,
-    gap: 2,
+    backgroundColor: colors.surface,
   },
   lineStatCellActive: {
-    backgroundColor: colors.surface,
+    backgroundColor: colors.primary,
     ...shadows.card,
   },
   lineStatDivider: {
     width: 1,
     height: 36,
-    backgroundColor: figma.divider,
+    backgroundColor: colors.driver,
   },
   lineStatLabel: {
     fontFamily: fonts.regular,
@@ -180,11 +179,17 @@ export const styles = StyleSheet.create({
     color: colors.textSecondary,
     textAlign: "center",
   },
+  lineStatLabelActive: {
+    color: colors.onPrimary,
+  },
   lineStatValue: {
     fontFamily: fonts.bold,
     fontSize: 10,
-    color: figma.cutBlue,
+    color: colors.textPrimary,
     textAlign: "center",
+  },
+  lineStatValueActive: {
+    color: colors.onPrimary,
   },
 
   // ── Inline Input + Save Row ───────────────────────────────
@@ -197,7 +202,6 @@ export const styles = StyleSheet.create({
     fontFamily: fonts.bold,
     fontSize: 10,
     color: colors.textPrimary,
-    textAlign: "right",
     writingDirection: "rtl",
   },
   inputRow: {
@@ -209,9 +213,9 @@ export const styles = StyleSheet.create({
   input: {
     flex: 1,
     height: 42,
-    backgroundColor: figma.softBlueBg,
+    backgroundColor: colors.surface,
     borderWidth: 1,
-    borderColor: figma.statBlueBg,
+    borderColor: colors.cardBorder,
     borderRadius: radius.sm,
     paddingHorizontal: spacing.md,
     fontFamily: fonts.medium,

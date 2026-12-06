@@ -111,7 +111,7 @@ export function AccessoriesStepPanel({ order }: { order: OrderDetail }) {
       {/* List header */}
       <View style={styles.headerRow}>
         <Text style={styles.sectionTitle}>
-          قائمة الاكسسوارات المطلوبة ({items.length})
+          الاكسسوارات المطلوبة ({items.length})
         </Text>
         <Pressable style={styles.addBtn} hitSlop={6} onPress={goAdd}>
           <Ionicons

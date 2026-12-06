@@ -19,9 +19,10 @@ import { pickPhoto } from "@/lib/pick-photo";
 import { uploadAttachment } from "@/lib/upload-attachment";
 import { styles } from "@/styles/cloth-step-panel.styles";
 import { colors } from "@/styles/theme";
+import { SendBackAction } from "../send-back-action";
 
 const FABRIC_FORM_PATH = "/(app)/orders/[id]/fabric-form";
-const HEADERS = ["المقاس", "المطلوب", "المجهز", "المسلم"];
+const HEADERS = ["المقاس", "المطلوب", "المقصوص", "المسلم"];
 
 const norm = (s?: string | null) => (s ?? "").trim().toLowerCase();
 
@@ -268,17 +269,18 @@ export function ClothStepPanel({ order }: { order: OrderDetail }) {
       <StepHeader orderId={orderId} stepType="CLOTH" hidePhotos />
 
       <View style={styles.sectionRow}>
-        <Text style={styles.sectionTitle}>
-          أنواع الأقمشة المعتمدة ({cards.length})
-        </Text>
-        <Pressable style={styles.addBtn} onPress={() => openForm()}>
-          <Text style={styles.addBtnText}>إضافة نوع قماش</Text>
-          <Ionicons
-            name="add-circle-outline"
-            size={15}
-            color={colors.cloth.addText}
-          />
-        </Pressable>
+        <Text style={styles.sectionTitle}>الأقمشة المعتمدة</Text>
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
+          <SendBackAction order={order} stepType="CLOTH" />
+          <Pressable style={styles.addBtn} onPress={() => openForm()}>
+            <Ionicons
+              name="add-circle-outline"
+              size={15}
+              color={colors.cloth.addText}
+            />
+            <Text style={styles.addBtnText}>إضافة قماش</Text>
+          </Pressable>
+        </View>
       </View>
 
       {cards.length === 0 ? (

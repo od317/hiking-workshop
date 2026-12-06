@@ -144,27 +144,17 @@ export const styles = StyleSheet.create({
 
   // ── Sample Attempt Card ───────────────────────────────────
   itemCard: {
-    backgroundColor: figma.cardFill,
+    backgroundColor: colors.card,
     borderWidth: 1,
-    borderColor: figma.cardStroke,
+    borderColor: colors.cardBorder,
     borderRadius: 16,
     padding: 12,
     gap: 10,
-    ...Platform.select({
-      ios: {
-        shadowColor: "#1D4ED8",
-        shadowOffset: { width: 0, height: 2 },
-        shadowOpacity: 0.06,
-        shadowRadius: 6,
-      },
-      android: {
-        elevation: 2,
-      },
-    }),
   },
   itemCardApproved: {
-    backgroundColor: figma.cardFill,
-    borderColor: figma.cardStroke,
+    
+    backgroundColor: colors.card,
+    borderColor: colors.cardBorder,
   },
 
   // ── Card Header (Badge + Compact Title) ───────────────────

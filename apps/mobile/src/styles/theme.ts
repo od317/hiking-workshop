@@ -58,6 +58,10 @@ const palette = {
 export const colors = {
   // Surfaces & containers
   background: palette.bg,
+  card: "#DBEAFE",
+  cardBorder: "#347db538",
+  driver: "#8888882a",
+  ok: palette.ok,
   surface: palette.surface,
   headerBackground: palette.bg,
   headerBorder: palette.headerLine,
@@ -65,7 +69,7 @@ export const colors = {
   border: palette.bd,
   borderStrong: palette.pb,
   homeCard: palette.homeCard,
-
+  addButtonbg: "#EAF2F9",
   // Brand & primary
   primary: palette.pr,
   primaryTint: palette.prt,
@@ -144,6 +148,8 @@ export const colors = {
     text: palette.tx,
     dot: palette.wn,
     action: palette.pr,
+    lable: "#FFFCF0",
+    stroke: "#c2642a69",
   },
 
   // Production step rows

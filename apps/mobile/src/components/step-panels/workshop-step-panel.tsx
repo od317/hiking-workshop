@@ -10,6 +10,7 @@ import {
 import { Ionicons } from "@expo/vector-icons";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
+import { SendBackAction } from "@/components/send-back-action";
 import { StepHeader } from "@/components/step-header";
 import {
   OrderDetail,
@@ -226,7 +227,10 @@ export function WorkshopStepPanel({ order }: { order: OrderDetail }) {
 
   return (
     <View style={panelStyles.panel}>
-      <StepHeader orderId={id} stepType="WORKSHOP" hidePhotos />
+      {/* SEND BATCH CARDS (only lines with cut pieces ready to send) */}
+      <View style={styles.sectionActionRow}>
+        <SendBackAction order={order} stepType="WORKSHOP" />
+      </View>
 
       {/* SUMMARY CARD */}
       <View style={styles.summaryCard}>
@@ -240,17 +244,16 @@ export function WorkshopStepPanel({ order }: { order: OrderDetail }) {
             <Text style={styles.statValue}>{orderedTotal}</Text>
           </View>
           <View style={styles.statBox}>
-            <Text style={styles.statLabel}>المسلّم للخياطة</Text>
+            <Text style={styles.statLabel}>المسلّم </Text>
             <Text style={styles.statValue}>{sentTotal}</Text>
           </View>
           <View style={[styles.statBox, styles.statBoxAccent]}>
-            <Text style={styles.statLabel}>المستلم والمكتمل</Text>
+            <Text style={styles.statLabel}>المستلم </Text>
             <Text style={styles.statValueAccent}>{receivedTotal}</Text>
           </View>
         </View>
       </View>
 
-      {/* SEND BATCH CARDS (only lines with cut pieces ready to send) */}
       {board.lines.length === 0 ? (
         <Text style={styles.empty}>
           حدد الألوان والمقاسات والكميات في مرحلة القماش أولاً

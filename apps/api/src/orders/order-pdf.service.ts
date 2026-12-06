@@ -473,10 +473,10 @@ export class OrderPdfService {
                   ${order.holds
                     .map(
                       (h) => `<tr>
-                        <td><b>${esc(h.orderLine.color)}</b> · ${esc(h.orderLine.size)}</td>
+                        <td class="wrap-cell"><b>${esc(h.orderLine.color)}</b> · ${esc(h.orderLine.size)}</td>
                         <td class="num"><b>${h.quantity}</b></td>
-                        <td>${h.fromStage ? esc(STEP_LABELS[h.fromStage]) : '—'}</td>
-                        <td>${esc(STEP_LABELS[h.stage])}</td>
+                        <td class="wrap-cell">${h.fromStage ? esc(STEP_LABELS[h.fromStage]) : '—'}</td>
+                        <td class="wrap-cell">${esc(STEP_LABELS[h.stage])}</td>
                         <td class="wrap-cell wrap-wide">${esc(h.reason)}</td>
                       </tr>`,
                     )
@@ -689,7 +689,7 @@ export class OrderPdfService {
                           <b>${esc(b.workshop.name)}</b>
                           ${b.note?.trim() ? `<div class="cell-sub">${esc(b.note.trim())}</div>` : ''}
                         </td>
-                        <td>${esc(b.orderLine.color)} · ${esc(b.orderLine.size)}</td>
+                        <td class="wrap-cell">${esc(b.orderLine.color)} · ${esc(b.orderLine.size)}</td>
                         <td class="num">${b.sentQty}</td>
                         <td class="num num-ok">${rec}</td>
                         <td class="num ${rem > 0 ? 'num-wn' : ''}">${rem}</td>
@@ -818,7 +818,7 @@ export class OrderPdfService {
                            })
                            .join('، ');
                          return `<tr>
-                           <td>${fmtDate(d.createdAt, true)}</td>
+                           <td class="wrap-cell">${fmtDate(d.createdAt, true)}</td>
                            <td class="wrap-cell wrap-wide">${itemsText}</td>
                            <td class="wrap-cell wrap-med">${esc(d.note || '—')}</td>
                          </tr>`;
@@ -849,7 +849,7 @@ export class OrderPdfService {
                            })
                            .join('، ');
                          return `<tr>
-                           <td>${fmtDate(r.createdAt, true)}</td>
+                           <td class="wrap-cell">${fmtDate(r.createdAt, true)}</td>
                            <td class="wrap-cell wrap-wide">${itemsText}</td>
                            <td class="wrap-cell wrap-med">${esc(r.reason || '—')}</td>
                          </tr>`;
@@ -933,7 +933,7 @@ export class OrderPdfService {
       font-family: "Cairo", "Segoe UI", Tahoma, Arial, sans-serif;
       color: #0F1A2F;
       background: #FFF;
-      font-size: 13px;
+      font-size: 22px;
       line-height: 1.5;
       direction: rtl;
     }
@@ -953,13 +953,13 @@ export class OrderPdfService {
       gap: 10px;
       margin-bottom: 8px;
     }
-    .order-num { font-size: 19px; font-weight: 800; color: #1D4ED8; margin: 0; }
-    .order-title { font-size: 14px; font-weight: 700; margin-top: 2px; }
-    .export-date { font-size: 11px; color: #6B7A8F; white-space: nowrap; }
+    .order-num { font-size: 32px; font-weight: 800; color: #1D4ED8; margin: 0; }
+    .order-title { font-size: 24px; font-weight: 700; margin-top: 2px; }
+    .export-date { font-size: 18px; color: #6B7A8F; white-space: nowrap; }
     .info-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
     .info-box { background: #FFF; border: 1px solid #CFDDF0; border-radius: 8px; padding: 7px 10px; }
-    .info-label { font-size: 10.5px; color: #6B7A8F; display: block; }
-    .info-val { font-size: 13px; font-weight: 700; }
+    .info-label { font-size: 17px; color: #6B7A8F; display: block; }
+    .info-val { font-size: 21px; font-weight: 700; }
     .order-note {
       margin-top: 8px;
       padding: 7px 10px;
@@ -967,6 +967,7 @@ export class OrderPdfService {
       border-right: 3px solid #1D4ED8;
       border-radius: 6px;
       color: #4F6178;
+      font-size: 20px;
       overflow-wrap: anywhere;
       word-break: break-word;
     }
@@ -989,7 +990,7 @@ export class OrderPdfService {
       break-after: avoid;
       page-break-after: avoid;
     }
-    .section-head h2 { margin: 0; font-size: 14.5px; font-weight: 800; }
+    .section-head h2 { margin: 0; font-size: 24px; font-weight: 800; }
     .step-progress {
       display: flex;
       justify-content: space-between;
@@ -1009,7 +1010,7 @@ export class OrderPdfService {
       align-items: center;
     }
     .stat-chip {
-      font-size: 12px;
+      font-size: 19px;
       padding: 2px 8px;
       border-radius: 6px;
       background: #FFF;
@@ -1041,15 +1042,15 @@ export class OrderPdfService {
     }
     .progress-bar-fill.fill-ok { background: #0F9D58; }
     .progress-pct {
-      font-size: 12px;
+      font-size: 19px;
       font-weight: 800;
       color: #1D4ED8;
-      min-width: 34px;
+      min-width: 44px;
       text-align: left;
       font-variant-numeric: tabular-nums;
     }
     .section-body { padding: 10px 12px; }
-    .pill { padding: 2px 10px; border-radius: 999px; font-size: 11px; font-weight: 700; white-space: nowrap; }
+    .pill { padding: 2px 10px; border-radius: 999px; font-size: 18px; font-weight: 700; white-space: nowrap; }
     .pill-ok { background: #E2F3EB; color: #0F9D58; }
     .pill-wn { background: #FFF1E3; color: #b55b00; }
     .pill-bad { background: #F8E4E4; color: #9F1D25; }
@@ -1060,6 +1061,7 @@ export class OrderPdfService {
       background: #F8F9FD;
       border-radius: 6px;
       color: #334155;
+      font-size: 20px;
       overflow-wrap: anywhere;
       word-break: break-word;
     }
@@ -1069,6 +1071,7 @@ export class OrderPdfService {
       background: #F8E4E4;
       border-radius: 6px;
       color: #9F1D25;
+      font-size: 20px;
       break-inside: avoid;
     }
     .rework-line {
@@ -1091,15 +1094,16 @@ export class OrderPdfService {
       align-items: center;
       gap: 8px;
       margin-bottom: 4px;
-      font-size: 13px;
+      font-size: 20px;
     }
     .note-line {
       color: #4F6178;
+      font-size: 19.5px;
       margin-bottom: 5px;
       overflow-wrap: anywhere;
       word-break: break-word;
     }
-    .sub-heading { font-weight: 700; font-size: 12.5px; color: #334155; margin: 10px 0 5px; }
+    .sub-heading { font-weight: 700; font-size: 19.5px; color: #334155; margin: 10px 0 5px; }
     .photo-grid { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0; }
     .photo-item { width: 96px; height: 80px; border: 1px solid #CFDDF0; border-radius: 6px; overflow: hidden; }
     .photo-item img { width: 100%; height: 100%; object-fit: cover; }
@@ -1111,7 +1115,7 @@ export class OrderPdfService {
       table-layout: auto;
       border-collapse: collapse;
       margin-top: 4px;
-      font-size: 12.5px;
+      font-size: 20px;
     }
     thead { display: table-header-group; }
     tr { break-inside: avoid; page-break-inside: avoid; }
@@ -1126,7 +1130,7 @@ export class OrderPdfService {
       background: #F1F5FB;
       color: #334155;
       font-weight: 800;
-      font-size: 11.5px;
+      font-size: 19px;
     }
     tbody tr:nth-child(even) { background: #FAFBFD; }
     tfoot td {
@@ -1158,11 +1162,11 @@ export class OrderPdfService {
     .wrap-wide { max-width: 240px; }
     .cell-sub {
       margin-top: 2px;
-      font-size: 11.5px;
+      font-size: 18.5px;
       color: #6B7A8F;
       line-height: 1.4;
     }
-    .empty { margin: 0; color: #6B7A8F; font-size: 12.5px; }
+    .empty { margin: 0; color: #6B7A8F; font-size: 19.5px; }
   </style>
 </head>
 <body>

@@ -27,13 +27,12 @@ export const styles = StyleSheet.create({
     flex: 1,
     minWidth: 0,
     flexDirection: rtl.row,
-    alignItems: "center",
     gap: 7,
   },
   carryTitle: {
     flex: 1,
     fontFamily: fonts.bold,
-    fontSize: 10,
+    fontSize: 9,
     color: colors.warning.title,
   },
   carryBody: {
@@ -45,9 +44,9 @@ export const styles = StyleSheet.create({
     paddingTop: 8,
   },
   carryRow: {
-    backgroundColor: colors.surface,
+    backgroundColor: colors.warning.lable,
     borderWidth: 1,
-    borderColor: colors.warning.itemBorder,
+    borderColor: colors.warning.stroke,
     borderRadius: radius.sm,
     paddingHorizontal: 10,
     paddingVertical: 8,
@@ -106,17 +105,16 @@ export const styles = StyleSheet.create({
   },
   reworkHeader: {
     flexDirection: rtl.row,
-    alignItems: "center",
     gap: 6,
   },
   reworkHeaderTitle: {
     flex: 1,
     fontFamily: fonts.bold,
-    fontSize: 10,
+    fontSize: 8,
     color: colors.dangerText,
   },
   reworkCard: {
-    backgroundColor: colors.surface,
+    backgroundColor: "#FFFCF0",
     borderWidth: 1,
     borderColor: colors.borderStrong,
     borderRadius: radius.sm,
@@ -167,8 +165,10 @@ export const styles = StyleSheet.create({
     color: colors.textMuted,
   },
   reworkNoteBox: {
-    backgroundColor: colors.panel,
+    backgroundColor: colors.surface,
     borderRadius: radius.sm,
+    borderWidth: 0.5,
+    borderColor: colors.cardBorder,
     paddingHorizontal: 9,
     paddingVertical: 6,
   },

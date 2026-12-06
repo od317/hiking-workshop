@@ -3,10 +3,10 @@ import { StyleSheet } from "react-native";
 import { colors, fonts, radius, rtl, shadows, spacing } from "@/styles/theme";
 
 const figma = {
-  cardBorder: "rgba(216, 208, 200, 0.45)",
+  cardBorder: "#DBEAFE",
   softBlueBg: "#F0F9FF",
-  statBlueBg: "#E9F1F7",
-  inputBorder: "rgba(52, 125, 181, 0.44)",
+  statBlueBg: "#ffffff",
+  inputBorder: "#347db538",
   divider: "rgba(154, 144, 136, 0.22)",
   cutBlue: "#0284C7",
 };
@@ -14,7 +14,7 @@ const figma = {
 export const styles = StyleSheet.create({
   // ── Summary Card ──────────────────────────────────────────
   summaryCard: {
-    backgroundColor: colors.surface,
+    backgroundColor: colors.card,
     borderRadius: radius.lg,
     padding: spacing.lg,
     borderWidth: 1,
@@ -25,9 +25,8 @@ export const styles = StyleSheet.create({
   summaryText: {
     width: "100%",
     fontFamily: fonts.bold,
-    fontSize: 11,
+    fontSize: 9,
     color: colors.textPrimary,
-    textAlign: "right",
     writingDirection: "rtl",
   },
   statsRow: {
@@ -48,18 +47,18 @@ export const styles = StyleSheet.create({
     borderColor: figma.cardBorder,
   },
   statBoxAccent: {
-    backgroundColor: figma.softBlueBg,
+    backgroundColor: colors.surface,
     borderColor: figma.statBlueBg,
   },
   statLabel: {
     fontFamily: fonts.medium,
-    fontSize: 9,
+    fontSize: 8,
     color: colors.textSecondary,
     textAlign: "center",
   },
   statValue: {
     fontFamily: fonts.bold,
-    fontSize: 11,
+    fontSize: 10,
     color: colors.textPrimary,
     textAlign: "center",
   },
@@ -72,7 +71,7 @@ export const styles = StyleSheet.create({
 
   // ── Line / Batch Card ─────────────────────────────────────
   card: {
-    backgroundColor: colors.surface,
+    backgroundColor: colors.card,
     borderRadius: radius.lg,
     padding: spacing.lg,
     borderWidth: 1,
@@ -95,7 +94,7 @@ export const styles = StyleSheet.create({
   cardTitle: {
     width: "100%",
     fontFamily: fonts.bold,
-    fontSize: 11,
+    fontSize: 10,
     color: colors.textPrimary,
     writingDirection: "rtl",
   },
@@ -128,7 +127,7 @@ export const styles = StyleSheet.create({
     borderRadius: radius.pill,
     backgroundColor: figma.softBlueBg,
     borderWidth: 1,
-    borderColor: figma.statBlueBg,
+    borderColor: colors.cardBorder,
     flexShrink: 0,
   },
   availPillText: {
@@ -139,17 +138,15 @@ export const styles = StyleSheet.create({
   divider: {
     width: "100%",
     height: 1,
-    backgroundColor: figma.statBlueBg,
+    backgroundColor: colors.driver,
   },
 
   // ── Inner Soft-Blue Form Box ──────────────────────────────
   formBox: {
     width: "100%",
-    backgroundColor: figma.statBlueBg,
     borderRadius: radius.md,
     borderWidth: 1,
     borderColor: figma.cardBorder,
-    padding: spacing.md,
     gap: spacing.sm,
   },
   fieldRow: {
@@ -164,9 +161,8 @@ export const styles = StyleSheet.create({
   label: {
     width: "100%",
     fontFamily: fonts.bold,
-    fontSize: 10,
+    fontSize: 9,
     color: colors.textPrimary,
-    textAlign: "right",
     writingDirection: "rtl",
   },
   input: {
@@ -180,7 +176,6 @@ export const styles = StyleSheet.create({
     fontFamily: fonts.bold,
     fontSize: 10,
     color: colors.textPrimary,
-    textAlign: "right",
     writingDirection: "rtl",
   },
   inputSoft: {
@@ -188,7 +183,7 @@ export const styles = StyleSheet.create({
     height: 42,
     backgroundColor: colors.surface,
     borderWidth: 1,
-    borderColor: figma.cardBorder,
+    borderColor: colors.cardBorder,
     borderRadius: radius.sm,
     paddingHorizontal: spacing.md,
     fontFamily: fonts.regular,
@@ -297,13 +292,20 @@ export const styles = StyleSheet.create({
   },
 
   // ── Sent Batches & Receipts ───────────────────────────────
-  sectionTitle: {
+  sectionActionRow: {
     width: "100%",
+    flexDirection: rtl.row,
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 8,
+    overflow: "hidden",
+  },
+  sectionTitle: {
+    flex: 1,
+    minWidth: 0,
     fontFamily: fonts.bold,
-    fontSize: 9,
+    fontSize: 10,
     color: colors.textPrimary,
-    textAlign: "right",
-    writingDirection: "rtl",
   },
   batchStats: {
     width: "100%",

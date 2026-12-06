@@ -54,7 +54,7 @@ export const styles = StyleSheet.create({
 
   // ── Pattern Version Card ──────────────────────────────────
   itemCard: {
-    backgroundColor: colors.surface,
+    backgroundColor: colors.card,
     borderRadius: radius.lg,
     borderWidth: 1,
     borderColor: figma.cardBorder,
@@ -63,8 +63,8 @@ export const styles = StyleSheet.create({
     ...shadows.card,
   },
   itemCardLatest: {
-    borderWidth: 1.5,
-    borderColor: colors.primary,
+    borderWidth: 1,
+    borderColor: colors.cardBorder,
   },
 
   // ── Card Header ───────────────────────────────────────────
@@ -210,7 +210,7 @@ export const styles = StyleSheet.create({
     paddingHorizontal: 8,
     paddingVertical: 4,
     borderRadius: radius.sm,
-    backgroundColor: figma.softBlueBg,
+    backgroundColor: colors.surface,
     borderWidth: 1,
     borderColor: figma.statBlueBg,
     maxWidth: "100%",

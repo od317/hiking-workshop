@@ -1,4 +1,4 @@
-import { StyleSheet } from "react-native";
+import { Platform, StyleSheet } from "react-native";
 
 import {
   colors,
@@ -433,7 +433,17 @@ export const styles = StyleSheet.create({
     borderRadius: radius.lg,
     borderWidth: 0,
     borderColor: colors.borderStrong,
-    ...shadows.card,
+    ...Platform.select({
+      ios: {
+        shadowColor: "#656565",
+        shadowOffset: { width: 0, height: 4 },
+        shadowOpacity: 0.5,
+        shadowRadius: 6,
+      },
+      android: {
+        elevation: 1,
+      },
+    }),
   },
   stepCardExpanded: {
     borderColor: colors.borderStrong,

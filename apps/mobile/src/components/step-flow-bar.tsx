@@ -50,7 +50,7 @@ export function StepFlowBar({
   const qc = useQueryClient();
   const insets = useSafeAreaInsets();
 
-  const [carryOpen, setCarryOpen] = useState(true);
+  const [carryOpen, setCarryOpen] = useState(false);
   const [reworkOpen, setReworkOpen] = useState(false);
   const [resolvingId, setResolvingId] = useState<string | null>(null);
   const [resolutionNote, setResolutionNote] = useState("");
@@ -278,11 +278,7 @@ export function StepFlowBar({
             onPress={() => setReworkOpen((v) => !v)}
           >
             <View style={styles.carryHeaderMain}>
-              <Ionicons
-                name="return-up-back-outline"
-                size={16}
-                color={colors.dangerText}
-              />
+              <Ionicons name="warning" size={16} color={colors.dangerText} />
               <Text style={styles.reworkHeaderTitle}>
                 قطع مرتجعة للتعديل في هذه المرحلة ({incomingReworks.length})
               </Text>
@@ -380,20 +376,6 @@ export function StepFlowBar({
               })
             : null}
         </View>
-      ) : null}
-
-      {/* 3. Send-Back Action Button */}
-      {canShowSendBack ? (
-        <Pressable style={styles.sendBackBtn} onPress={openModal}>
-          <Ionicons
-            name="return-up-back-outline"
-            size={16}
-            color={colors.dangerText}
-          />
-          <Text style={styles.sendBackBtnText}>
-            إرجاع قطع لمرحلة سابقة للتعديل
-          </Text>
-        </Pressable>
       ) : null}
 
       {/* 4. Send-Back Modal */}
