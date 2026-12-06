@@ -194,7 +194,12 @@ export class OrdersService {
         patterns: {
           where: { deletedAt: null },
           orderBy: { versionNum: 'desc' },
-          include: { attachments: { include: { attachment: true } } },
+          include: {
+            attachments: {
+              where: { attachment: { deletedAt: null } },
+              include: { attachment: true },
+            },
+          },
         },
         samples: {
           where: { deletedAt: null },
@@ -340,7 +345,15 @@ export class OrdersService {
       },
       include: {
         customer: { select: { name: true } },
-        steps: { orderBy: { sortOrder: 'asc' } },
+        steps: {
+          orderBy: { sortOrder: 'asc' },
+          include: {
+            attachments: {
+              where: { attachment: { deletedAt: null } },
+              include: { attachment: true },
+            },
+          },
+        },
         patterns: {
           where: { deletedAt: null },
           orderBy: { versionNum: 'desc' },
@@ -384,9 +397,8 @@ export class OrdersService {
           },
         },
         attachments: {
-          include: { attachment: { select: { id: true, key: true } } },
-          orderBy: { createdAt: 'asc' },
-          take: 1,
+          where: { attachment: { deletedAt: null } },
+          include: { attachment: true },
         },
       },
       orderBy: { updatedAt: 'desc' },

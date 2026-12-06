@@ -152,7 +152,6 @@ export const styles = StyleSheet.create({
     gap: 10,
   },
   itemCardApproved: {
-    
     backgroundColor: colors.card,
     borderColor: colors.cardBorder,
   },
@@ -354,5 +353,42 @@ export const styles = StyleSheet.create({
   previewImg: {
     width: "100%",
     height: "80%",
+  },
+  metaRow: {
+    flexDirection: rtl.row,
+    flexWrap: "wrap",
+    gap: 6,
+  },
+  metaChip: {
+    flexDirection: rtl.row,
+    alignItems: "center",
+    gap: 4,
+    backgroundColor: figma.white,
+    borderWidth: 1,
+    borderColor: figma.cardStroke,
+    borderRadius: 8,
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+  },
+  metaText: {
+    fontFamily: fonts.medium,
+    fontSize: 9,
+    color: figma.titleDark,
+  },
+  datePickerBtn: {
+    flexDirection: rtl.row,
+    alignItems: "center",
+    justifyContent: "space-between",
+    backgroundColor: figma.white,
+    borderWidth: 1,
+    borderColor: figma.cardStroke,
+    borderRadius: 10,
+    paddingHorizontal: 10,
+    paddingVertical: 9,
+  },
+  datePickerText: {
+    fontFamily: fonts.bold,
+    fontSize: 10,
+    color: figma.bodyDark,
   },
 });

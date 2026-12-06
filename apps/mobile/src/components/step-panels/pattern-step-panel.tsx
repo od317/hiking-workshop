@@ -12,15 +12,33 @@ import { useRouter } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import { Paths, File } from "expo-file-system";
 import * as Sharing from "expo-sharing";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 
 import { EditDeleteActions } from "@/components/edit-delete-actions";
 import { Attachment, OrderDetail, Pattern } from "@/lib/api";
 import { API_URL, ApiError, apiFetch } from "@/lib/api-client";
+import { tokenStorage } from "@/lib/token-storage";
 import { styles } from "@/styles/pattern-step-panel.styles";
 import { colors } from "@/styles/theme";
 
 const pad = (n: number) => String(n).padStart(2, "0");
+
+/** Detects pattern archive URLs (either with or without query string). */
+const isPatternArchive = (urlOrKey: string) =>
+  /\.(plt|zip)(\?.*)?$/i.test(urlOrKey);
+
+/**
+ * True only for image attachments. Rejects .plt / .zip regardless of mimeType.
+ */
+function isImageAttachment(
+  key?: string | null,
+  mimeType?: string | null,
+): boolean {
+  const k = (key ?? "").toLowerCase();
+  if (k.endsWith(".plt") || k.endsWith(".zip")) return false;
+  if (/^image\/(jpe?g|png|webp|heic)$/i.test(mimeType ?? "")) return true;
+  return /\.(jpe?g|png|webp|heic)$/i.test(k);
+}
 
 function formatDateTime(iso?: string | null) {
   if (!iso) return null;
@@ -41,36 +59,49 @@ function resolveUrl(url: string) {
   return url.startsWith("http") ? url : `${API_URL}${url}`;
 }
 
+type PatternAttachmentLink = {
+  patternId: string;
+  attachmentId: string;
+  note?: string | null;
+  attachment: Attachment;
+};
+
 type PatternWithExtras = Pattern & {
   stepDate?: string | null;
   spreadingLocation?: string | null;
   spreadingDate?: string | null;
-  attachments?: Array<{
-    patternId: string;
-    attachmentId: string;
-    note?: string | null;
-    attachment: Attachment;
-  }>;
+  attachments?: PatternAttachmentLink[];
 };
 
+/**
+ * Builds the list of image URLs directly from the pattern's attachments array.
+ * This avoids relying on `GET /attachments?...` which can return [] depending
+ * on how it filters or joins.
+ */
+function getPatternPhotoUrls(p: PatternWithExtras): string[] {
+  const links = p.attachments ?? [];
+  return links
+    .filter((link) =>
+      isImageAttachment(link.attachment?.key, link.attachment?.mimeType),
+    )
+    .map((link) =>
+      resolveUrl(
+        link.attachment?.url ?? `/uploads/${link.attachment?.key ?? ""}`,
+      ),
+    )
+    .filter((u) => Boolean(u));
+}
+
 function PatternThumbnail({
-  patternId,
+  photoUrls,
   onPressPreview,
   onPressAdd,
 }: {
-  patternId: string;
+  photoUrls: string[];
   onPressPreview: (urls: string[]) => void;
   onPressAdd: () => void;
 }) {
-  const { data: photos = [] } = useQuery({
-    queryKey: ["attachments", "PATTERN", patternId],
-    queryFn: () =>
-      apiFetch<Attachment[]>(
-        `/attachments?entityType=PATTERN&entityId=${patternId}`,
-      ),
-  });
-
-  if (photos.length === 0) {
+  if (photoUrls.length === 0) {
     return (
       <Pressable style={styles.emptyPhotoTile} onPress={onPressAdd}>
         <Ionicons name="camera-outline" size={20} color={colors.primary} />
@@ -79,14 +110,15 @@ function PatternThumbnail({
     );
   }
 
-  const urls = photos.map((att) => resolveUrl(att.url));
-
   return (
-    <Pressable style={styles.thumbWrap} onPress={() => onPressPreview(urls)}>
-      <Image source={{ uri: urls[0] }} style={styles.thumbImg} />
-      {urls.length > 1 ? (
+    <Pressable
+      style={styles.thumbWrap}
+      onPress={() => onPressPreview(photoUrls)}
+    >
+      <Image source={{ uri: photoUrls[0] }} style={styles.thumbImg} />
+      {photoUrls.length > 1 ? (
         <View style={styles.thumbMoreOverlay}>
-          <Text style={styles.thumbMoreText}>+{urls.length - 1}</Text>
+          <Text style={styles.thumbMoreText}>+{photoUrls.length - 1}</Text>
         </View>
       ) : null}
     </Pressable>
@@ -126,10 +158,12 @@ export function PatternStepPanel({ order }: { order: OrderDetail }) {
     const key = `${patternId}:${attachmentId}`;
     setDownloadingKey(key);
     try {
+      const token = await tokenStorage.getAccessToken();
       const downloadUrl = `${API_URL}/patterns/${patternId}/attachments/${attachmentId}/download`;
       const destFile = new File(Paths.cache, fileName);
       const downloaded = await File.downloadFileAsync(downloadUrl, destFile, {
         idempotent: true,
+        headers: token ? { Authorization: `Bearer ${token}` } : undefined,
       });
 
       if (await Sharing.isAvailableAsync()) {
@@ -137,8 +171,12 @@ export function PatternStepPanel({ order }: { order: OrderDetail }) {
       } else {
         Alert.alert("تم التنزيل", `تم حفظ الملف: ${fileName}`);
       }
-    } catch {
-      Alert.alert("خطأ", "تعذر تنزيل الملف");
+    } catch (err) {
+      console.error("handleDownloadFile error:", err);
+      Alert.alert(
+        "خطأ",
+        err instanceof Error && err.message ? err.message : "تعذر تنزيل الملف",
+      );
     } finally {
       setDownloadingKey(null);
     }
@@ -206,6 +244,9 @@ export function PatternStepPanel({ order }: { order: OrderDetail }) {
             return k.endsWith(".plt") || k.endsWith(".zip");
           });
 
+          // ⚡ Derive photo URLs directly from the loaded pattern attachments
+          const photoUrls = getPatternPhotoUrls(p);
+
           return (
             <View
               key={p.id}
@@ -225,7 +266,7 @@ export function PatternStepPanel({ order }: { order: OrderDetail }) {
               {/* Body: Square Thumbnail + Notes */}
               <View style={styles.bodyRow}>
                 <PatternThumbnail
-                  patternId={p.id}
+                  photoUrls={photoUrls}
                   onPressPreview={openPreview}
                   onPressAdd={() => openForm(p.id)}
                 />
@@ -243,7 +284,7 @@ export function PatternStepPanel({ order }: { order: OrderDetail }) {
                 </View>
               </View>
 
-              {/* Meta Chips (Designer, Received Date, Step Date, Spreading Location & Date) */}
+              {/* Meta Chips */}
               {p.designerName ||
               formattedDate ||
               formattedStepDate ||

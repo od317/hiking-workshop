@@ -204,19 +204,17 @@ export class OrderPdfService {
       throw new NotFoundException('الطلب غير موجود');
     }
 
-    // ⚡ Repeat banner
+    // ⚡ Repeat banner — count is always computed from the DB
+    // (the Order model doesn't carry a `repeatCount` column).
     let repeatBannerHtml = '';
     if (order.sourceOrder?.orderNumber) {
-      const computedRepeatCount =
-        typeof order.repeatCount === 'number' && order.repeatCount > 0
-          ? order.repeatCount
-          : await this.prisma.order.count({
-              where: {
-                sourceOrderId: order.sourceOrder.id,
-                deletedAt: null,
-                createdAt: { lte: order.createdAt },
-              },
-            });
+      const computedRepeatCount = await this.prisma.order.count({
+        where: {
+          sourceOrderId: order.sourceOrder.id,
+          deletedAt: null,
+          createdAt: { lte: order.createdAt },
+        },
+      });
 
       const label = `موديل مكرر للمرة ${computedRepeatCount} عن الموديل رقم ${order.sourceOrder.orderNumber}`;
       repeatBannerHtml = `<div class="repeat-banner">

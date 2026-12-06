@@ -3,11 +3,16 @@ import {
   Alert,
   Image,
   Modal,
+  Platform,
   Pressable,
   Text,
   TextInput,
   View,
 } from "react-native";
+import DateTimePicker, {
+  DateTimePickerAndroid,
+  DateTimePickerEvent,
+} from "@react-native-community/datetimepicker";
 import { Ionicons } from "@expo/vector-icons";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
@@ -46,6 +51,19 @@ const SAMPLE_STATUS_UI: Record<
     pillStyle: "rejected",
   },
 };
+
+const pad = (n: number) => String(n).padStart(2, "0");
+
+function formatDate(d: Date) {
+  return `${pad(d.getDate())}/${pad(d.getMonth() + 1)}/${d.getFullYear()}`;
+}
+
+function formatIsoDate(iso?: string | null) {
+  if (!iso) return null;
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return null;
+  return formatDate(d);
+}
 
 function resolveUrl(url: string) {
   return url.startsWith("http") ? url : `${API_URL}${url}`;
@@ -111,6 +129,8 @@ export function SampleStepPanel({ order }: { order: OrderDetail }) {
 
   // Add new attempt inline form
   const [isAdding, setIsAdding] = useState(false);
+  const [performedBy, setPerformedBy] = useState("");
+  const [sampleDate, setSampleDate] = useState<Date>(new Date());
   const [note, setNote] = useState("");
   const [customerNote, setCustomerNote] = useState("");
   const [pendingUris, setPendingUris] = useState<string[]>([]);
@@ -120,8 +140,43 @@ export function SampleStepPanel({ order }: { order: OrderDetail }) {
 
   // Inline edit state for a specific attempt
   const [editingId, setEditingId] = useState<string | null>(null);
+  const [editPerformedBy, setEditPerformedBy] = useState("");
+  const [editSampleDate, setEditSampleDate] = useState<Date>(new Date());
   const [editNote, setEditNote] = useState("");
   const [editDecisionNote, setEditDecisionNote] = useState("");
+
+  // iOS date picker target
+  const [iosDateTarget, setIosDateTarget] = useState<"create" | "edit" | null>(
+    null,
+  );
+
+  const openSampleDatePicker = (target: "create" | "edit") => {
+    const current = target === "create" ? sampleDate : editSampleDate;
+    if (Platform.OS === "android") {
+      DateTimePickerAndroid.open({
+        value: current,
+        mode: "date",
+        onChange: (event, selected) => {
+          if (event.type === "set" && selected) {
+            if (target === "create") setSampleDate(selected);
+            else setEditSampleDate(selected);
+          }
+        },
+      });
+      return;
+    }
+    setIosDateTarget(target);
+  };
+
+  const onIosDateChange = (event: DateTimePickerEvent, selected?: Date) => {
+    if (event.type === "dismissed" || !selected || !iosDateTarget) {
+      setIosDateTarget(null);
+      return;
+    }
+    if (iosDateTarget === "create") setSampleDate(selected);
+    else setEditSampleDate(selected);
+    setIosDateTarget(null);
+  };
 
   const invalidate = () => {
     qc.invalidateQueries({ queryKey: ["order", order.id] });
@@ -143,6 +198,8 @@ export function SampleStepPanel({ order }: { order: OrderDetail }) {
   };
 
   const resetCreateForm = () => {
+    setPerformedBy("");
+    setSampleDate(new Date());
     setNote("");
     setCustomerNote("");
     setPendingUris([]);
@@ -156,6 +213,8 @@ export function SampleStepPanel({ order }: { order: OrderDetail }) {
         {
           method: "POST",
           body: {
+            performedBy: performedBy.trim() || null,
+            sampleDate: sampleDate.toISOString(),
             note: note.trim() || undefined,
             decisionNote: customerNote.trim() || undefined,
           },
@@ -206,18 +265,23 @@ export function SampleStepPanel({ order }: { order: OrderDetail }) {
   const updateSample = useMutation({
     mutationFn: (v: {
       sampleId: string;
+      performedBy: string | null;
+      sampleDate: string;
       note: string | null;
       decisionNote: string | null;
     }) =>
       apiFetch(`/samples/${v.sampleId}`, {
         method: "PATCH",
         body: {
+          performedBy: v.performedBy,
+          sampleDate: v.sampleDate,
           note: v.note,
           decisionNote: v.decisionNote,
         },
       }),
     onSuccess: (_data, vars) => {
       setEditingId(null);
+      setEditPerformedBy("");
       setEditNote("");
       setEditDecisionNote("");
       qc.invalidateQueries({
@@ -259,12 +323,16 @@ export function SampleStepPanel({ order }: { order: OrderDetail }) {
 
   const startEdit = (s: OrderDetail["samples"][number]) => {
     setEditingId(s.id);
+    setEditPerformedBy(s.performedBy ?? "");
+    const baseDate = s.sampleDate ?? s.createdAt;
+    setEditSampleDate(baseDate ? new Date(baseDate) : new Date());
     setEditNote(s.note ?? "");
     setEditDecisionNote(s.decisionNote ?? "");
   };
 
   const cancelEdit = (sampleId: string) => {
     setEditingId(null);
+    setEditPerformedBy("");
     setEditNote("");
     setEditDecisionNote("");
     qc.invalidateQueries({ queryKey: ["attachments", "SAMPLE", sampleId] });
@@ -304,6 +372,29 @@ export function SampleStepPanel({ order }: { order: OrderDetail }) {
         <View style={styles.addCard}>
           <Text style={styles.addCardTitle}>محاولة مسطرة جديدة</Text>
 
+          <Text style={styles.fieldLabel}>من قام بعمل المسطرة</Text>
+          <TextInput
+            style={styles.input}
+            placeholder="مثال: أبو محمد / خياط العينة..."
+            placeholderTextColor={colors.textMuted}
+            value={performedBy}
+            onChangeText={setPerformedBy}
+            textAlign="right"
+          />
+
+          <Text style={styles.fieldLabel}>تاريخ المسطرة</Text>
+          <Pressable
+            style={styles.datePickerBtn}
+            onPress={() => openSampleDatePicker("create")}
+          >
+            <Text style={styles.datePickerText}>{formatDate(sampleDate)}</Text>
+            <Ionicons
+              name="calendar-outline"
+              size={16}
+              color={colors.primary}
+            />
+          </Pressable>
+
           <Text style={styles.fieldLabel}>صور المسطرة (اختياري)</Text>
           <View style={styles.createPhotosRow}>
             {pendingUris.map((uri, idx) => (
@@ -334,14 +425,15 @@ export function SampleStepPanel({ order }: { order: OrderDetail }) {
             </Pressable>
           </View>
 
-          <Text style={styles.fieldLabel}>ملاحظة الفحص</Text>
+          <Text style={styles.fieldLabel}>ملاحظة المسطرة</Text>
           <TextInput
             style={styles.input}
-            placeholder="تم فحص الأبعاد الأولية..."
+            placeholder="ملاحظات المسطرة أو فحص الأبعاد..."
             placeholderTextColor={colors.textMuted}
             value={note}
             onChangeText={setNote}
             multiline
+            textAlign="right"
           />
 
           <Text style={styles.fieldLabel}>ملاحظات الزبون (اختياري)</Text>
@@ -352,6 +444,7 @@ export function SampleStepPanel({ order }: { order: OrderDetail }) {
             value={customerNote}
             onChangeText={setCustomerNote}
             multiline
+            textAlign="right"
           />
 
           <EditDeleteActions
@@ -373,6 +466,7 @@ export function SampleStepPanel({ order }: { order: OrderDetail }) {
           const ui = SAMPLE_STATUS_UI[s.status];
           const isApproved = s.status === "APPROVED";
           const isEditing = editingId === s.id;
+          const displayDate = formatIsoDate(s.sampleDate ?? s.createdAt);
 
           return (
             <View
@@ -394,14 +488,40 @@ export function SampleStepPanel({ order }: { order: OrderDetail }) {
                     label="صور المسطرة"
                   />
 
-                  <Text style={styles.fieldLabel}>ملاحظة الفحص</Text>
+                  <Text style={styles.fieldLabel}>من قام بعمل المسطرة</Text>
                   <TextInput
                     style={styles.input}
-                    placeholder="ملاحظة الفحص..."
+                    placeholder="من قام بعمل المسطرة..."
+                    placeholderTextColor={colors.textMuted}
+                    value={editPerformedBy}
+                    onChangeText={setEditPerformedBy}
+                    textAlign="right"
+                  />
+
+                  <Text style={styles.fieldLabel}>تاريخ المسطرة</Text>
+                  <Pressable
+                    style={styles.datePickerBtn}
+                    onPress={() => openSampleDatePicker("edit")}
+                  >
+                    <Text style={styles.datePickerText}>
+                      {formatDate(editSampleDate)}
+                    </Text>
+                    <Ionicons
+                      name="calendar-outline"
+                      size={16}
+                      color={colors.primary}
+                    />
+                  </Pressable>
+
+                  <Text style={styles.fieldLabel}>ملاحظة المسطرة</Text>
+                  <TextInput
+                    style={styles.input}
+                    placeholder="ملاحظة المسطرة..."
                     placeholderTextColor={colors.textMuted}
                     value={editNote}
                     onChangeText={setEditNote}
                     multiline
+                    textAlign="right"
                   />
 
                   <Text style={styles.fieldLabel}>ملاحظات الزبون</Text>
@@ -412,6 +532,7 @@ export function SampleStepPanel({ order }: { order: OrderDetail }) {
                     value={editDecisionNote}
                     onChangeText={setEditDecisionNote}
                     multiline
+                    textAlign="right"
                   />
 
                   <EditDeleteActions
@@ -422,6 +543,8 @@ export function SampleStepPanel({ order }: { order: OrderDetail }) {
                     onEdit={() =>
                       updateSample.mutate({
                         sampleId: s.id,
+                        performedBy: editPerformedBy.trim() || null,
+                        sampleDate: editSampleDate.toISOString(),
                         note: editNote.trim() || null,
                         decisionNote: editDecisionNote.trim() || null,
                       })
@@ -431,7 +554,7 @@ export function SampleStepPanel({ order }: { order: OrderDetail }) {
                 </View>
               ) : (
                 <>
-                  {/* Body Row: 1-2 Photos on Right + Decision Pill & Inspection Note on Left */}
+                  {/* Body Row: 1-2 Photos on Right + Decision Pill & Note on Left */}
                   <View style={styles.bodyRow}>
                     <SamplePhotosStrip
                       sampleId={s.id}
@@ -476,6 +599,37 @@ export function SampleStepPanel({ order }: { order: OrderDetail }) {
                     </View>
                   </View>
 
+                  {/* Performer & Date Chips */}
+                  {s.performedBy || displayDate ? (
+                    <View style={styles.metaRow}>
+                      {s.performedBy ? (
+                        <View style={styles.metaChip}>
+                          <Ionicons
+                            name="person-outline"
+                            size={12}
+                            color={colors.primary}
+                          />
+                          <Text style={styles.metaText}>
+                            المنفذ: {s.performedBy}
+                          </Text>
+                        </View>
+                      ) : null}
+
+                      {displayDate ? (
+                        <View style={styles.metaChip}>
+                          <Ionicons
+                            name="calendar-outline"
+                            size={12}
+                            color={colors.primary}
+                          />
+                          <Text style={styles.metaText}>
+                            التاريخ: {displayDate}
+                          </Text>
+                        </View>
+                      ) : null}
+                    </View>
+                  ) : null}
+
                   {/* Customer Notes Box */}
                   {s.decisionNote ? (
                     <View style={styles.customerNotesBox}>
@@ -508,6 +662,7 @@ export function SampleStepPanel({ order }: { order: OrderDetail }) {
                         value={decisionNote}
                         onChangeText={setDecisionNote}
                         multiline
+                        textAlign="right"
                       />
                       <EditDeleteActions
                         showDivider={false}
@@ -542,6 +697,15 @@ export function SampleStepPanel({ order }: { order: OrderDetail }) {
           );
         })
       )}
+
+      {Platform.OS === "ios" && iosDateTarget ? (
+        <DateTimePicker
+          value={iosDateTarget === "create" ? sampleDate : editSampleDate}
+          mode="date"
+          display="spinner"
+          onChange={onIosDateChange}
+        />
+      ) : null}
 
       {/* Full-screen Image Preview Modal */}
       <Modal

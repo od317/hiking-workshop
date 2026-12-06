@@ -63,6 +63,8 @@ export interface OrderDetail extends OrderSummary {
     id: string;
     attemptNum: number;
     status: "PENDING" | "APPROVED" | "REJECTED";
+    performedBy?: string | null;
+    sampleDate?: string | null;
     note?: string | null;
     decisionNote?: string | null;
     createdAt: string;

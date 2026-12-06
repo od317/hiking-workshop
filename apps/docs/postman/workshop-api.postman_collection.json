@@ -20,6 +20,9 @@
     { "key": "refreshToken", "value": "" },
     { "key": "customerId", "value": "" },
     { "key": "orderId", "value": "" },
+    { "key": "sourceOrderId", "value": "" },
+    { "key": "patternId", "value": "" },
+    { "key": "patternFileAttachmentId", "value": "" },
     { "key": "attachmentId", "value": "" },
     { "key": "sampleId", "value": "" },
     { "key": "materialId", "value": "" },
@@ -28,7 +31,8 @@
     { "key": "workshopId", "value": "" },
     { "key": "batchId", "value": "" },
     { "key": "invoiceId", "value": "" },
-    { "key": "attachmentUrl", "value": "" }
+    { "key": "attachmentUrl", "value": "" },
+    { "key": "stepId", "value": "" }
   ],
   "item": [
     {
@@ -276,6 +280,33 @@
           }
         },
         {
+          "name": "Create Order - Repeated Model",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code === 200 || pm.response.code === 201) {",
+                  "  const body = pm.response.json();",
+                  "  pm.environment.set('orderId', body.id);",
+                  "  pm.collectionVariables.set('orderId', body.id);",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"customerId\": \"{{customerId}}\",\n  \"sourceOrderId\": \"{{sourceOrderId}}\",\n  \"repeatNote\": \"تكرار الموديل بنفس القصّة مع تعديل القماش\",\n  \"title\": \"قميص أبيض صيفي - مكرر\",\n  \"note\": \"حسب اعتماد المسطرة السابقة\"\n}"
+            },
+            "url": "{{baseUrl}}/orders"
+          }
+        },
+        {
           "name": "List Orders",
           "request": {
             "method": "GET",
@@ -343,13 +374,58 @@
       "name": "Design (Pattern & Sample)",
       "item": [
         {
+          "name": "Upload Pattern File (.plt / .zip)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code === 200 || pm.response.code === 201) {",
+                  "  const body = pm.response.json();",
+                  "  pm.environment.set('patternFileAttachmentId', body.id);",
+                  "  pm.collectionVariables.set('patternFileAttachmentId', body.id);",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                { "key": "file", "type": "file", "src": [] },
+                { "key": "entityType", "value": "PATTERN", "type": "text" },
+                { "key": "purpose", "value": "pattern-file", "type": "text" }
+              ]
+            },
+            "url": "{{baseUrl}}/attachments/upload"
+          }
+        },
+        {
           "name": "Create Pattern",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code === 200 || pm.response.code === 201) {",
+                  "  const body = pm.response.json();",
+                  "  pm.environment.set('patternId', body.id);",
+                  "  pm.collectionVariables.set('patternId', body.id);",
+                  "}"
+                ]
+              }
+            }
+          ],
           "request": {
             "method": "POST",
             "header": [{ "key": "Content-Type", "value": "application/json" }],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"note\": \"باترون أولي\"\n}"
+              "raw": "{\n  \"designerName\": \"م. يوسف الخالدي\",\n  \"receivedAt\": \"2026-12-06T09:00:00.000Z\",\n  \"stepDate\": \"2026-12-06T00:00:00.000Z\",\n  \"spreadingLocation\": \"طاولة المد رقم 1\",\n  \"spreadingDate\": \"2026-12-06T00:00:00.000Z\",\n  \"note\": \"باترون أولي مع سماح خياطة 1.5 سم\",\n  \"files\": [\n    {\n      \"attachmentId\": \"{{patternFileAttachmentId}}\",\n      \"note\": \"ملف المقاسات الأساسي (S-XL)\"\n    }\n  ]\n}"
             },
             "url": "{{baseUrl}}/orders/{{orderId}}/patterns"
           }
@@ -359,6 +435,13 @@
           "request": {
             "method": "GET",
             "url": "{{baseUrl}}/orders/{{orderId}}/patterns"
+          }
+        },
+        {
+          "name": "Download Pattern File",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/patterns/{{patternId}}/attachments/{{patternFileAttachmentId}}/download"
           }
         },
         {
@@ -383,7 +466,7 @@
             "header": [{ "key": "Content-Type", "value": "application/json" }],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"note\": \"عينة أولى للزبون\"\n}"
+              "raw": "{\n  \"performedBy\": \"أبو محمد\",\n  \"sampleDate\": \"2026-12-06T00:00:00.000Z\",\n  \"note\": \"عينة أولى للزبون - تم فحص القياسات\",\n  \"decisionNote\": \"بانتظار مراجعة الزبون\"\n}"
             },
             "url": "{{baseUrl}}/orders/{{orderId}}/samples"
           }

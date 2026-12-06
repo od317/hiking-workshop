@@ -17,6 +17,12 @@ import { UpdateSampleDto } from './dto/update-sample.dto';
 
 const ALLOWED_PATTERN_EXTS = new Set(['.plt', '.zip']);
 
+/** Include clause for pattern attachments that skips soft-deleted attachments. */
+const livePatternAttachmentsInclude = {
+  where: { attachment: { deletedAt: null } },
+  include: { attachment: true },
+} as const;
+
 @Injectable()
 export class DesignService {
   constructor(private readonly prisma: PrismaService) {}
@@ -103,7 +109,7 @@ export class DesignService {
               }
             : {}),
         },
-        include: { attachments: { include: { attachment: true } } },
+        include: { attachments: livePatternAttachmentsInclude },
       });
 
       const patternStep = order.steps.find(
@@ -130,7 +136,7 @@ export class DesignService {
     return this.prisma.pattern.findMany({
       where: { orderId, deletedAt: null },
       orderBy: { versionNum: 'desc' },
-      include: { attachments: { include: { attachment: true } } },
+      include: { attachments: livePatternAttachmentsInclude },
     });
   }
 
@@ -147,7 +153,15 @@ export class DesignService {
     return this.prisma.$transaction(async (tx) => {
       if (hasFiles) {
         await this.validatePatternAttachments(tx, fileItems);
-        await tx.patternAttachment.deleteMany({ where: { patternId: id } });
+        await tx.patternAttachment.deleteMany({
+          where: {
+            patternId: id,
+            OR: [
+              { attachment: { key: { endsWith: '.plt' } } },
+              { attachment: { key: { endsWith: '.zip' } } },
+            ],
+          },
+        });
       }
 
       return tx.pattern.update({
@@ -185,7 +199,7 @@ export class DesignService {
             : {}),
           version: { increment: 1 },
         },
-        include: { attachments: { include: { attachment: true } } },
+        include: { attachments: livePatternAttachmentsInclude },
       });
     });
   }
@@ -285,6 +299,8 @@ export class DesignService {
           orderId,
           attemptNum,
           status: SampleStatus.PENDING,
+          performedBy: dto.performedBy?.trim() || null,
+          sampleDate: dto.sampleDate ? new Date(dto.sampleDate) : new Date(),
           note: dto.note?.trim() || null,
           decisionNote: dto.decisionNote?.trim() || null,
           createdById: userId,
@@ -389,6 +405,12 @@ export class DesignService {
     return this.prisma.sample.update({
       where: { id },
       data: {
+        ...(dto.performedBy !== undefined
+          ? { performedBy: dto.performedBy?.trim() || null }
+          : {}),
+        ...(dto.sampleDate !== undefined
+          ? { sampleDate: dto.sampleDate ? new Date(dto.sampleDate) : null }
+          : {}),
         ...(dto.note !== undefined ? { note: dto.note?.trim() || null } : {}),
         ...(dto.decisionNote !== undefined
           ? { decisionNote: dto.decisionNote?.trim() || null }

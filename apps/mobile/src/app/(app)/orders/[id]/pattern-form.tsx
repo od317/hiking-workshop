@@ -20,9 +20,9 @@ import DateTimePicker, {
 import { Ionicons } from "@expo/vector-icons";
 import * as ImagePicker from "expo-image-picker";
 import * as DocumentPicker from "expo-document-picker";
-import { File } from "expo-file-system";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { File as FSFile } from "expo-file-system";
 
 import { ScreenHeader } from "@/components/ScreenHeader";
 import { Attachment, OrderDetail, Pattern } from "@/lib/api";
@@ -80,6 +80,55 @@ function formatTime(d: Date) {
 function isAllowedPatternFile(name: string) {
   const lower = name.toLowerCase();
   return lower.endsWith(".plt") || lower.endsWith(".zip");
+}
+
+/**
+ * Appends `fileName` BEFORE the file part so Multer can read it from `req.body`
+ * in `fileFilter`. Used for photos, which upload correctly through the
+ * `expo-file-system` File class.
+ */
+function appendUriToFormData(
+  form: FormData,
+  fieldName: string,
+  uri: string,
+  fileName: string,
+) {
+  const file = new FSFile(uri);
+  if (!file.exists || file.size === 0) {
+    throw new Error(`الملف فارغ أو غير قابل للقراءة: ${fileName}`);
+  }
+  form.append("fileName", fileName);
+  form.append(fieldName, file as any);
+}
+
+/**
+ * Appends a `.plt` / `.zip` file to FormData.
+ *
+ * The FSFile path fails for some binary archives (we saw 0-byte blobs from
+ * DocumentPicker). Falling back to reading the URI through `fetch().blob()`
+ * works reliably for document-picker results, and using the third argument
+ * of `form.append` (the filename) preserves the `.plt` / `.zip` extension so
+ * Multer/backend validation still accepts it.
+ */
+async function appendPatternFileToFormData(
+  form: FormData,
+  uri: string,
+  fileName: string,
+  mimeType: string,
+) {
+  const response = await fetch(uri);
+  const blob = await response.blob();
+  if (!blob || blob.size === 0) {
+    throw new Error(`الملف فارغ أو غير قابل للقراءة: ${fileName}`);
+  }
+  const typed =
+    blob.type && blob.type !== "application/octet-stream"
+      ? blob
+      : new Blob([blob], { type: mimeType });
+
+  form.append("fileName", fileName);
+  // Third argument preserves the .plt / .zip extension
+  form.append("file", typed, fileName);
 }
 
 export default function PatternFormScreen() {
@@ -364,6 +413,11 @@ export default function PatternFormScreen() {
 
   const savePattern = useMutation({
     mutationFn: async () => {
+      // ⚡ Guard: orderId must be a valid non-empty string
+      if (typeof id !== "string" || !id.trim()) {
+        throw new Error("معرف الطلب غير صالح");
+      }
+
       const uploadedFileRecords: Array<{
         attachmentId: string;
         note: string | null;
@@ -371,19 +425,24 @@ export default function PatternFormScreen() {
 
       if (pendingFiles.length > 0) {
         for (const f of pendingFiles) {
+          // ⚡ Append text fields FIRST, then the file part
           const form = new FormData();
-          form.append("file", new File(f.uri));
           form.append("entityType", "PATTERN");
           form.append("purpose", "pattern-file");
-          const uploaded = await apiUpload<{ id: string }>(
+          // ⚡ Use the blob-based helper for .plt / .zip archives
+          await appendPatternFileToFormData(form, f.uri, f.name, f.mimeType);
+
+          const uploaded = await apiUpload<{ id?: unknown }>(
             "/attachments/upload",
             form,
           );
-          if (uploaded?.id) {
+          if (typeof uploaded?.id === "string" && uploaded.id.trim()) {
             uploadedFileRecords.push({
               attachmentId: uploaded.id,
               note: f.note.trim() || null,
             });
+          } else {
+            throw new Error("تعذر الحصول على معرف الملف المرفوع");
           }
         }
       }
@@ -393,7 +452,20 @@ export default function PatternFormScreen() {
         note: (existingFileNotes[file.id] ?? file.note ?? "").trim() || null,
       }));
 
-      const allFiles = [...existingFileRecords, ...uploadedFileRecords];
+      const mergedById = new Map<
+        string,
+        { attachmentId: string; note: string | null }
+      >();
+      for (const item of [...existingFileRecords, ...uploadedFileRecords]) {
+        if (typeof item.attachmentId === "string" && item.attachmentId.trim()) {
+          mergedById.set(item.attachmentId, {
+            attachmentId: item.attachmentId,
+            note: item.note,
+          });
+        }
+      }
+
+      const allFiles = [...mergedById.values()];
 
       const body = {
         designerName: designerName.trim() || null,
@@ -417,11 +489,14 @@ export default function PatternFormScreen() {
 
       if (pendingUris.length > 0) {
         await Promise.all(
-          pendingUris.map((uri) => {
+          pendingUris.map(async (uri, idx) => {
+            const name = uri.split("/").pop() || `photo-${idx + 1}.jpg`;
+            // ⚡ Photos keep using the FSFile-based helper
             const form = new FormData();
-            form.append("file", new File(uri));
             form.append("entityType", "PATTERN");
             form.append("entityId", saved.id);
+            appendUriToFormData(form, "file", uri, name);
+
             return apiUpload("/attachments/upload", form);
           }),
         );
@@ -439,11 +514,13 @@ export default function PatternFormScreen() {
       }
       router.back();
     },
-    onError: (err) =>
+    onError: (err) => {
+      console.error("savePattern error:", err);
       Alert.alert(
         "خطأ",
-        err instanceof ApiError ? err.message : "تعذر حفظ الباترون",
-      ),
+        err instanceof Error && err.message ? err.message : "تعذر حفظ الباترون",
+      );
+    },
   });
 
   const title = editingId ? "تعديل الباترون" : "إضافة باترون جديد";

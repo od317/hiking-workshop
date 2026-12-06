@@ -80,7 +80,6 @@ export async function apiFetch<T>(
     headers: reqHeaders,
     body: body !== undefined ? JSON.stringify(body) : undefined,
   });
-
   if (res.status === 401 && !skipAuth && !isRetry) {
     const newAccessToken = await refreshAccessToken();
     if (newAccessToken) {

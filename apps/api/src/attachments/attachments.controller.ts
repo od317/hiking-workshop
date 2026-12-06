@@ -56,30 +56,62 @@ export class AttachmentsController {
     FileInterceptor('file', {
       storage: diskStorage({
         destination: uploadDir,
-        filename: (_req, file, cb) => {
-          const ext = extname(file.originalname || '.jpg') || '.jpg';
+        filename: (req, file, cb) => {
+          const nameFromBody = String(req.body?.fileName || '');
+          const ext =
+            extname(
+              file.originalname || nameFromBody || '.jpg',
+            ).toLowerCase() || '.jpg';
           cb(null, `${randomUUID()}${ext}`);
         },
       }),
-      limits: { fileSize: 10 * 1024 * 1024 },
-      fileFilter: (_req, file, cb) =>
-        cb(null, /^image\/(jpe?g|png|webp|heic)$/.test(file.mimetype)),
+      limits: { fileSize: 25 * 1024 * 1024 },
+      // ⚡ Fix 1: Don't rely on req.body.entityType here — it isn't populated
+      // until the multipart body is fully parsed, which happens after the
+      // filter runs. Allow any image + any .plt/.zip; the entityType check
+      // happens later in upload().
+      fileFilter: (req, file, cb) => {
+        const ext = extname(file.originalname || '').toLowerCase();
+        const isImage = /^image\/(jpe?g|png|webp|heic)$/.test(file.mimetype);
+        const isPatternArchive = ext === '.plt' || ext === '.zip';
+        cb(null, isImage || isPatternArchive);
+      },
     }),
   )
   async upload(
     @UploadedFile() file: Express.Multer.File,
     @Body('entityType', new ParseEnumPipe(AttachmentEntityType))
     entityType: AttachmentEntityType,
-    @Body('entityId', ParseUUIDPipe) entityId: string,
+    @Body('entityId', new ParseUUIDPipe({ optional: true }))
+    entityId: string | undefined,
+    @Body('purpose') purpose: string | undefined,
     @Req() req: { user: { id: string } },
   ) {
-    if (!file) throw new BadRequestException('Image file is required');
+    if (!file) {
+      throw new BadRequestException(
+        'File is required or file type is not supported',
+      );
+    }
+
+    // ⚡ Fix 2: Enforce .plt/.zip → PATTERN-only after the file is on disk,
+    // and clean up the temp file if the rule is violated.
+    const ext = extname(file.originalname || '').toLowerCase();
+    if (
+      (ext === '.plt' || ext === '.zip') &&
+      entityType !== AttachmentEntityType.PATTERN
+    ) {
+      await unlink(join(uploadDir, file.filename)).catch(() => undefined);
+      throw new BadRequestException(
+        '.plt/.zip files are only allowed for PATTERN uploads',
+      );
+    }
 
     try {
-      await this.assertEntityExists(entityType, entityId);
-      return await this.save(file, entityType, entityId, req.user.id);
+      if (entityId) {
+        await this.assertEntityExists(entityType, entityId);
+      }
+      return await this.save(file, entityType, entityId, req.user.id, purpose);
     } catch (err) {
-      // Don't leave an orphan file on disk if the DB part failed
       await unlink(join(uploadDir, file.filename)).catch(() => undefined);
       throw err;
     }
@@ -126,20 +158,25 @@ export class AttachmentsController {
   private save(
     file: Express.Multer.File,
     entityType: AttachmentEntityType,
-    entityId: string,
+    entityId: string | undefined,
     userId: string,
+    purpose?: string,
   ) {
     return this.prisma.$transaction(async (tx) => {
       const attachment = await tx.attachment.create({
         data: {
           key: file.filename,
-          mimeType: file.mimetype || 'image/jpeg',
+          mimeType: file.mimetype || 'application/octet-stream',
           sizeBytes: file.size,
-          purpose: entityType,
+          purpose: purpose?.trim() || entityType,
           status: AttachmentStatus.READY,
           createdById: userId,
         },
       });
+
+      if (!entityId) {
+        return toDto(attachment);
+      }
 
       switch (entityType) {
         case AttachmentEntityType.ORDER:

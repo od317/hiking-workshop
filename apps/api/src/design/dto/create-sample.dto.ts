@@ -1,6 +1,20 @@
-import { IsArray, IsOptional, IsString, IsUUID } from 'class-validator';
+import {
+  IsArray,
+  IsDateString,
+  IsOptional,
+  IsString,
+  IsUUID,
+} from 'class-validator';
 
 export class CreateSampleDto {
+  @IsOptional()
+  @IsString()
+  performedBy?: string | null;
+
+  @IsOptional()
+  @IsDateString()
+  sampleDate?: string | null;
+
   @IsOptional()
   @IsString()
   note?: string;
