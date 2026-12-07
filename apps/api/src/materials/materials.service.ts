@@ -12,6 +12,7 @@ import {
 } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { CreateMaterialDto } from './dto/create-material.dto';
+import { UpdateMaterialDto } from './dto/update-material.dto';
 import { CreateMovementDto } from './dto/create-movement.dto';
 import { AddOrderMaterialDto } from './dto/add-order-material.dto';
 import { UpdateOrderMaterialDto } from './dto/update-order-material.dto';
@@ -33,9 +34,43 @@ const LINE_ACTIVITY_COUNTS = {
 export class MaterialsService {
   constructor(private readonly prisma: PrismaService) {}
 
+  // ─────────────────────────────────────────────────────────────
+  // Helpers
+  // ─────────────────────────────────────────────────────────────
+
+  private withAttachmentUrl<T extends { key: string } | null | undefined>(
+    att: T,
+  ) {
+    if (!att) return null;
+    return { ...att, url: `/uploads/${att.key}` };
+  }
+
+  private normalizeClothColors(
+    clothColors?: string[] | null,
+    clothColor?: string | null,
+  ): { clothColors: string[]; clothColor: string | null } {
+    const raw = [...(clothColors ?? []), ...(clothColor ? [clothColor] : [])];
+    const seen = new Set<string>();
+    const result: string[] = [];
+    for (const item of raw) {
+      const trimmed = item.trim();
+      if (!trimmed) continue;
+      const key = trimmed.toLowerCase();
+      if (!seen.has(key)) {
+        seen.add(key);
+        result.push(trimmed);
+      }
+    }
+    return {
+      clothColors: result,
+      clothColor: result[0] ?? null,
+    };
+  }
+
   /**
    * Syncs OrderColor and OrderLine rows from all active FABRIC breakdowns
-   * so Cutting, Workshop, Finishing, QC, and Delivery immediately see the sizes & quantities.
+   * so Cutting, Workshop, Finishing, QC, and Delivery immediately see the
+   * sizes & quantities.
    */
   private async syncOrderLinesFromFabrics(
     tx: Prisma.TransactionClient,
@@ -120,153 +155,6 @@ export class MaterialsService {
     }
   }
 
-  create(dto: CreateMaterialDto, userId: string) {
-    return this.prisma.material.create({
-      data: {
-        kind: dto.kind,
-        name: dto.name.trim(),
-        color: dto.color?.trim(),
-        unit: dto.unit.trim(),
-        unitCostMinor: dto.unitCostMinor,
-        attachmentId: dto.attachmentId,
-        note: dto.note?.trim(),
-        createdById: userId,
-      },
-      include: { attachment: true },
-    });
-  }
-
-  async findAll(filters?: { kind?: MaterialKind; search?: string }) {
-    const materials = await this.prisma.material.findMany({
-      where: {
-        deletedAt: null,
-        ...(filters?.kind ? { kind: filters.kind } : {}),
-        ...(filters?.search
-          ? {
-              OR: [
-                { name: { contains: filters.search, mode: 'insensitive' } },
-                { color: { contains: filters.search, mode: 'insensitive' } },
-              ],
-            }
-          : {}),
-      },
-      include: { attachment: true },
-      orderBy: { createdAt: 'desc' },
-    });
-
-    if (materials.length === 0) return [];
-
-    const sums = await this.prisma.stockMovement.groupBy({
-      by: ['materialId'],
-      where: { materialId: { in: materials.map((m) => m.id) } },
-      _sum: { quantity: true },
-    });
-    const stockMap = new Map(
-      sums.map((s) => [s.materialId, Number(s._sum.quantity ?? 0)]),
-    );
-
-    return materials.map((m) => ({
-      ...m,
-      currentStock: stockMap.get(m.id) ?? 0,
-    }));
-  }
-
-  async findOne(id: string) {
-    const material = await this.prisma.material.findFirst({
-      where: { id, deletedAt: null },
-      include: {
-        attachment: true,
-        movements: { orderBy: { createdAt: 'desc' }, take: 50 },
-      },
-    });
-    if (!material) throw new NotFoundException('Material not found');
-
-    const agg = await this.prisma.stockMovement.aggregate({
-      where: { materialId: id },
-      _sum: { quantity: true },
-    });
-
-    return {
-      ...material,
-      currentStock: Number(agg._sum.quantity ?? 0),
-    };
-  }
-
-  async recordMovement(
-    materialId: string,
-    dto: CreateMovementDto,
-    userId: string,
-  ) {
-    if (dto.quantity === 0) {
-      throw new BadRequestException('Quantity cannot be zero');
-    }
-    if (
-      (dto.type === StockMovementType.IN ||
-        dto.type === StockMovementType.OUT) &&
-      dto.quantity < 0
-    ) {
-      throw new BadRequestException('Quantity must be positive for IN and OUT');
-    }
-
-    const signedQty =
-      dto.type === StockMovementType.OUT ? -dto.quantity : dto.quantity;
-
-    return this.prisma.$transaction(async (tx) => {
-      const material = await tx.material.findFirst({
-        where: { id: materialId, deletedAt: null },
-      });
-      if (!material) throw new NotFoundException('Material not found');
-
-      const agg = await tx.stockMovement.aggregate({
-        where: { materialId },
-        _sum: { quantity: true },
-      });
-      const currentStock = Number(agg._sum.quantity ?? 0);
-      const nextStock = currentStock + signedQty;
-
-      if (nextStock < 0) {
-        throw new BadRequestException(
-          `Insufficient stock. Available: ${currentStock} ${material.unit}`,
-        );
-      }
-
-      const movement = await tx.stockMovement.create({
-        data: {
-          materialId,
-          type: dto.type,
-          quantity: new Prisma.Decimal(signedQty),
-          orderId: dto.orderId,
-          note: dto.note?.trim(),
-          createdById: userId,
-        },
-      });
-
-      return { movement, currentStock: nextStock };
-    });
-  }
-
-  private normalizeClothColors(
-    clothColors?: string[] | null,
-    clothColor?: string | null,
-  ): { clothColors: string[]; clothColor: string | null } {
-    const raw = [...(clothColors ?? []), ...(clothColor ? [clothColor] : [])];
-    const seen = new Set<string>();
-    const result: string[] = [];
-    for (const item of raw) {
-      const trimmed = item.trim();
-      if (!trimmed) continue;
-      const key = trimmed.toLowerCase();
-      if (!seen.has(key)) {
-        seen.add(key);
-        result.push(trimmed);
-      }
-    }
-    return {
-      clothColors: result,
-      clothColor: result[0] ?? null,
-    };
-  }
-
   private normalizeBreakdowns(
     kind: MaterialKind,
     breakdowns?: Array<{
@@ -277,6 +165,8 @@ export class MaterialsService {
       qtyPerPiece?: number | null;
       quantity?: number;
       attachmentId?: string | null;
+      materialVariantId?: string | null;
+      stockUsedQty?: number | null;
     }>,
   ) {
     if (!breakdowns?.length) return [];
@@ -304,6 +194,9 @@ export class MaterialsService {
           qtyPerPiece: null,
           quantity: new Prisma.Decimal(qty),
           attachmentId: b.attachmentId ?? null,
+          materialVariantId: b.materialVariantId ?? null,
+          stockUsedQty:
+            b.stockUsedQty != null ? new Prisma.Decimal(b.stockUsedQty) : null,
         };
       }
 
@@ -326,7 +219,7 @@ export class MaterialsService {
         clothColor: normalizedCloth.clothColor,
         clothColors: normalizedCloth.clothColors,
         qtyPerPiece: new Prisma.Decimal(perPiece),
-        quantity: new Prisma.Decimal(0), // computed by recalculateOrderAccessories
+        quantity: new Prisma.Decimal(0),
         attachmentId: b.attachmentId ?? null,
       };
     });
@@ -460,6 +353,453 @@ export class MaterialsService {
     }
   }
 
+  private async reconcileOrderMaterialStock(
+    tx: Prisma.TransactionClient,
+    params: {
+      orderId: string;
+      orderMaterialId: string;
+      materialId: string;
+      unit: string;
+      materialName: string;
+      desiredByVariant: Map<string | null, number>; // variantId (or null) -> desired deducted qty
+      userId: string;
+      note?: string | null;
+    },
+  ) {
+    const existingMovements = await tx.stockMovement.findMany({
+      where: { orderMaterialId: params.orderMaterialId },
+      select: { variantId: true, quantity: true },
+    });
+
+    // Net deducted so far (OUT is negative, IN refund is positive -> negate sum)
+    const deductedByVariant = new Map<string | null, number>();
+    for (const m of existingMovements) {
+      const key = m.variantId ?? null;
+      deductedByVariant.set(
+        key,
+        (deductedByVariant.get(key) ?? 0) - Number(m.quantity),
+      );
+    }
+
+    const allKeys = new Set<string | null>([
+      ...deductedByVariant.keys(),
+      ...params.desiredByVariant.keys(),
+    ]);
+
+    for (const variantId of allKeys) {
+      const alreadyDeducted = deductedByVariant.get(variantId) ?? 0;
+      const desired = Math.max(0, params.desiredByVariant.get(variantId) ?? 0);
+      const delta = desired - alreadyDeducted; // >0 deduct more, <0 refund
+
+      if (Math.abs(delta) < 0.0005) continue;
+
+      if (delta > 0) {
+        const agg = await tx.stockMovement.aggregate({
+          where: variantId ? { variantId } : { materialId: params.materialId },
+          _sum: { quantity: true },
+        });
+        const available = Number(agg._sum.quantity ?? 0);
+        if (available - delta < 0) {
+          throw new BadRequestException(
+            `الرصيد غير كافٍ في المستودع لـ ${params.materialName}. المتوفر: ${available} ${params.unit}`,
+          );
+        }
+
+        await tx.stockMovement.create({
+          data: {
+            materialId: params.materialId,
+            variantId,
+            orderId: params.orderId,
+            orderMaterialId: params.orderMaterialId,
+            type: StockMovementType.OUT,
+            quantity: new Prisma.Decimal(-delta),
+            note: params.note?.trim() || 'حجز للطلب',
+            createdById: params.userId,
+          },
+        });
+      } else {
+        await tx.stockMovement.create({
+          data: {
+            materialId: params.materialId,
+            variantId,
+            orderId: params.orderId,
+            orderMaterialId: params.orderMaterialId,
+            type: StockMovementType.IN,
+            quantity: new Prisma.Decimal(Math.abs(delta)),
+            note: 'إرجاع رصيد بعد تعديل/حذف من الطلب',
+            createdById: params.userId,
+          },
+        });
+      }
+    }
+  }
+
+  // ─────────────────────────────────────────────────────────────
+  // Warehouse material CRUD (with variants + stock)
+  // ─────────────────────────────────────────────────────────────
+
+  async create(dto: CreateMaterialDto, userId: string) {
+    return this.prisma.$transaction(async (tx) => {
+      const material = await tx.material.create({
+        data: {
+          kind: dto.kind,
+          name: dto.name.trim(),
+          color: dto.color?.trim() || null,
+          unit: dto.unit.trim(),
+          unitCostMinor: dto.unitCostMinor ?? null,
+          supplier: dto.supplier?.trim() || null,
+          attachmentId: dto.attachmentId ?? null,
+          note: dto.note?.trim() || null,
+          createdById: userId,
+        },
+      });
+
+      if (dto.variants?.length) {
+        for (const v of dto.variants) {
+          const createdVar = await tx.materialVariant.create({
+            data: {
+              materialId: material.id,
+              color: v.color.trim(),
+              unitCostMinor: v.unitCostMinor ?? null,
+              attachmentId: v.attachmentId ?? null,
+            },
+          });
+
+          const initQty = Number(v.initialQty ?? 0);
+          if (initQty > 0) {
+            await tx.stockMovement.create({
+              data: {
+                materialId: material.id,
+                variantId: createdVar.id,
+                type: StockMovementType.IN,
+                quantity: new Prisma.Decimal(initQty),
+                note: 'رصيد افتتاحي',
+                createdById: userId,
+              },
+            });
+          }
+        }
+      } else if (Number(dto.initialQty ?? 0) > 0) {
+        await tx.stockMovement.create({
+          data: {
+            materialId: material.id,
+            type: StockMovementType.IN,
+            quantity: new Prisma.Decimal(Number(dto.initialQty)),
+            note: 'رصيد افتتاحي',
+            createdById: userId,
+          },
+        });
+      }
+
+      return this.findOneInTx(tx, material.id);
+    });
+  }
+
+  private async findOneInTx(tx: Prisma.TransactionClient, id: string) {
+    const material = await tx.material.findFirst({
+      where: { id, deletedAt: null },
+      include: {
+        attachment: true,
+        variants: {
+          where: { deletedAt: null },
+          include: { attachment: true },
+          orderBy: { createdAt: 'asc' },
+        },
+        movements: { orderBy: { createdAt: 'desc' }, take: 50 },
+      },
+    });
+    if (!material) throw new NotFoundException('Material not found');
+
+    const [totalAgg, variantSums] = await Promise.all([
+      tx.stockMovement.aggregate({
+        where: { materialId: id },
+        _sum: { quantity: true },
+      }),
+      tx.stockMovement.groupBy({
+        by: ['variantId'],
+        where: { materialId: id, variantId: { not: null } },
+        _sum: { quantity: true },
+      }),
+    ]);
+
+    const varStockMap = new Map(
+      variantSums
+        .filter((s) => s.variantId)
+        .map((s) => [s.variantId!, Number(s._sum.quantity ?? 0)]),
+    );
+
+    return {
+      ...material,
+      attachment: this.withAttachmentUrl(material.attachment),
+      currentStock: Number(totalAgg._sum.quantity ?? 0),
+      variants: material.variants.map((v) => ({
+        ...v,
+        attachment: this.withAttachmentUrl(v.attachment),
+        currentStock: varStockMap.get(v.id) ?? 0,
+      })),
+    };
+  }
+
+  async findAll(filters?: { kind?: MaterialKind; search?: string }) {
+    const materials = await this.prisma.material.findMany({
+      where: {
+        deletedAt: null,
+        ...(filters?.kind ? { kind: filters.kind } : {}),
+        ...(filters?.search
+          ? {
+              OR: [
+                { name: { contains: filters.search, mode: 'insensitive' } },
+                { color: { contains: filters.search, mode: 'insensitive' } },
+                {
+                  supplier: { contains: filters.search, mode: 'insensitive' },
+                },
+                {
+                  variants: {
+                    some: {
+                      deletedAt: null,
+                      color: { contains: filters.search, mode: 'insensitive' },
+                    },
+                  },
+                },
+              ],
+            }
+          : {}),
+      },
+      include: {
+        attachment: true,
+        variants: {
+          where: { deletedAt: null },
+          include: { attachment: true },
+          orderBy: { createdAt: 'asc' },
+        },
+      },
+      orderBy: { createdAt: 'desc' },
+    });
+
+    if (materials.length === 0) return [];
+
+    const materialIds = materials.map((m) => m.id);
+    const [matSums, varSums] = await Promise.all([
+      this.prisma.stockMovement.groupBy({
+        by: ['materialId'],
+        where: { materialId: { in: materialIds } },
+        _sum: { quantity: true },
+      }),
+      this.prisma.stockMovement.groupBy({
+        by: ['variantId'],
+        where: { materialId: { in: materialIds }, variantId: { not: null } },
+        _sum: { quantity: true },
+      }),
+    ]);
+
+    const stockMap = new Map(
+      matSums.map((s) => [s.materialId, Number(s._sum.quantity ?? 0)]),
+    );
+    const varStockMap = new Map(
+      varSums
+        .filter((s) => s.variantId)
+        .map((s) => [s.variantId!, Number(s._sum.quantity ?? 0)]),
+    );
+
+    return materials.map((m) => ({
+      ...m,
+      attachment: this.withAttachmentUrl(m.attachment),
+      currentStock: stockMap.get(m.id) ?? 0,
+      variants: m.variants.map((v) => ({
+        ...v,
+        attachment: this.withAttachmentUrl(v.attachment),
+        currentStock: varStockMap.get(v.id) ?? 0,
+      })),
+    }));
+  }
+
+  findOne(id: string) {
+    return this.findOneInTx(this.prisma, id);
+  }
+
+  async update(id: string, dto: UpdateMaterialDto, userId: string) {
+    return this.prisma.$transaction(async (tx) => {
+      const existing = await tx.material.findFirst({
+        where: { id, deletedAt: null },
+        include: { variants: { where: { deletedAt: null } } },
+      });
+      if (!existing) throw new NotFoundException('Material not found');
+
+      await tx.material.update({
+        where: { id },
+        data: {
+          ...(dto.kind !== undefined ? { kind: dto.kind } : {}),
+          ...(dto.name !== undefined ? { name: dto.name.trim() } : {}),
+          ...(dto.unit !== undefined ? { unit: dto.unit.trim() } : {}),
+          ...(dto.unitCostMinor !== undefined
+            ? { unitCostMinor: dto.unitCostMinor }
+            : {}),
+          ...(dto.supplier !== undefined
+            ? { supplier: dto.supplier?.trim() || null }
+            : {}),
+          ...(dto.note !== undefined ? { note: dto.note?.trim() || null } : {}),
+          version: { increment: 1 },
+        },
+      });
+
+      if (dto.variants !== undefined) {
+        const keepIds = new Set<string>();
+
+        for (const v of dto.variants) {
+          if (v.id && existing.variants.some((ev) => ev.id === v.id)) {
+            keepIds.add(v.id);
+            await tx.materialVariant.update({
+              where: { id: v.id },
+              data: {
+                color: v.color.trim(),
+                unitCostMinor: v.unitCostMinor ?? null,
+                attachmentId: v.attachmentId ?? null,
+              },
+            });
+
+            // If user changed stock on edit, create an ADJUST movement for
+            // the delta.
+            if (v.initialQty !== undefined) {
+              const agg = await tx.stockMovement.aggregate({
+                where: { variantId: v.id },
+                _sum: { quantity: true },
+              });
+              const current = Number(agg._sum.quantity ?? 0);
+              const delta = Number(v.initialQty) - current;
+              if (delta !== 0) {
+                await tx.stockMovement.create({
+                  data: {
+                    materialId: id,
+                    variantId: v.id,
+                    type: StockMovementType.ADJUST,
+                    quantity: new Prisma.Decimal(delta),
+                    note: 'تعديل يدوي للرصيد',
+                    createdById: userId,
+                  },
+                });
+              }
+            }
+          } else {
+            const createdVar = await tx.materialVariant.create({
+              data: {
+                materialId: id,
+                color: v.color.trim(),
+                unitCostMinor: v.unitCostMinor ?? null,
+                attachmentId: v.attachmentId ?? null,
+              },
+            });
+            keepIds.add(createdVar.id);
+            const initQty = Number(v.initialQty ?? 0);
+            if (initQty > 0) {
+              await tx.stockMovement.create({
+                data: {
+                  materialId: id,
+                  variantId: createdVar.id,
+                  type: StockMovementType.IN,
+                  quantity: new Prisma.Decimal(initQty),
+                  note: 'رصيد افتتاحي',
+                  createdById: userId,
+                },
+              });
+            }
+          }
+        }
+
+        const removedIds = existing.variants
+          .filter((ev) => !keepIds.has(ev.id))
+          .map((ev) => ev.id);
+
+        if (removedIds.length > 0) {
+          await tx.materialVariant.updateMany({
+            where: { id: { in: removedIds } },
+            data: { deletedAt: new Date() },
+          });
+        }
+      }
+
+      return this.findOneInTx(tx, id);
+    });
+  }
+
+  async remove(id: string) {
+    const existing = await this.prisma.material.findFirst({
+      where: { id, deletedAt: null },
+      select: { id: true },
+    });
+    if (!existing) throw new NotFoundException('Material not found');
+
+    await this.prisma.material.update({
+      where: { id },
+      data: { deletedAt: new Date(), version: { increment: 1 } },
+    });
+    return { deleted: true };
+  }
+
+  async recordMovement(
+    materialId: string,
+    dto: CreateMovementDto,
+    userId: string,
+  ) {
+    if (dto.quantity === 0) {
+      throw new BadRequestException('Quantity cannot be zero');
+    }
+    if (
+      (dto.type === StockMovementType.IN ||
+        dto.type === StockMovementType.OUT) &&
+      dto.quantity < 0
+    ) {
+      throw new BadRequestException('Quantity must be positive for IN and OUT');
+    }
+
+    const signedQty =
+      dto.type === StockMovementType.OUT ? -dto.quantity : dto.quantity;
+
+    return this.prisma.$transaction(async (tx) => {
+      const material = await tx.material.findFirst({
+        where: { id: materialId, deletedAt: null },
+      });
+      if (!material) throw new NotFoundException('Material not found');
+
+      if (dto.variantId) {
+        const variant = await tx.materialVariant.findFirst({
+          where: { id: dto.variantId, materialId, deletedAt: null },
+        });
+        if (!variant) throw new NotFoundException('Material color not found');
+      }
+
+      const agg = await tx.stockMovement.aggregate({
+        where: dto.variantId ? { variantId: dto.variantId } : { materialId },
+        _sum: { quantity: true },
+      });
+      const currentStock = Number(agg._sum.quantity ?? 0);
+      const nextStock = currentStock + signedQty;
+
+      if (nextStock < 0) {
+        throw new BadRequestException(
+          `الرصيد غير كافٍ. المتوفر: ${currentStock} ${material.unit}`,
+        );
+      }
+
+      const movement = await tx.stockMovement.create({
+        data: {
+          materialId,
+          variantId: dto.variantId ?? null,
+          type: dto.type,
+          quantity: new Prisma.Decimal(signedQty),
+          orderId: dto.orderId,
+          note: dto.note?.trim(),
+          createdById: userId,
+        },
+      });
+
+      return { movement, currentStock: nextStock };
+    });
+  }
+
+  // ─────────────────────────────────────────────────────────────
+  // Order-material CRUD (fabrics / accessories + multi-cloth links)
+  // ─────────────────────────────────────────────────────────────
+
   async addOrderMaterial(
     orderId: string,
     dto: AddOrderMaterialDto,
@@ -545,34 +885,34 @@ export class MaterialsService {
         },
       });
 
-      const deductQty = Number(finalItem.quantity);
-      if (
-        dto.materialId &&
-        materialRecord &&
-        dto.deductFromStock !== false &&
-        deductQty > 0
-      ) {
-        const agg = await tx.stockMovement.aggregate({
-          where: { materialId: dto.materialId },
-          _sum: { quantity: true },
-        });
-        const currentStock = Number(agg._sum.quantity ?? 0);
-        if (currentStock - deductQty < 0) {
-          throw new BadRequestException(
-            `Insufficient stock for ${materialRecord.name}. Available: ${currentStock} ${materialRecord.unit}`,
-          );
+      // ⚡ Variant-aware stock deduction via reconcileOrderMaterialStock
+      if (dto.materialId && materialRecord && dto.deductFromStock !== false) {
+        const desiredByVariant = new Map<string | null, number>();
+        if (dto.variantUsages?.length) {
+          for (const u of dto.variantUsages) {
+            if (u.quantity > 0) {
+              desiredByVariant.set(
+                u.variantId,
+                (desiredByVariant.get(u.variantId) ?? 0) + u.quantity,
+              );
+            }
+          }
+        } else if (Number(finalItem.quantity) > 0) {
+          desiredByVariant.set(null, Number(finalItem.quantity));
         }
 
-        await tx.stockMovement.create({
-          data: {
-            materialId: dto.materialId,
-            type: StockMovementType.OUT,
-            quantity: new Prisma.Decimal(-deductQty),
+        if (desiredByVariant.size > 0) {
+          await this.reconcileOrderMaterialStock(tx, {
             orderId,
-            note: dto.note?.trim() ?? 'Reserved for order',
-            createdById: userId,
-          },
-        });
+            orderMaterialId: created.id,
+            materialId: dto.materialId,
+            unit: materialRecord.unit,
+            materialName: materialRecord.name,
+            desiredByVariant,
+            userId,
+            note: dto.note,
+          });
+        }
       }
 
       return finalItem;
@@ -599,6 +939,7 @@ export class MaterialsService {
     orderId: string,
     id: string,
     dto: UpdateOrderMaterialDto,
+    userId: string,
   ) {
     const existing = await this.prisma.orderMaterial.findFirst({
       where: { id, orderId, deletedAt: null },
@@ -650,7 +991,6 @@ export class MaterialsService {
         await this.syncOrderLinesFromFabrics(tx, orderId);
       }
 
-      // ⚡ Auto-start the CLOTH or ACCESSORIES step
       await this.markStepStarted(
         tx,
         orderId,
@@ -658,6 +998,37 @@ export class MaterialsService {
           ? OrderStepType.CLOTH
           : OrderStepType.ACCESSORIES,
       );
+
+      // ⚡ Variant-aware stock reconciliation when variantUsages is provided
+      if (existing.materialId && dto.variantUsages !== undefined) {
+        const material = await tx.material.findFirst({
+          where: { id: existing.materialId, deletedAt: null },
+          select: { name: true, unit: true },
+        });
+
+        if (material) {
+          const desiredByVariant = new Map<string | null, number>();
+          for (const u of dto.variantUsages) {
+            if (u.quantity > 0) {
+              desiredByVariant.set(
+                u.variantId,
+                (desiredByVariant.get(u.variantId) ?? 0) + u.quantity,
+              );
+            }
+          }
+
+          await this.reconcileOrderMaterialStock(tx, {
+            orderId,
+            orderMaterialId: id,
+            materialId: existing.materialId,
+            unit: material.unit,
+            materialName: material.name,
+            desiredByVariant,
+            userId,
+            note: dto.note ?? null,
+          });
+        }
+      }
 
       return tx.orderMaterial.findUniqueOrThrow({
         where: { id },
@@ -670,10 +1041,10 @@ export class MaterialsService {
     });
   }
 
-  async deleteOrderMaterial(orderId: string, id: string) {
+  async deleteOrderMaterial(orderId: string, id: string, userId: string) {
     const existing = await this.prisma.orderMaterial.findFirst({
       where: { id, orderId, deletedAt: null },
-      select: { id: true, kind: true },
+      select: { id: true, kind: true, materialId: true },
     });
     if (!existing) throw new NotFoundException('Order material not found');
 
@@ -709,8 +1080,6 @@ export class MaterialsService {
           },
         });
 
-        // ⚡ Filter each breakdown's clothColors/clothColor down to colors that
-        // still exist in the remaining fabrics. If nothing is left, clear it.
         for (const b of accBreakdowns) {
           const currentList = b.clothColors?.length
             ? b.clothColors
@@ -754,7 +1123,28 @@ export class MaterialsService {
       if (existing.kind === MaterialKind.FABRIC) {
         await this.syncOrderLinesFromFabrics(tx, orderId);
       }
+
+      // ⚡ Refund all previously deducted stock for this order material
+      if (existing.materialId) {
+        const material = await tx.material.findFirst({
+          where: { id: existing.materialId, deletedAt: null },
+          select: { name: true, unit: true },
+        });
+
+        if (material) {
+          await this.reconcileOrderMaterialStock(tx, {
+            orderId,
+            orderMaterialId: id,
+            materialId: existing.materialId,
+            unit: material.unit,
+            materialName: material.name,
+            desiredByVariant: new Map(), // empty → refunds everything
+            userId,
+          });
+        }
+      }
     });
+
     return { deleted: true };
   }
 

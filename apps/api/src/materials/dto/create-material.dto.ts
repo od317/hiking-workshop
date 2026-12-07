@@ -1,13 +1,43 @@
 import { MaterialKind } from '@prisma/client';
+import { Type } from 'class-transformer';
 import {
+  IsArray,
   IsEnum,
   IsInt,
+  IsNumber,
   IsOptional,
   IsString,
   IsUUID,
   Min,
   MinLength,
+  ValidateNested,
 } from 'class-validator';
+
+export class MaterialVariantInputDto {
+  @IsOptional()
+  @IsUUID('4')
+  id?: string;
+
+  @IsString()
+  @MinLength(1)
+  color!: string;
+
+  @IsOptional()
+  @Type(() => Number)
+  @IsNumber()
+  @Min(0)
+  initialQty?: number;
+
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(0)
+  unitCostMinor?: number;
+
+  @IsOptional()
+  @IsUUID('4')
+  attachmentId?: string | null;
+}
 
 export class CreateMaterialDto {
   @IsEnum(MaterialKind)
@@ -26,9 +56,20 @@ export class CreateMaterialDto {
   unit!: string;
 
   @IsOptional()
+  @Type(() => Number)
   @IsInt()
   @Min(0)
   unitCostMinor?: number;
+
+  @IsOptional()
+  @Type(() => Number)
+  @IsNumber()
+  @Min(0)
+  initialQty?: number;
+
+  @IsOptional()
+  @IsString()
+  supplier?: string;
 
   @IsOptional()
   @IsUUID('4')
@@ -37,4 +78,10 @@ export class CreateMaterialDto {
   @IsOptional()
   @IsString()
   note?: string;
+
+  @IsOptional()
+  @IsArray()
+  @ValidateNested({ each: true })
+  @Type(() => MaterialVariantInputDto)
+  variants?: MaterialVariantInputDto[];
 }

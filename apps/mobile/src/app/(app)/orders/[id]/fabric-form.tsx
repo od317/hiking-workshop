@@ -88,6 +88,8 @@ interface SizeEntry {
 interface ColorDraft {
   id: string;
   color: string;
+  materialVariantId: string | null;
+  stockUsedQty: string;
   sizes: SizeEntry[];
   existingAttachmentId: string | null;
   existingPhotoUrl: string | null;
@@ -99,6 +101,8 @@ function createEmptyDraft(id: string): ColorDraft {
   return {
     id,
     color: "",
+    materialVariantId: null,
+    stockUsedQty: "",
     sizes: DEFAULT_SIZES.map((s) => ({ size: s, quantity: "" })),
     existingAttachmentId: null,
     existingPhotoUrl: null,
@@ -213,6 +217,12 @@ export default function FabricFormScreen() {
     [fabrics, materialId],
   );
 
+  // ⚡ Selected warehouse fabric (catalog item) — used for variants picker
+  const selectedWarehouseFabric = useMemo(
+    () => catalogFabrics.find((m) => m.id === selectedCatalogId) ?? null,
+    [catalogFabrics, selectedCatalogId],
+  );
+
   // Hydrate all colors of the fabric when editing
   useEffect(() => {
     if (!isEdit || !targetMaterial || hydrated) return;
@@ -230,6 +240,8 @@ export default function FabricFormScreen() {
       const existing = byColor.get(key) ?? {
         id: `edit-${byColor.size}`,
         color: clean,
+        materialVariantId: null,
+        stockUsedQty: "",
         sizes: [],
         existingAttachmentId: null,
         existingPhotoUrl: null,
@@ -243,6 +255,17 @@ export default function FabricFormScreen() {
       if (!existing.existingAttachmentId && b.attachmentId) {
         existing.existingAttachmentId = b.attachmentId;
         existing.existingPhotoUrl = getAttachmentUrl(b.attachment);
+      }
+      // ⚡ Hydrate warehouse variant + stock usage from stored breakdown
+      const bAny = b as unknown as {
+        materialVariantId?: string | null;
+        stockUsedQty?: string | number | null;
+      };
+      if (bAny.materialVariantId) {
+        existing.materialVariantId = bAny.materialVariantId;
+      }
+      if (bAny.stockUsedQty != null) {
+        existing.stockUsedQty = String(bAny.stockUsedQty);
       }
       byColor.set(key, existing);
     }
@@ -276,7 +299,6 @@ export default function FabricFormScreen() {
   }, [accessories]);
   const activeDraft = drafts[activeIdx] ?? drafts[0];
 
-  // ⚡ Fix 2: accessoryGroups now reads b.clothColors as well as b.clothColor
   const accessoryGroups = useMemo<ColorLinkGroup[]>(() => {
     return accessories
       .filter((om) => (om.breakdowns ?? []).length > 0)
@@ -492,6 +514,8 @@ export default function FabricFormScreen() {
         size: string;
         quantity: number;
         attachmentId: string | null;
+        materialVariantId?: string | null;
+        stockUsedQty?: number | null;
       }> = [];
 
       for (const d of drafts) {
@@ -526,9 +550,19 @@ export default function FabricFormScreen() {
             size: s.size.trim(),
             quantity: Number(s.quantity),
             attachmentId: d.existingAttachmentId,
+            materialVariantId: d.materialVariantId,
+            stockUsedQty: d.stockUsedQty.trim() ? Number(d.stockUsedQty) : null,
           });
         }
       }
+
+      // ⚡ Build variantUsages across all drafts that consume warehouse stock
+      const variantUsages = drafts
+        .filter((d) => d.materialVariantId && Number(d.stockUsedQty) > 0)
+        .map((d) => ({
+          variantId: d.materialVariantId!,
+          quantity: Number(d.stockUsedQty),
+        }));
 
       let savedMaterial: OrderMaterial;
 
@@ -541,6 +575,7 @@ export default function FabricFormScreen() {
               ...(!targetMaterial.materialId ? { customName: cleanName } : {}),
               note: note.trim() || null,
               breakdowns: allBreakdowns,
+              ...(variantUsages.length ? { variantUsages } : {}),
             },
           },
         );
@@ -568,6 +603,7 @@ export default function FabricFormScreen() {
               body: {
                 note: note.trim() || sameFabric.note || null,
                 breakdowns: [...preserved, ...allBreakdowns],
+                ...(variantUsages.length ? { variantUsages } : {}),
               },
             },
           );
@@ -583,6 +619,7 @@ export default function FabricFormScreen() {
                     deductFromStock: true,
                     note: note.trim() || undefined,
                     breakdowns: allBreakdowns,
+                    ...(variantUsages.length ? { variantUsages } : {}),
                   }
                 : {
                     kind: "FABRIC",
@@ -590,6 +627,7 @@ export default function FabricFormScreen() {
                     unit: "متر",
                     note: note.trim() || undefined,
                     breakdowns: allBreakdowns,
+                    ...(variantUsages.length ? { variantUsages } : {}),
                   },
             },
           );
@@ -618,8 +656,7 @@ export default function FabricFormScreen() {
         }
       }
 
-      // ⚡ Fix 1: only the multi-color sync loop is kept — the legacy
-      // single-color loop is removed so it can't overwrite these updates.
+      // Sync accessory links across all color drafts
       const desiredColorsByBreakdown = new Map<string, string[]>();
       for (const d of drafts) {
         const c = d.color.trim();
@@ -825,6 +862,70 @@ export default function FabricFormScreen() {
               </Pressable>
             </View>
           </View>
+
+          {/* ⚡ Warehouse cloth color variants picker */}
+          {selectedWarehouseFabric?.variants?.length ? (
+            <View style={styles.fieldBlock}>
+              <Text style={styles.cardTitle}>
+                ألوان القماش المتوفرة في المستودع
+              </Text>
+              <View style={styles.chipWrap}>
+                {selectedWarehouseFabric.variants.map((v) => {
+                  const active = activeDraft.materialVariantId === v.id;
+                  return (
+                    <Pressable
+                      key={v.id}
+                      style={[styles.chip, active && styles.chipActive]}
+                      onPress={() =>
+                        updateActiveDraft((d) => ({
+                          ...d,
+                          color: v.color,
+                          materialVariantId: v.id,
+                          existingAttachmentId:
+                            v.attachmentId ?? d.existingAttachmentId,
+                          existingPhotoUrl:
+                            getAttachmentUrl(v.attachment) ??
+                            d.existingPhotoUrl,
+                        }))
+                      }
+                    >
+                      <Text
+                        style={[
+                          styles.chipText,
+                          active && styles.chipTextActive,
+                        ]}
+                      >
+                        {v.color} ({v.currentStock}{" "}
+                        {selectedWarehouseFabric.unit})
+                      </Text>
+                    </Pressable>
+                  );
+                })}
+              </View>
+
+              {activeDraft.materialVariantId ? (
+                <View style={styles.fieldBlock}>
+                  <Text style={styles.cardTitle}>
+                    الكمية المسحوبة من المستودع ({selectedWarehouseFabric.unit})
+                  </Text>
+                  <TextInput
+                    style={styles.softInput}
+                    placeholder={`مثال: 12 ${selectedWarehouseFabric.unit}`}
+                    placeholderTextColor={colors.placeholder}
+                    value={activeDraft.stockUsedQty}
+                    onChangeText={(txt) =>
+                      updateActiveDraft((d) => ({
+                        ...d,
+                        stockUsedQty: txt.replace(/[^0-9.]/g, ""),
+                      }))
+                    }
+                    keyboardType="decimal-pad"
+                    textAlign="right"
+                  />
+                </View>
+              ) : null}
+            </View>
+          ) : null}
 
           {/* Added Colors Pills ("الالوان المضافة :") */}
           {drafts.some((d) => d.color.trim().length > 0) ||

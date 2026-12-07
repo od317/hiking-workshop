@@ -13,6 +13,7 @@ import {
 import { MaterialKind } from '@prisma/client';
 import { MaterialsService } from './materials.service';
 import { CreateMaterialDto } from './dto/create-material.dto';
+import { UpdateMaterialDto } from './dto/update-material.dto';
 import { CreateMovementDto } from './dto/create-movement.dto';
 import { AddOrderMaterialDto } from './dto/add-order-material.dto';
 import { UpdateOrderMaterialDto } from './dto/update-order-material.dto';
@@ -39,6 +40,20 @@ export class MaterialsController {
   @Get('materials/:id')
   findOne(@Param('id', ParseUUIDPipe) id: string) {
     return this.materials.findOne(id);
+  }
+
+  @Patch('materials/:id')
+  updateMaterial(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: UpdateMaterialDto,
+    @Req() req: { user: { id: string } },
+  ) {
+    return this.materials.update(id, dto, req.user.id);
+  }
+
+  @Delete('materials/:id')
+  deleteMaterial(@Param('id', ParseUUIDPipe) id: string) {
+    return this.materials.remove(id);
   }
 
   @Post('materials/:id/movements')
@@ -72,16 +87,18 @@ export class MaterialsController {
     @Param('orderId', ParseUUIDPipe) orderId: string,
     @Param('id', ParseUUIDPipe) id: string,
     @Body() dto: UpdateOrderMaterialDto,
+    @Req() req: { user: { id: string } },
   ) {
-    return this.materials.updateOrderMaterial(orderId, id, dto);
+    return this.materials.updateOrderMaterial(orderId, id, dto, req.user.id);
   }
 
   @Delete('orders/:orderId/materials/:id')
   deleteOrderMaterial(
     @Param('orderId', ParseUUIDPipe) orderId: string,
     @Param('id', ParseUUIDPipe) id: string,
+    @Req() req: { user: { id: string } },
   ) {
-    return this.materials.deleteOrderMaterial(orderId, id);
+    return this.materials.deleteOrderMaterial(orderId, id, req.user.id);
   }
 
   @Patch('orders/:orderId/materials/breakdowns/:breakdownId')
@@ -92,6 +109,7 @@ export class MaterialsController {
   ) {
     return this.materials.updateBreakdownLink(orderId, breakdownId, dto);
   }
+
   @Patch('orders/:orderId/materials/:id/color-image')
   updateColorImage(
     @Param('orderId', ParseUUIDPipe) orderId: string,

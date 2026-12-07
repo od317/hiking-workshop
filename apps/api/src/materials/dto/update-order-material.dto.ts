@@ -9,6 +9,7 @@ import {
   ValidateNested,
 } from 'class-validator';
 import { OrderMaterialBreakdownItemDto } from './order-material-breakdown.dto';
+import { OrderVariantUsageDto } from './order-variant-usage.dto';
 
 export class UpdateOrderMaterialDto {
   @IsOptional()
@@ -42,4 +43,10 @@ export class UpdateOrderMaterialDto {
   @IsOptional()
   @IsUUID()
   clothMaterialId?: string | null;
+
+  @IsOptional()
+  @IsArray()
+  @ValidateNested({ each: true })
+  @Type(() => OrderVariantUsageDto)
+  variantUsages?: OrderVariantUsageDto[];
 }

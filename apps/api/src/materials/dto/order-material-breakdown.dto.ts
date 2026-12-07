@@ -40,4 +40,14 @@ export class OrderMaterialBreakdownItemDto {
   @IsOptional()
   @IsUUID()
   attachmentId?: string | null;
+
+  @IsOptional()
+  @IsUUID()
+  materialVariantId?: string | null;
+
+  @IsOptional()
+  @Type(() => Number)
+  @IsNumber()
+  @Min(0)
+  stockUsedQty?: number | null;
 }

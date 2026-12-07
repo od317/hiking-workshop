@@ -81,8 +81,12 @@ export interface Material {
   color?: string | null;
   unit: string;
   unitCostMinor?: number | null;
+  supplier?: string | null;
+  attachmentId?: string | null;
+  attachment?: Attachment | null;
   note?: string | null;
   currentStock: number;
+  variants?: MaterialVariant[];
 }
 
 export interface OrderMaterial {
@@ -272,6 +276,8 @@ export interface OrderMaterialBreakdown {
   quantity: string | number;
   attachmentId?: string | null;
   attachment?: { id: string; key: string; url?: string } | null;
+  materialVariantId?: string | null;
+  stockUsedQty?: number | string | null;
 }
 
 export interface OrderMaterial {
@@ -298,4 +304,14 @@ export interface OrderMaterialBreakdown {
   quantity: string | number;
   attachmentId?: string | null;
   attachment?: { id: string; key: string; url?: string } | null;
+}
+
+export interface MaterialVariant {
+  id: string;
+  materialId: string;
+  color: string;
+  unitCostMinor?: number | null;
+  attachmentId?: string | null;
+  attachment?: Attachment | null;
+  currentStock: number;
 }

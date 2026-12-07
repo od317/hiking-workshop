@@ -4,6 +4,7 @@ export default function AppLayout() {
   return (
     <Stack screenOptions={{ headerTitleAlign: "center" }}>
       <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
+      <Stack.Screen name="material-form" options={{ headerShown: false }} />
       <Stack.Screen name="orders/new" options={{ title: "طلب جديد" }} />
       <Stack.Screen name="orders/[id]" options={{ title: "تفاصيل الطلب" }} />
       <Stack.Screen

@@ -22,4 +22,8 @@ export class CreateMovementDto {
   @IsOptional()
   @IsString()
   note?: string;
+
+  @IsOptional()
+  @IsUUID('4')
+  variantId?: string;
 }

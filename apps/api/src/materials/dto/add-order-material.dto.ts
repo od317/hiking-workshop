@@ -12,6 +12,7 @@ import {
 } from 'class-validator';
 import { MaterialKind } from '@prisma/client';
 import { OrderMaterialBreakdownItemDto } from './order-material-breakdown.dto';
+import { OrderVariantUsageDto } from './order-variant-usage.dto';
 
 export class AddOrderMaterialDto {
   @IsEnum(MaterialKind)
@@ -60,4 +61,10 @@ export class AddOrderMaterialDto {
   @IsOptional()
   @IsUUID()
   clothMaterialId?: string;
+
+  @IsOptional()
+  @IsArray()
+  @ValidateNested({ each: true })
+  @Type(() => OrderVariantUsageDto)
+  variantUsages?: OrderVariantUsageDto[];
 }
