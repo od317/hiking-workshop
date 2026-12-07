@@ -276,6 +276,7 @@ export default function FabricFormScreen() {
   }, [accessories]);
   const activeDraft = drafts[activeIdx] ?? drafts[0];
 
+  // ⚡ Fix 2: accessoryGroups now reads b.clothColors as well as b.clothColor
   const accessoryGroups = useMemo<ColorLinkGroup[]>(() => {
     return accessories
       .filter((om) => (om.breakdowns ?? []).length > 0)
@@ -283,22 +284,29 @@ export default function FabricFormScreen() {
         id: om.id,
         title: om.material?.name ?? om.customName ?? "إكسسوار",
         options: (om.breakdowns ?? []).map((b) => {
+          const bClothList = b.clothColors?.length
+            ? b.clothColors
+            : b.clothColor
+              ? [b.clothColor]
+              : [];
+
           const otherDraftMatch = drafts.find(
             (d, idx) =>
               idx !== activeIdx && d.linkedBreakdownIds.includes(b.id),
           );
-          const existingOtherCloth =
-            !otherDraftMatch &&
-            b.clothColor &&
-            b.clothColor.trim().toLowerCase() !==
-              activeDraft.color.trim().toLowerCase()
-              ? b.clothColor
-              : null;
+
+          const draftColorLowers = new Set(
+            drafts.map((d) => d.color.trim().toLowerCase()).filter(Boolean),
+          );
+
+          const externalCloth = bClothList.find(
+            (cc) => !draftColorLowers.has(cc.trim().toLowerCase()),
+          );
 
           const meta = otherDraftMatch
             ? `محدد لـ ${otherDraftMatch.color || "لون آخر"}`
-            : existingOtherCloth
-              ? `مرتبط بـ ${existingOtherCloth}`
+            : externalCloth
+              ? `مرتبط بـ ${externalCloth}`
               : null;
 
           return {
@@ -319,9 +327,14 @@ export default function FabricFormScreen() {
       prev.map((d) => {
         const colorLower = d.color.trim().toLowerCase();
         const linked = allAccessoryVariants
-          .filter(
-            (v) => v.breakdown.clothColor?.trim().toLowerCase() === colorLower,
-          )
+          .filter((v) => {
+            const list = v.breakdown.clothColors?.length
+              ? v.breakdown.clothColors
+              : v.breakdown.clothColor
+                ? [v.breakdown.clothColor]
+                : [];
+            return list.some((c) => c.trim().toLowerCase() === colorLower);
+          })
           .map((v) => v.breakdown.id);
         for (const id of linked) initialSet.add(id);
         return { ...d, linkedBreakdownIds: linked };
@@ -449,26 +462,15 @@ export default function FabricFormScreen() {
   };
 
   const toggleAccessoryLinkForActiveColor = (breakdownId: string) => {
-    setDrafts((prev) =>
-      prev.map((d, idx) => {
-        if (idx === activeIdx) {
-          const exists = d.linkedBreakdownIds.includes(breakdownId);
-          return {
-            ...d,
-            linkedBreakdownIds: exists
-              ? d.linkedBreakdownIds.filter((id) => id !== breakdownId)
-              : [...d.linkedBreakdownIds, breakdownId],
-          };
-        }
-        // Ensure each accessory breakdown links to one cloth color at a time
-        return {
-          ...d,
-          linkedBreakdownIds: d.linkedBreakdownIds.filter(
-            (id) => id !== breakdownId,
-          ),
-        };
-      }),
-    );
+    updateActiveDraft((d) => {
+      const exists = d.linkedBreakdownIds.includes(breakdownId);
+      return {
+        ...d,
+        linkedBreakdownIds: exists
+          ? d.linkedBreakdownIds.filter((id) => id !== breakdownId)
+          : [...d.linkedBreakdownIds, breakdownId],
+      };
+    });
   };
 
   const appendSuggestedNote = (suggestion: string) => {
@@ -616,41 +618,47 @@ export default function FabricFormScreen() {
         }
       }
 
-      // Sync accessory links across all color drafts
-      // Sync accessory color links for all fabric colors (works on both create & update)
-      const desiredLinkMap = new Map<string, string>(); // breakdownId -> clothColor
+      // ⚡ Fix 1: only the multi-color sync loop is kept — the legacy
+      // single-color loop is removed so it can't overwrite these updates.
+      const desiredColorsByBreakdown = new Map<string, string[]>();
       for (const d of drafts) {
+        const c = d.color.trim();
+        if (!c) continue;
         for (const bId of d.linkedBreakdownIds) {
-          desiredLinkMap.set(bId, d.color.trim());
+          const list = desiredColorsByBreakdown.get(bId) ?? [];
+          if (!list.some((x) => x.toLowerCase() === c.toLowerCase())) {
+            list.push(c);
+          }
+          desiredColorsByBreakdown.set(bId, list);
         }
       }
 
-      const draftColorSet = new Set(
-        drafts.map((d) => d.color.trim().toLowerCase()),
-      );
-
       for (const v of allAccessoryVariants) {
-        const desiredColor = desiredLinkMap.get(v.breakdown.id) ?? null;
-        const currentColor = v.breakdown.clothColor?.trim() || null;
-        const wasLinkedHere =
-          initialLinkedIdsRef.current.has(v.breakdown.id) ||
-          (currentColor !== null &&
-            draftColorSet.has(currentColor.toLowerCase()));
+        const currentList: string[] = v.breakdown.clothColors?.length
+          ? v.breakdown.clothColors
+          : v.breakdown.clothColor
+            ? [v.breakdown.clothColor]
+            : [];
 
-        if (desiredColor && desiredColor !== currentColor) {
+        const nextColors = desiredColorsByBreakdown.get(v.breakdown.id) ?? [];
+        const currentKey = [...currentList]
+          .map((s) => s.toLowerCase())
+          .sort()
+          .join("|");
+        const nextKey = [...nextColors]
+          .map((s) => s.toLowerCase())
+          .sort()
+          .join("|");
+
+        if (currentKey !== nextKey) {
           await apiFetch(
             `/orders/${orderId}/materials/breakdowns/${v.breakdown.id}`,
             {
               method: "PATCH",
-              body: { clothColor: desiredColor },
-            },
-          );
-        } else if (!desiredColor && wasLinkedHere && currentColor) {
-          await apiFetch(
-            `/orders/${orderId}/materials/breakdowns/${v.breakdown.id}`,
-            {
-              method: "PATCH",
-              body: { clothColor: null },
+              body: {
+                clothColors: nextColors,
+                clothColor: nextColors[0] ?? null,
+              },
             },
           );
         }

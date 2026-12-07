@@ -13,89 +13,21 @@ export const ALL_ORDER_STEPS: OrderStepType[] = [
   OrderStepType.DELIVERY,
 ];
 
-type Prerequisite = {
-  step: OrderStepType;
-  allowedStatuses: OrderStepStatus[];
-};
-
-// Enforced only when moving a step to IN_PROGRESS or DONE
-export const STEP_DEPENDENCIES: Partial<Record<OrderStepType, Prerequisite[]>> =
-  {
-    SAMPLE: [
-      {
-        step: OrderStepType.PATTERN,
-        allowedStatuses: [OrderStepStatus.IN_PROGRESS, OrderStepStatus.DONE],
-      },
-    ],
-    CUTTING: [
-      { step: OrderStepType.SAMPLE, allowedStatuses: [OrderStepStatus.DONE] },
-      { step: OrderStepType.CLOTH, allowedStatuses: [OrderStepStatus.DONE] },
-    ],
-    WORKSHOP: [
-      {
-        step: OrderStepType.CUTTING,
-        allowedStatuses: [OrderStepStatus.IN_PROGRESS, OrderStepStatus.DONE],
-      },
-    ],
-    // كوي و تركيب الإكسسوارات: مرحلتان مستقلتان، يمكن تطبيق واحدة منهما أو كلتيهما
-    IRONING: [
-      {
-        step: OrderStepType.WORKSHOP,
-        allowedStatuses: [OrderStepStatus.IN_PROGRESS, OrderStepStatus.DONE],
-      },
-    ],
-    ACCESSORY_FITTING: [
-      {
-        step: OrderStepType.WORKSHOP,
-        allowedStatuses: [OrderStepStatus.IN_PROGRESS, OrderStepStatus.DONE],
-      },
-    ],
-    // المرحلة غير المطلوبة يجب تحديدها SKIPPED صراحةً
-    FINAL_CHECK: [
-      {
-        step: OrderStepType.IRONING,
-        allowedStatuses: [
-          OrderStepStatus.IN_PROGRESS,
-          OrderStepStatus.DONE,
-          OrderStepStatus.SKIPPED,
-        ],
-      },
-      {
-        step: OrderStepType.ACCESSORY_FITTING,
-        allowedStatuses: [
-          OrderStepStatus.IN_PROGRESS,
-          OrderStepStatus.DONE,
-          OrderStepStatus.SKIPPED,
-        ],
-      },
-    ],
-    DELIVERY: [
-      {
-        step: OrderStepType.FINAL_CHECK,
-        allowedStatuses: [OrderStepStatus.IN_PROGRESS, OrderStepStatus.DONE],
-      },
-    ],
-  };
-
+/**
+ * No prerequisites are enforced any more.
+ *
+ * Any step can be moved to IN_PROGRESS or DONE at any time, regardless of the
+ * status of earlier steps. This lets operators start a downstream stage (e.g.
+ * CUTTING) while an upstream stage (e.g. SAMPLE / CLOTH) is still in progress,
+ * which the workshop actually needs.
+ *
+ * Kept as a no-op so existing callers (`updateStep`, etc.) don't need to
+ * change signature.
+ */
 export function findUnmetDependencies(
-  targetStep: OrderStepType,
-  targetStatus: OrderStepStatus,
-  currentSteps: Array<{ type: OrderStepType; status: OrderStepStatus }>,
+  _targetStep: OrderStepType,
+  _targetStatus: OrderStepStatus,
+  _currentSteps: Array<{ type: OrderStepType; status: OrderStepStatus }>,
 ): OrderStepType[] {
-  if (
-    targetStatus !== OrderStepStatus.IN_PROGRESS &&
-    targetStatus !== OrderStepStatus.DONE
-  ) {
-    return [];
-  }
-
-  const reqs = STEP_DEPENDENCIES[targetStep] ?? [];
-  const statusMap = new Map(currentSteps.map((s) => [s.type, s.status]));
-
-  return reqs
-    .filter((req) => {
-      const current = statusMap.get(req.step);
-      return !current || !req.allowedStatuses.includes(current);
-    })
-    .map((req) => req.step);
+  return [];
 }

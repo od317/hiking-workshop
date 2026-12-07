@@ -245,12 +245,35 @@ export class MaterialsService {
     });
   }
 
+  private normalizeClothColors(
+    clothColors?: string[] | null,
+    clothColor?: string | null,
+  ): { clothColors: string[]; clothColor: string | null } {
+    const raw = [...(clothColors ?? []), ...(clothColor ? [clothColor] : [])];
+    const seen = new Set<string>();
+    const result: string[] = [];
+    for (const item of raw) {
+      const trimmed = item.trim();
+      if (!trimmed) continue;
+      const key = trimmed.toLowerCase();
+      if (!seen.has(key)) {
+        seen.add(key);
+        result.push(trimmed);
+      }
+    }
+    return {
+      clothColors: result,
+      clothColor: result[0] ?? null,
+    };
+  }
+
   private normalizeBreakdowns(
     kind: MaterialKind,
     breakdowns?: Array<{
       color: string;
       size?: string | null;
       clothColor?: string | null;
+      clothColors?: string[] | null;
       qtyPerPiece?: number | null;
       quantity?: number;
       attachmentId?: string | null;
@@ -291,10 +314,17 @@ export class MaterialsService {
           'Quantity per piece must be greater than zero',
         );
       }
+
+      const normalizedCloth = this.normalizeClothColors(
+        b.clothColors,
+        b.clothColor,
+      );
+
       return {
         color,
         size: null,
-        clothColor,
+        clothColor: normalizedCloth.clothColor,
+        clothColors: normalizedCloth.clothColors,
         qtyPerPiece: new Prisma.Decimal(perPiece),
         quantity: new Prisma.Decimal(0), // computed by recalculateOrderAccessories
         attachmentId: b.attachmentId ?? null,
@@ -302,10 +332,34 @@ export class MaterialsService {
     });
   }
 
-  /**
-   * Recomputes every ACCESSORY breakdown's total `quantity` (clothColor pieces * qtyPerPiece)
-   * and updates the parent OrderMaterial.quantity.
-   */
+  private async markStepStarted(
+    tx: Prisma.TransactionClient,
+    orderId: string,
+    stepType: OrderStepType,
+  ) {
+    const step = await tx.orderStep.findUnique({
+      where: { orderId_type: { orderId, type: stepType } },
+      select: { id: true, status: true, startedAt: true },
+    });
+    if (!step) return;
+    if (
+      step.status === OrderStepStatus.DONE ||
+      step.status === OrderStepStatus.SKIPPED
+    ) {
+      return;
+    }
+    if (step.status !== OrderStepStatus.IN_PROGRESS || !step.startedAt) {
+      await tx.orderStep.update({
+        where: { id: step.id },
+        data: {
+          status: OrderStepStatus.IN_PROGRESS,
+          startedAt: step.startedAt ?? new Date(),
+          version: { increment: 1 },
+        },
+      });
+    }
+  }
+
   private async recalculateOrderAccessories(
     tx: Prisma.TransactionClient,
     orderId: string,
@@ -340,8 +394,18 @@ export class MaterialsService {
           accTotal += Number(b.quantity);
           continue;
         }
-        const clothKey = b.clothColor?.trim().toLowerCase();
-        const pieces = clothKey ? (piecesByClothColor.get(clothKey) ?? 0) : 0;
+
+        // ⚡ Sum pieces across all linked cloth colors (supports multiple).
+        const linkedClothColors = b.clothColors?.length
+          ? b.clothColors
+          : b.clothColor
+            ? [b.clothColor]
+            : [];
+        const pieces = linkedClothColors.reduce(
+          (sum, cc) =>
+            sum + (piecesByClothColor.get(cc.trim().toLowerCase()) ?? 0),
+          0,
+        );
         const needed = pieces * Number(b.qtyPerPiece);
         accTotal += needed;
 
@@ -459,11 +523,18 @@ export class MaterialsService {
       });
 
       await this.recalculateOrderAccessories(tx, orderId);
-
-      await this.recalculateOrderAccessories(tx, orderId);
       if (dto.kind === MaterialKind.FABRIC) {
         await this.syncOrderLinesFromFabrics(tx, orderId);
       }
+
+      // ⚡ Auto-start the CLOTH or ACCESSORIES step
+      await this.markStepStarted(
+        tx,
+        orderId,
+        dto.kind === MaterialKind.FABRIC
+          ? OrderStepType.CLOTH
+          : OrderStepType.ACCESSORIES,
+      );
 
       const finalItem = await tx.orderMaterial.findUniqueOrThrow({
         where: { id: created.id },
@@ -578,6 +649,16 @@ export class MaterialsService {
       if (existing.kind === MaterialKind.FABRIC && hasBreakdowns) {
         await this.syncOrderLinesFromFabrics(tx, orderId);
       }
+
+      // ⚡ Auto-start the CLOTH or ACCESSORIES step
+      await this.markStepStarted(
+        tx,
+        orderId,
+        existing.kind === MaterialKind.FABRIC
+          ? OrderStepType.CLOTH
+          : OrderStepType.ACCESSORIES,
+      );
+
       return tx.orderMaterial.findUniqueOrThrow({
         where: { id },
         include: {
@@ -620,24 +701,52 @@ export class MaterialsService {
               kind: MaterialKind.ACCESSORY,
               deletedAt: null,
             },
-            clothColor: { not: null },
           },
-          select: { id: true, clothColor: true },
+          select: {
+            id: true,
+            clothColor: true,
+            clothColors: true,
+          },
         });
 
-        const orphanIds = accBreakdowns
-          .filter(
-            (b) =>
-              b.clothColor &&
-              !remainingColors.has(b.clothColor.trim().toLowerCase()),
-          )
-          .map((b) => b.id);
+        // ⚡ Filter each breakdown's clothColors/clothColor down to colors that
+        // still exist in the remaining fabrics. If nothing is left, clear it.
+        for (const b of accBreakdowns) {
+          const currentList = b.clothColors?.length
+            ? b.clothColors
+            : b.clothColor
+              ? [b.clothColor]
+              : [];
+          if (currentList.length === 0) continue;
 
-        if (orphanIds.length > 0) {
-          await tx.orderMaterialBreakdown.updateMany({
-            where: { id: { in: orphanIds } },
-            data: { clothColor: null },
-          });
+          const kept: string[] = [];
+          const seen = new Set<string>();
+          for (const raw of currentList) {
+            const trimmed = raw.trim();
+            if (!trimmed) continue;
+            const key = trimmed.toLowerCase();
+            if (!remainingColors.has(key)) continue;
+            if (seen.has(key)) continue;
+            seen.add(key);
+            kept.push(trimmed);
+          }
+
+          const nextPrimary = kept[0] ?? null;
+          const nextArray = kept;
+
+          const changed =
+            (b.clothColor ?? null) !== nextPrimary ||
+            (b.clothColors ?? []).join('\0') !== nextArray.join('\0');
+
+          if (changed) {
+            await tx.orderMaterialBreakdown.update({
+              where: { id: b.id },
+              data: {
+                clothColor: nextPrimary,
+                clothColors: nextArray,
+              },
+            });
+          }
         }
       }
 
@@ -663,13 +772,23 @@ export class MaterialsService {
     });
     if (!breakdown) throw new NotFoundException('Breakdown not found');
 
+    const normalized = this.normalizeClothColors(
+      dto.clothColors,
+      dto.clothColor,
+    );
+
     return this.prisma.$transaction(async (tx) => {
       await tx.orderMaterialBreakdown.update({
         where: { id: breakdownId },
-        data: { clothColor: dto.clothColor?.trim() || null },
+        data: {
+          clothColors: normalized.clothColors,
+          clothColor: normalized.clothColor,
+        },
       });
 
+      await this.markStepStarted(tx, orderId, OrderStepType.ACCESSORIES);
       await this.recalculateOrderAccessories(tx, orderId);
+
       return tx.orderMaterialBreakdown.findUniqueOrThrow({
         where: { id: breakdownId },
         include: { attachment: true },

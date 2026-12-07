@@ -1,4 +1,11 @@
-import { IsNumber, IsOptional, IsString, IsUUID, Min } from 'class-validator';
+import {
+  IsArray,
+  IsNumber,
+  IsOptional,
+  IsString,
+  IsUUID,
+  Min,
+} from 'class-validator';
 import { Type } from 'class-transformer';
 
 export class OrderMaterialBreakdownItemDto {
@@ -12,6 +19,11 @@ export class OrderMaterialBreakdownItemDto {
   @IsOptional()
   @IsString()
   clothColor?: string | null;
+
+  @IsOptional()
+  @IsArray()
+  @IsString({ each: true })
+  clothColors?: string[] | null;
 
   @IsOptional()
   @Type(() => Number)

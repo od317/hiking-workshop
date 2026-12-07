@@ -690,6 +690,7 @@ model OrderMaterialBreakdown {
   color           String
   size            String?
   clothColor      String?
+  clothColors     String[]      @default([])
   qtyPerPiece     Decimal?      @db.Decimal(12, 3)
   quantity        Decimal       @db.Decimal(12, 3)
   attachmentId    String?       @db.Uuid

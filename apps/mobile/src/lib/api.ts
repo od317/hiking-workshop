@@ -266,7 +266,12 @@ export interface OrderMaterialBreakdown {
   id: string;
   color: string;
   size?: string | null;
+  clothColor?: string | null;
+  clothColors?: string[];
+  qtyPerPiece?: string | number | null;
   quantity: string | number;
+  attachmentId?: string | null;
+  attachment?: { id: string; key: string; url?: string } | null;
 }
 
 export interface OrderMaterial {

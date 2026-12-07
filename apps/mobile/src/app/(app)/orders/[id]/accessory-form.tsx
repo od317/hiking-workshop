@@ -48,7 +48,7 @@ const SUGGESTED_NOTES = [
 
 interface AccessoryColorEntry {
   color: string;
-  clothColor: string;
+  clothColors: string[];
   attachmentId: string | null;
   imageUri: string | null;
 }
@@ -95,7 +95,7 @@ export default function AccessoryFormScreen() {
   const [rows, setRows] = useState<AccessoryColorEntry[]>([
     {
       color: "",
-      clothColor: "",
+      clothColors: [],
       attachmentId: null,
       imageUri: null,
     },
@@ -242,18 +242,30 @@ export default function AccessoryFormScreen() {
       );
 
       setRows(
-        targetMaterial.breakdowns.map((b) => ({
-          color: b.color,
-          clothColor: b.clothColor ?? "",
-          attachmentId: b.attachmentId ?? null,
-          imageUri: getAttachmentUrl(b.attachment),
-        })),
+        targetMaterial.breakdowns.map((b) => {
+          const bAny = b as unknown as {
+            clothColors?: string[];
+            clothColor?: string | null;
+          };
+          const list =
+            Array.isArray(bAny.clothColors) && bAny.clothColors.length > 0
+              ? bAny.clothColors
+              : bAny.clothColor
+                ? [bAny.clothColor]
+                : [];
+          return {
+            color: b.color,
+            clothColors: list,
+            attachmentId: b.attachmentId ?? null,
+            imageUri: getAttachmentUrl(b.attachment),
+          };
+        }),
       );
     } else {
       setRows([
         {
           color: targetMaterial.customColor ?? "",
-          clothColor: "",
+          clothColors: [],
           attachmentId: null,
           imageUri: null,
         },
@@ -341,7 +353,8 @@ export default function AccessoryFormScreen() {
 
       const breakdownsPayload = validRows.map((r) => ({
         color: r.color.trim(),
-        clothColor: r.clothColor.trim() || null,
+        clothColors: r.clothColors,
+        clothColor: r.clothColors[0] ?? null,
         qtyPerPiece: perPieceNum,
         attachmentId: r.attachmentId,
       }));
@@ -515,17 +528,18 @@ export default function AccessoryFormScreen() {
           </View>
         </View>
 
-        {/* Card 2: Accessory Colors, Per-Color Image & Link to Existing Cloth Color */}
+        {/* Card 2: Accessory Colors + Per-Color Image + Multi Cloth Links */}
         <View style={styles.card}>
           <Text style={styles.cardTitle}>
             ألوان الإكسسوار <Text style={styles.requiredStar}>*</Text>
           </Text>
 
           {rows.map((row, idx) => {
-            const matchedCloth = clothColorsMap.get(
-              row.clothColor.trim().toLowerCase(),
-            );
-            const matchedPieces = matchedCloth?.pieces ?? 0;
+            // ⚡ Sum pieces across every linked cloth color
+            const matchedPieces = row.clothColors.reduce((sum, label) => {
+              const key = label.trim().toLowerCase();
+              return sum + (clothColorsMap.get(key)?.pieces ?? 0);
+            }, 0);
             const totalNeeded = perPieceNum * matchedPieces;
 
             return (
@@ -621,28 +635,48 @@ export default function AccessoryFormScreen() {
                   </View>
                 </View>
 
-                {/* Link to an existing cloth color using the same yellow dropdown */}
+                {/* Multi-select existing cloth colors via the yellow dropdown */}
                 <View style={styles.linkSection}>
                   {fabricColorGroups.length > 0 ? (
                     <ColorLinkDropdown
-                      title="اختر لون القماش المناسب للون الاكسسوار"
+                      title="اختر ألوان القماش المناسبة للون الاكسسوار"
                       groups={fabricColorGroups}
-                      selectedIds={matchedCloth ? [matchedCloth.label] : []}
+                      selectedIds={row.clothColors}
                       onToggle={(clothLabel) =>
                         setRows((prev) =>
                           prev.map((r, i) => {
                             if (i !== idx) return r;
-                            const same =
-                              r.clothColor.trim().toLowerCase() ===
-                              clothLabel.toLowerCase();
-                            return { ...r, clothColor: same ? "" : clothLabel };
+                            const exists = r.clothColors.some(
+                              (c) =>
+                                c.trim().toLowerCase() ===
+                                clothLabel.trim().toLowerCase(),
+                            );
+                            return {
+                              ...r,
+                              clothColors: exists
+                                ? r.clothColors.filter(
+                                    (c) =>
+                                      c.trim().toLowerCase() !==
+                                      clothLabel.trim().toLowerCase(),
+                                  )
+                                : [...r.clothColors, clothLabel],
+                            };
                           }),
                         )
                       }
-                      onRemove={() =>
+                      onRemove={(clothLabel) =>
                         setRows((prev) =>
                           prev.map((r, i) =>
-                            i === idx ? { ...r, clothColor: "" } : r,
+                            i === idx
+                              ? {
+                                  ...r,
+                                  clothColors: r.clothColors.filter(
+                                    (c) =>
+                                      c.trim().toLowerCase() !==
+                                      clothLabel.trim().toLowerCase(),
+                                  ),
+                                }
+                              : r,
                           ),
                         )
                       }
@@ -654,7 +688,7 @@ export default function AccessoryFormScreen() {
                     </Text>
                   )}
 
-                  {perPieceNum > 0 && matchedCloth ? (
+                  {perPieceNum > 0 && row.clothColors.length > 0 ? (
                     <View style={styles.calcBanner}>
                       <Ionicons
                         name="calculator-outline"
@@ -679,7 +713,7 @@ export default function AccessoryFormScreen() {
                 ...prev,
                 {
                   color: "",
-                  clothColor: "",
+                  clothColors: [],
                   attachmentId: null,
                   imageUri: null,
                 },
