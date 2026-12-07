@@ -314,4 +314,42 @@ export interface MaterialVariant {
   attachmentId?: string | null;
   attachment?: Attachment | null;
   currentStock: number;
+  reservedOrderCount?: number;
+  reservedTotalQty?: number;
+}
+
+export interface MaterialReservation {
+  orderId: string;
+  orderNumber: string;
+  orderTitle: string | null;
+  customerName: string;
+  variantId: string | null;
+  color: string;
+  reservedQty: number;
+  cutConsumedQty: number;
+  orderedPieces: number;
+  cutPieces: number;
+  cutStatus: "NOT_CUT" | "PARTIAL" | "CUT";
+}
+
+export interface MaterialMovementItem {
+  id: string;
+  type: "IN" | "OUT" | "ADJUST";
+  quantity: number;
+  note: string | null;
+  createdAt: string;
+  variant: { id: string; color: string } | null;
+  order: { id: string; orderNumber: string; title: string | null } | null;
+  createdByName: string;
+}
+
+export interface MaterialActivity {
+  material: {
+    id: string;
+    name: string;
+    unit: string;
+    kind: MaterialKind;
+  };
+  reservations: MaterialReservation[];
+  movements: MaterialMovementItem[];
 }

@@ -67,11 +67,6 @@ export class MaterialsService {
     };
   }
 
-  /**
-   * Syncs OrderColor and OrderLine rows from all active FABRIC breakdowns
-   * so Cutting, Workshop, Finishing, QC, and Delivery immediately see the
-   * sizes & quantities.
-   */
   private async syncOrderLinesFromFabrics(
     tx: Prisma.TransactionClient,
     orderId: string,
@@ -187,20 +182,32 @@ export class MaterialsService {
         if (qty <= 0) {
           throw new BadRequestException('Quantity must be greater than zero');
         }
+        const perPiece =
+          b.qtyPerPiece != null && Number(b.qtyPerPiece) > 0
+            ? Math.round(Number(b.qtyPerPiece) * 1000) / 1000
+            : null;
+        const computedStockUsed =
+          b.stockUsedQty != null
+            ? Math.round(Number(b.stockUsedQty) * 1000) / 1000
+            : perPiece != null
+              ? Math.round(qty * perPiece * 1000) / 1000
+              : null;
+
         return {
           color,
           size,
           clothColor: null,
-          qtyPerPiece: null,
+          qtyPerPiece: perPiece != null ? new Prisma.Decimal(perPiece) : null,
           quantity: new Prisma.Decimal(qty),
           attachmentId: b.attachmentId ?? null,
           materialVariantId: b.materialVariantId ?? null,
           stockUsedQty:
-            b.stockUsedQty != null ? new Prisma.Decimal(b.stockUsedQty) : null,
+            computedStockUsed != null
+              ? new Prisma.Decimal(computedStockUsed)
+              : null,
         };
       }
 
-      // ACCESSORY: quantity per garment piece
       const perPiece = Number(b.qtyPerPiece ?? b.quantity ?? 0);
       if (perPiece <= 0) {
         throw new BadRequestException(
@@ -288,7 +295,6 @@ export class MaterialsService {
           continue;
         }
 
-        // ⚡ Sum pieces across all linked cloth colors (supports multiple).
         const linkedClothColors = b.clothColors?.length
           ? b.clothColors
           : b.clothColor
@@ -353,6 +359,41 @@ export class MaterialsService {
     }
   }
 
+  private buildDesiredVariantUsageMap(
+    breakdowns: Array<{
+      materialVariantId?: string | null;
+      stockUsedQty?: Prisma.Decimal | number | null;
+    }>,
+    explicitUsages?: Array<{ variantId: string; quantity: number }>,
+  ): Map<string | null, number> {
+    const desired = new Map<string | null, number>();
+
+    if (explicitUsages !== undefined) {
+      for (const u of explicitUsages) {
+        if (u.quantity > 0) {
+          desired.set(
+            u.variantId,
+            Math.round(((desired.get(u.variantId) ?? 0) + u.quantity) * 1000) /
+              1000,
+          );
+        }
+      }
+      return desired;
+    }
+
+    for (const b of breakdowns) {
+      const used = Number(b.stockUsedQty ?? 0);
+      if (b.materialVariantId && used > 0) {
+        desired.set(
+          b.materialVariantId,
+          Math.round(((desired.get(b.materialVariantId) ?? 0) + used) * 1000) /
+            1000,
+        );
+      }
+    }
+    return desired;
+  }
+
   private async reconcileOrderMaterialStock(
     tx: Prisma.TransactionClient,
     params: {
@@ -361,7 +402,7 @@ export class MaterialsService {
       materialId: string;
       unit: string;
       materialName: string;
-      desiredByVariant: Map<string | null, number>; // variantId (or null) -> desired deducted qty
+      desiredByVariant: Map<string | null, number>;
       userId: string;
       note?: string | null;
     },
@@ -371,7 +412,6 @@ export class MaterialsService {
       select: { variantId: true, quantity: true },
     });
 
-    // Net deducted so far (OUT is negative, IN refund is positive -> negate sum)
     const deductedByVariant = new Map<string | null, number>();
     for (const m of existingMovements) {
       const key = m.variantId ?? null;
@@ -389,7 +429,7 @@ export class MaterialsService {
     for (const variantId of allKeys) {
       const alreadyDeducted = deductedByVariant.get(variantId) ?? 0;
       const desired = Math.max(0, params.desiredByVariant.get(variantId) ?? 0);
-      const delta = desired - alreadyDeducted; // >0 deduct more, <0 refund
+      const delta = desired - alreadyDeducted;
 
       if (Math.abs(delta) < 0.0005) continue;
 
@@ -435,7 +475,7 @@ export class MaterialsService {
   }
 
   // ─────────────────────────────────────────────────────────────
-  // Warehouse material CRUD (with variants + stock)
+  // Warehouse material CRUD
   // ─────────────────────────────────────────────────────────────
 
   async create(dto: CreateMaterialDto, userId: string) {
@@ -601,6 +641,69 @@ export class MaterialsService {
         .map((s) => [s.variantId!, Number(s._sum.quantity ?? 0)]),
     );
 
+    // ⚡ Active reservation badges per variant (matches by variantId OR materialId + color)
+    const variantByMatColor = new Map<string, string>();
+    for (const m of materials) {
+      for (const v of m.variants) {
+        variantByMatColor.set(`${m.id}\0${v.color.trim().toLowerCase()}`, v.id);
+      }
+    }
+
+    const allVariantIds = materials.flatMap((m) => m.variants.map((v) => v.id));
+
+    const activeBreakdowns = await this.prisma.orderMaterialBreakdown.findMany({
+      where: {
+        orderMaterial: {
+          deletedAt: null,
+          order: { deletedAt: null },
+        },
+        OR: [
+          { orderMaterial: { materialId: { in: materialIds } } },
+          ...(allVariantIds.length > 0
+            ? [{ materialVariantId: { in: allVariantIds } }]
+            : []),
+        ],
+      },
+      select: {
+        materialVariantId: true,
+        color: true,
+        stockUsedQty: true,
+        qtyPerPiece: true,
+        quantity: true,
+        orderMaterial: { select: { orderId: true, materialId: true } },
+      },
+    });
+
+    const varOrdersMap = new Map<string, Set<string>>();
+    const varReservedMap = new Map<string, number>();
+
+    for (const b of activeBreakdowns) {
+      const matId = b.orderMaterial.materialId;
+      const resolvedVarId =
+        b.materialVariantId ??
+        (matId
+          ? variantByMatColor.get(`${matId}\0${b.color.trim().toLowerCase()}`)
+          : undefined);
+      if (!resolvedVarId) continue;
+
+      const set = varOrdersMap.get(resolvedVarId) ?? new Set<string>();
+      set.add(b.orderMaterial.orderId);
+      varOrdersMap.set(resolvedVarId, set);
+
+      const used =
+        b.stockUsedQty != null
+          ? Number(b.stockUsedQty)
+          : b.qtyPerPiece != null
+            ? Number(b.quantity) * Number(b.qtyPerPiece)
+            : 0;
+
+      varReservedMap.set(
+        resolvedVarId,
+        Math.round(((varReservedMap.get(resolvedVarId) ?? 0) + used) * 1000) /
+          1000,
+      );
+    }
+
     return materials.map((m) => ({
       ...m,
       attachment: this.withAttachmentUrl(m.attachment),
@@ -609,6 +712,8 @@ export class MaterialsService {
         ...v,
         attachment: this.withAttachmentUrl(v.attachment),
         currentStock: varStockMap.get(v.id) ?? 0,
+        reservedOrderCount: varOrdersMap.get(v.id)?.size ?? 0,
+        reservedTotalQty: varReservedMap.get(v.id) ?? 0,
       })),
     }));
   }
@@ -657,8 +762,6 @@ export class MaterialsService {
               },
             });
 
-            // If user changed stock on edit, create an ADJUST movement for
-            // the delta.
             if (v.initialQty !== undefined) {
               const agg = await tx.stockMovement.aggregate({
                 where: { variantId: v.id },
@@ -797,7 +900,7 @@ export class MaterialsService {
   }
 
   // ─────────────────────────────────────────────────────────────
-  // Order-material CRUD (fabrics / accessories + multi-cloth links)
+  // Order-material CRUD
   // ─────────────────────────────────────────────────────────────
 
   async addOrderMaterial(
@@ -867,7 +970,6 @@ export class MaterialsService {
         await this.syncOrderLinesFromFabrics(tx, orderId);
       }
 
-      // ⚡ Auto-start the CLOTH or ACCESSORIES step
       await this.markStepStarted(
         tx,
         orderId,
@@ -885,20 +987,24 @@ export class MaterialsService {
         },
       });
 
-      // ⚡ Variant-aware stock deduction via reconcileOrderMaterialStock
       if (dto.materialId && materialRecord && dto.deductFromStock !== false) {
-        const desiredByVariant = new Map<string | null, number>();
-        if (dto.variantUsages?.length) {
-          for (const u of dto.variantUsages) {
-            if (u.quantity > 0) {
-              desiredByVariant.set(
-                u.variantId,
-                (desiredByVariant.get(u.variantId) ?? 0) + u.quantity,
-              );
-            }
+        const desiredByVariant = this.buildDesiredVariantUsageMap(
+          finalItem.breakdowns,
+          dto.variantUsages,
+        );
+
+        if (
+          desiredByVariant.size === 0 &&
+          dto.variantUsages === undefined &&
+          !finalItem.breakdowns.some((b) => b.materialVariantId) &&
+          Number(finalItem.quantity) > 0
+        ) {
+          const variantCount = await tx.materialVariant.count({
+            where: { materialId: dto.materialId, deletedAt: null },
+          });
+          if (variantCount === 0) {
+            desiredByVariant.set(null, Number(finalItem.quantity));
           }
-        } else if (Number(finalItem.quantity) > 0) {
-          desiredByVariant.set(null, Number(finalItem.quantity));
         }
 
         if (desiredByVariant.size > 0) {
@@ -919,8 +1025,8 @@ export class MaterialsService {
     });
   }
 
-  listOrderMaterials(orderId: string, kind?: MaterialKind) {
-    return this.prisma.orderMaterial.findMany({
+  async listOrderMaterials(orderId: string, kind?: MaterialKind) {
+    const items = await this.prisma.orderMaterial.findMany({
       where: {
         orderId,
         deletedAt: null,
@@ -929,10 +1035,250 @@ export class MaterialsService {
       include: {
         material: { include: { attachment: true } },
         customAttachment: true,
-        breakdowns: { include: { attachment: true } },
+        breakdowns: {
+          include: {
+            attachment: true,
+            materialVariant: { include: { attachment: true } },
+          },
+        },
       },
       orderBy: { createdAt: 'desc' },
     });
+
+    return items.map((om) => ({
+      ...om,
+      material: om.material
+        ? {
+            ...om.material,
+            attachment: this.withAttachmentUrl(om.material.attachment),
+          }
+        : null,
+      customAttachment: this.withAttachmentUrl(om.customAttachment),
+      breakdowns: om.breakdowns.map((b) => ({
+        ...b,
+        attachment: this.withAttachmentUrl(b.attachment),
+        materialVariant: b.materialVariant
+          ? {
+              ...b.materialVariant,
+              attachment: this.withAttachmentUrl(b.materialVariant.attachment),
+            }
+          : null,
+      })),
+    }));
+  }
+
+  async getActivity(materialId: string, variantId?: string) {
+    const material = await this.prisma.material.findFirst({
+      where: { id: materialId, deletedAt: null },
+      select: { id: true, name: true, unit: true, kind: true },
+    });
+    if (!material) throw new NotFoundException('Material not found');
+
+    const targetVariant = variantId
+      ? await this.prisma.materialVariant.findFirst({
+          where: { id: variantId, materialId, deletedAt: null },
+          select: { id: true, color: true },
+        })
+      : null;
+
+    const [breakdowns, movements] = await Promise.all([
+      this.prisma.orderMaterialBreakdown.findMany({
+        where: {
+          orderMaterial: {
+            deletedAt: null,
+            order: { deletedAt: null },
+          },
+          ...(targetVariant
+            ? {
+                OR: [
+                  { materialVariantId: targetVariant.id },
+                  {
+                    orderMaterial: { materialId },
+                    materialVariantId: null,
+                    color: {
+                      equals: targetVariant.color,
+                      mode: 'insensitive',
+                    },
+                  },
+                ],
+              }
+            : variantId
+              ? { materialVariantId: variantId }
+              : {
+                  OR: [
+                    { orderMaterial: { materialId } },
+                    { materialVariant: { materialId } },
+                  ],
+                }),
+        },
+        include: {
+          materialVariant: { select: { id: true, color: true } },
+          orderMaterial: {
+            select: {
+              id: true,
+              orderId: true,
+              order: {
+                select: {
+                  id: true,
+                  orderNumber: true,
+                  title: true,
+                  customer: { select: { name: true } },
+                },
+              },
+            },
+          },
+        },
+        orderBy: { orderMaterial: { createdAt: 'desc' } },
+      }),
+      this.prisma.stockMovement.findMany({
+        where: {
+          materialId,
+          ...(targetVariant
+            ? { OR: [{ variantId: targetVariant.id }, { variantId: null }] }
+            : variantId
+              ? { variantId }
+              : {}),
+        },
+        include: {
+          variant: { select: { id: true, color: true } },
+          order: { select: { id: true, orderNumber: true, title: true } },
+          createdBy: { select: { fullName: true } },
+        },
+        orderBy: { createdAt: 'desc' },
+        take: 60,
+      }),
+    ]);
+
+    const orderIds = [
+      ...new Set(breakdowns.map((b) => b.orderMaterial.orderId)),
+    ];
+
+    const cutByOrderColorSize = new Map<string, number>();
+    if (orderIds.length > 0) {
+      const lines = await this.prisma.orderLine.findMany({
+        where: { orderId: { in: orderIds } },
+        include: { cuttingRecords: { select: { quantity: true } } },
+      });
+
+      for (const l of lines) {
+        const key = `${l.orderId}\0${l.color.trim().toLowerCase()}\0${l.size.trim().toLowerCase()}`;
+        const cutSum = l.cuttingRecords.reduce((s, r) => s + r.quantity, 0);
+        cutByOrderColorSize.set(key, Math.max(0, cutSum));
+      }
+    }
+
+    type ResAgg = {
+      key: string;
+      orderId: string;
+      orderNumber: string;
+      orderTitle: string | null;
+      customerName: string;
+      variantId: string | null;
+      color: string;
+      reservedQty: number;
+      cutConsumedQty: number;
+      orderedPieces: number;
+      cutPieces: number;
+      seenLines: Set<string>;
+    };
+
+    const grouped = new Map<string, ResAgg>();
+
+    for (const b of breakdowns) {
+      const order = b.orderMaterial.order;
+      const color = b.materialVariant?.color ?? b.color.trim();
+      const groupKey = `${order.id}\0${b.materialVariantId ?? color.toLowerCase()}`;
+
+      let agg = grouped.get(groupKey);
+      if (!agg) {
+        agg = {
+          key: groupKey,
+          orderId: order.id,
+          orderNumber: order.orderNumber,
+          orderTitle: order.title ?? null,
+          customerName: order.customer.name,
+          variantId: b.materialVariantId ?? null,
+          color,
+          reservedQty: 0,
+          cutConsumedQty: 0,
+          orderedPieces: 0,
+          cutPieces: 0,
+          seenLines: new Set(),
+        };
+        grouped.set(groupKey, agg);
+      }
+
+      const ordered = Math.round(Number(b.quantity) || 0);
+      const perPiece =
+        b.qtyPerPiece != null && Number(b.qtyPerPiece) > 0
+          ? Number(b.qtyPerPiece)
+          : b.stockUsedQty != null && ordered > 0
+            ? Number(b.stockUsedQty) / ordered
+            : 0;
+      const used =
+        b.stockUsedQty != null
+          ? Number(b.stockUsedQty)
+          : perPiece > 0
+            ? ordered * perPiece
+            : 0;
+
+      agg.reservedQty += used;
+      agg.orderedPieces += ordered;
+
+      if (b.size?.trim()) {
+        const lineKey = `${order.id}\0${b.color.trim().toLowerCase()}\0${b.size.trim().toLowerCase()}`;
+        if (!agg.seenLines.has(lineKey)) {
+          agg.seenLines.add(lineKey);
+          const cutQty = cutByOrderColorSize.get(lineKey) ?? 0;
+          agg.cutPieces += cutQty;
+          if (perPiece > 0 && cutQty > 0) {
+            agg.cutConsumedQty += Math.min(cutQty, ordered) * perPiece;
+          }
+        }
+      }
+    }
+
+    const round3 = (n: number) => Math.round(n * 1000) / 1000;
+
+    const reservations = [...grouped.values()]
+      .filter((r) => r.reservedQty > 0 || r.orderedPieces > 0)
+      .map((r) => {
+        const cutStatus: 'NOT_CUT' | 'PARTIAL' | 'CUT' =
+          r.orderedPieces > 0 && r.cutPieces >= r.orderedPieces
+            ? 'CUT'
+            : r.cutPieces > 0
+              ? 'PARTIAL'
+              : 'NOT_CUT';
+
+        return {
+          orderId: r.orderId,
+          orderNumber: r.orderNumber,
+          orderTitle: r.orderTitle,
+          customerName: r.customerName,
+          variantId: r.variantId,
+          color: r.color,
+          reservedQty: round3(r.reservedQty),
+          cutConsumedQty: round3(r.cutConsumedQty),
+          orderedPieces: r.orderedPieces,
+          cutPieces: r.cutPieces,
+          cutStatus,
+        };
+      });
+
+    return {
+      material,
+      reservations,
+      movements: movements.map((m) => ({
+        id: m.id,
+        type: m.type,
+        quantity: Number(m.quantity),
+        note: m.note ?? null,
+        createdAt: m.createdAt,
+        variant: m.variant,
+        order: m.order,
+        createdByName: m.createdBy.fullName,
+      })),
+    };
   }
 
   async updateOrderMaterial(
@@ -967,9 +1313,28 @@ export class MaterialsService {
         });
       }
 
+      let effectiveMaterialId =
+        dto.materialId !== undefined ? dto.materialId : existing.materialId;
+
+      if (!effectiveMaterialId && breakdowns?.length) {
+        const firstVarId = breakdowns.find(
+          (b) => b.materialVariantId,
+        )?.materialVariantId;
+        if (firstVarId) {
+          const variant = await tx.materialVariant.findUnique({
+            where: { id: firstVarId },
+            select: { materialId: true },
+          });
+          if (variant) effectiveMaterialId = variant.materialId;
+        }
+      }
+
       await tx.orderMaterial.update({
         where: { id },
         data: {
+          ...(effectiveMaterialId !== existing.materialId
+            ? { materialId: effectiveMaterialId }
+            : {}),
           ...(dto.customName !== undefined
             ? { customName: dto.customName?.trim() || null }
             : {}),
@@ -999,28 +1364,25 @@ export class MaterialsService {
           : OrderStepType.ACCESSORIES,
       );
 
-      // ⚡ Variant-aware stock reconciliation when variantUsages is provided
-      if (existing.materialId && dto.variantUsages !== undefined) {
+      if (
+        effectiveMaterialId &&
+        (dto.variantUsages !== undefined || hasBreakdowns)
+      ) {
         const material = await tx.material.findFirst({
-          where: { id: existing.materialId, deletedAt: null },
+          where: { id: effectiveMaterialId, deletedAt: null },
           select: { name: true, unit: true },
         });
 
         if (material) {
-          const desiredByVariant = new Map<string | null, number>();
-          for (const u of dto.variantUsages) {
-            if (u.quantity > 0) {
-              desiredByVariant.set(
-                u.variantId,
-                (desiredByVariant.get(u.variantId) ?? 0) + u.quantity,
-              );
-            }
-          }
+          const desiredByVariant = this.buildDesiredVariantUsageMap(
+            breakdowns ?? [],
+            dto.variantUsages,
+          );
 
           await this.reconcileOrderMaterialStock(tx, {
             orderId,
             orderMaterialId: id,
-            materialId: existing.materialId,
+            materialId: effectiveMaterialId,
             unit: material.unit,
             materialName: material.name,
             desiredByVariant,
@@ -1035,7 +1397,12 @@ export class MaterialsService {
         include: {
           material: { include: { attachment: true } },
           customAttachment: true,
-          breakdowns: { include: { attachment: true } },
+          breakdowns: {
+            include: {
+              attachment: true,
+              materialVariant: { include: { attachment: true } },
+            },
+          },
         },
       });
     });
@@ -1124,7 +1491,6 @@ export class MaterialsService {
         await this.syncOrderLinesFromFabrics(tx, orderId);
       }
 
-      // ⚡ Refund all previously deducted stock for this order material
       if (existing.materialId) {
         const material = await tx.material.findFirst({
           where: { id: existing.materialId, deletedAt: null },
@@ -1138,7 +1504,7 @@ export class MaterialsService {
             materialId: existing.materialId,
             unit: material.unit,
             materialName: material.name,
-            desiredByVariant: new Map(), // empty → refunds everything
+            desiredByVariant: new Map(),
             userId,
           });
         }

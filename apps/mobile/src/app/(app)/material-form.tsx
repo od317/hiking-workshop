@@ -506,7 +506,7 @@ export default function MaterialFormScreen() {
 
             <View style={styles.twoColRow}>
               <View style={styles.col}>
-                <Text style={styles.fieldLabel}>الكمية المتوفرة ({unit})</Text>
+                <Text style={styles.fieldLabel}>الكمية ({unit})</Text>
                 <TextInput
                   style={styles.compactInput}
                   placeholder="40"

@@ -82,6 +82,15 @@ export class MaterialsController {
     return this.materials.listOrderMaterials(orderId, kind);
   }
 
+  @Get('materials/:id/activity')
+  getActivity(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Query('variantId', new ParseUUIDPipe({ optional: true }))
+    variantId?: string,
+  ) {
+    return this.materials.getActivity(id, variantId);
+  }
+
   @Patch('orders/:orderId/materials/:id')
   updateOrderMaterial(
     @Param('orderId', ParseUUIDPipe) orderId: string,

@@ -21,9 +21,11 @@ export default function TabsLayout() {
       }}
     >
       <Tabs.Screen name="index" options={{ title: "الطلبات" }} />
-      <Tabs.Screen name="materials" options={{ title: "المواد" }} />
+      <Tabs.Screen
+        name="materials"
+        options={{ title: "المخزون", headerShown: false }}
+      />
       <Tabs.Screen name="workshops" options={{ title: "المشاغل" }} />
-      
     </Tabs>
   );
 }

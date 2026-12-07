@@ -80,16 +80,40 @@ function digitsOnly(v: string) {
   return out;
 }
 
+function decimalOnly(v: string) {
+  let out = "";
+  let dot = false;
+  for (const ch of v) {
+    if (ch >= "0" && ch <= "9") out += ch;
+    else if (ch === "." && !dot) {
+      out += ch;
+      dot = true;
+    }
+  }
+  return out;
+}
+
+const round3 = (n: number) => Math.round(n * 1000) / 1000;
+
+function isMeterUnit(unit?: string | null) {
+  const u = (unit ?? "متر").trim().toLowerCase();
+  return u === "متر" || u === "meter" || u === "meters" || u === "m";
+}
+
+type ConsumptionUnit = "base" | "cm";
+
 interface SizeEntry {
   size: string;
   quantity: string;
+  perPiece: string;
 }
 
 interface ColorDraft {
   id: string;
   color: string;
   materialVariantId: string | null;
-  stockUsedQty: string;
+  consumptionUnit: ConsumptionUnit;
+  defaultPerPiece: string;
   sizes: SizeEntry[];
   existingAttachmentId: string | null;
   existingPhotoUrl: string | null;
@@ -102,13 +126,38 @@ function createEmptyDraft(id: string): ColorDraft {
     id,
     color: "",
     materialVariantId: null,
-    stockUsedQty: "",
-    sizes: DEFAULT_SIZES.map((s) => ({ size: s, quantity: "" })),
+    consumptionUnit: "base",
+    defaultPerPiece: "",
+    sizes: DEFAULT_SIZES.map((s) => ({
+      size: s,
+      quantity: "",
+      perPiece: "",
+    })),
     existingAttachmentId: null,
     existingPhotoUrl: null,
     pendingUris: [],
     linkedBreakdownIds: [],
   };
+}
+
+function toBaseUnit(raw: string, unitMode: ConsumptionUnit): number {
+  const n = Number(raw);
+  if (!n || n <= 0) return 0;
+  return unitMode === "cm" ? round3(n / 100) : round3(n);
+}
+
+function computeDraftReservedBase(draft: ColorDraft): number {
+  let sum = 0;
+  for (const s of draft.sizes) {
+    const pieces = Number(s.quantity) || 0;
+    if (pieces <= 0) continue;
+    const raw = s.perPiece.trim() || draft.defaultPerPiece.trim();
+    const perPieceBase = toBaseUnit(raw, draft.consumptionUnit);
+    if (perPieceBase > 0) {
+      sum += pieces * perPieceBase;
+    }
+  }
+  return round3(sum);
 }
 
 function getAttachmentUrl(att?: { id: string; url?: string } | null) {
@@ -217,13 +266,11 @@ export default function FabricFormScreen() {
     [fabrics, materialId],
   );
 
-  // ⚡ Selected warehouse fabric (catalog item) — used for variants picker
   const selectedWarehouseFabric = useMemo(
     () => catalogFabrics.find((m) => m.id === selectedCatalogId) ?? null,
     [catalogFabrics, selectedCatalogId],
   );
 
-  // Hydrate all colors of the fabric when editing
   useEffect(() => {
     if (!isEdit || !targetMaterial || hydrated) return;
 
@@ -241,31 +288,49 @@ export default function FabricFormScreen() {
         id: `edit-${byColor.size}`,
         color: clean,
         materialVariantId: null,
-        stockUsedQty: "",
+        consumptionUnit: "base" as ConsumptionUnit,
+        defaultPerPiece: "",
         sizes: [],
         existingAttachmentId: null,
         existingPhotoUrl: null,
         pendingUris: [],
         linkedBreakdownIds: [],
       };
+
+      const perPieceNum =
+        b.qtyPerPiece != null && Number(b.qtyPerPiece) > 0
+          ? Number(b.qtyPerPiece)
+          : b.stockUsedQty != null && Number(b.quantity) > 0
+            ? round3(Number(b.stockUsedQty) / Number(b.quantity))
+            : null;
+
       existing.sizes.push({
         size: b.size ?? "",
         quantity: String(b.quantity),
+        perPiece: perPieceNum != null ? String(perPieceNum) : "",
       });
+
+      if (!existing.defaultPerPiece && perPieceNum != null) {
+        existing.defaultPerPiece = String(perPieceNum);
+      }
+
       if (!existing.existingAttachmentId && b.attachmentId) {
         existing.existingAttachmentId = b.attachmentId;
         existing.existingPhotoUrl = getAttachmentUrl(b.attachment);
       }
-      // ⚡ Hydrate warehouse variant + stock usage from stored breakdown
       const bAny = b as unknown as {
         materialVariantId?: string | null;
-        stockUsedQty?: string | number | null;
+        materialVariant?: {
+          attachment?: { id: string; url?: string } | null;
+        } | null;
       };
       if (bAny.materialVariantId) {
         existing.materialVariantId = bAny.materialVariantId;
-      }
-      if (bAny.stockUsedQty != null) {
-        existing.stockUsedQty = String(bAny.stockUsedQty);
+        if (!existing.existingPhotoUrl && bAny.materialVariant?.attachment) {
+          existing.existingPhotoUrl = getAttachmentUrl(
+            bAny.materialVariant.attachment,
+          );
+        }
       }
       byColor.set(key, existing);
     }
@@ -287,7 +352,6 @@ export default function FabricFormScreen() {
     setHydrated(true);
   }, [isEdit, targetMaterial, focusColorParam, hydrated]);
 
-  // Flatten existing accessories from the order (if any)
   const allAccessoryVariants = useMemo(() => {
     return accessories.flatMap((om) =>
       (om.breakdowns ?? []).map((b) => ({
@@ -340,7 +404,6 @@ export default function FabricFormScreen() {
       }));
   }, [accessories, drafts, activeIdx, activeDraft.color]);
 
-  // Hydrate pre-linked accessories per fabric color when editing
   useEffect(() => {
     if (!isEdit || !hydrated || !accessoriesFetched || linksHydrated) return;
 
@@ -462,7 +525,14 @@ export default function FabricFormScreen() {
     }
     updateActiveDraft((d) => ({
       ...d,
-      sizes: [...d.sizes, { size: clean, quantity: "" }],
+      sizes: [
+        ...d.sizes,
+        {
+          size: clean,
+          quantity: "",
+          perPiece: d.defaultPerPiece.trim(),
+        },
+      ],
     }));
     setNewSizeInput("");
   };
@@ -503,6 +573,36 @@ export default function FabricFormScreen() {
     });
   };
 
+  const switchDraftUnit = (nextUnit: ConsumptionUnit) => {
+    updateActiveDraft((d) => {
+      if (d.consumptionUnit === nextUnit) return d;
+      const factor = nextUnit === "cm" ? 100 : 0.01;
+      const convert = (raw: string) => {
+        const n = Number(raw);
+        if (!raw.trim() || Number.isNaN(n) || n <= 0) return raw;
+        return String(round3(n * factor));
+      };
+      return {
+        ...d,
+        consumptionUnit: nextUnit,
+        defaultPerPiece: convert(d.defaultPerPiece),
+        sizes: d.sizes.map((s) => ({
+          ...s,
+          perPiece: convert(s.perPiece),
+        })),
+      };
+    });
+  };
+
+  const applyDefaultConsumptionToAllSizes = () => {
+    const val = activeDraft.defaultPerPiece.trim();
+    if (!val) return;
+    updateActiveDraft((d) => ({
+      ...d,
+      sizes: d.sizes.map((s) => ({ ...s, perPiece: val })),
+    }));
+  };
+
   const saveFabric = useMutation({
     mutationFn: async () => {
       const cleanName = fabricName.trim();
@@ -513,10 +613,13 @@ export default function FabricFormScreen() {
         color: string;
         size: string;
         quantity: number;
+        qtyPerPiece?: number | null;
+        stockUsedQty?: number | null;
         attachmentId: string | null;
         materialVariantId?: string | null;
-        stockUsedQty?: number | null;
       }> = [];
+
+      const usageByVariant = new Map<string, number>();
 
       for (const d of drafts) {
         const cleanColor = d.color.trim();
@@ -538,44 +641,61 @@ export default function FabricFormScreen() {
         }
 
         for (const s of validSizes) {
+          const pieceQty = Number(s.quantity);
           const cutQty =
             cutMap.get(`${colorKey}|${s.size.trim().toLowerCase()}`) ?? 0;
-          if (Number(s.quantity) < cutQty) {
+          if (pieceQty < cutQty) {
             throw new Error(
               `كمية المقاس ${s.size} للون ${cleanColor} لا يمكن أن تقل عن الكمية المقصوصة (${cutQty})`,
             );
           }
+
+          const rawPerPiece = s.perPiece.trim() || d.defaultPerPiece.trim();
+          const perPieceBase = toBaseUnit(rawPerPiece, d.consumptionUnit);
+          const rowStockUsed =
+            perPieceBase > 0 ? round3(pieceQty * perPieceBase) : null;
+
+          if (d.materialVariantId && rowStockUsed && rowStockUsed > 0) {
+            usageByVariant.set(
+              d.materialVariantId,
+              round3(
+                (usageByVariant.get(d.materialVariantId) ?? 0) + rowStockUsed,
+              ),
+            );
+          }
+
           allBreakdowns.push({
             color: cleanColor,
             size: s.size.trim(),
-            quantity: Number(s.quantity),
+            quantity: pieceQty,
+            qtyPerPiece: perPieceBase > 0 ? perPieceBase : null,
+            stockUsedQty: rowStockUsed,
             attachmentId: d.existingAttachmentId,
             materialVariantId: d.materialVariantId,
-            stockUsedQty: d.stockUsedQty.trim() ? Number(d.stockUsedQty) : null,
           });
         }
       }
 
-      // ⚡ Build variantUsages across all drafts that consume warehouse stock
-      const variantUsages = drafts
-        .filter((d) => d.materialVariantId && Number(d.stockUsedQty) > 0)
-        .map((d) => ({
-          variantId: d.materialVariantId!,
-          quantity: Number(d.stockUsedQty),
-        }));
+      const variantUsages = [...usageByVariant.entries()].map(
+        ([variantId, quantity]) => ({ variantId, quantity }),
+      );
 
       let savedMaterial: OrderMaterial;
 
       if (isEdit && targetMaterial) {
         savedMaterial = await apiFetch<OrderMaterial>(
-          `/orders/${orderId}/materials/${targetMaterial.id}`,
+          `/orders/${orderId}/materials/${sameFabric.id}`,
           {
             method: "PATCH",
             body: {
-              ...(!targetMaterial.materialId ? { customName: cleanName } : {}),
-              note: note.trim() || null,
-              breakdowns: allBreakdowns,
-              ...(variantUsages.length ? { variantUsages } : {}),
+              ...(selectedCatalogId && !sameFabric.materialId
+                ? { materialId: selectedCatalogId }
+                : {}),
+              note: note.trim() || sameFabric.note || null,
+              breakdowns: mergedBreakdowns,
+              variantUsages: [...mergedUsage.entries()].map(
+                ([variantId, quantity]) => ({ variantId, quantity }),
+              ),
             },
           },
         );
@@ -593,8 +713,25 @@ export default function FabricFormScreen() {
               color: b.color,
               size: b.size,
               quantity: Number(b.quantity),
+              qtyPerPiece: b.qtyPerPiece != null ? Number(b.qtyPerPiece) : null,
+              stockUsedQty:
+                b.stockUsedQty != null ? Number(b.stockUsedQty) : null,
               attachmentId: b.attachmentId ?? null,
+              materialVariantId: b.materialVariantId ?? null,
             }));
+
+          const mergedBreakdowns = [...preserved, ...allBreakdowns];
+          const mergedUsage = new Map<string, number>();
+          for (const b of mergedBreakdowns) {
+            if (b.materialVariantId && b.stockUsedQty && b.stockUsedQty > 0) {
+              mergedUsage.set(
+                b.materialVariantId,
+                round3(
+                  (mergedUsage.get(b.materialVariantId) ?? 0) + b.stockUsedQty,
+                ),
+              );
+            }
+          }
 
           savedMaterial = await apiFetch<OrderMaterial>(
             `/orders/${orderId}/materials/${sameFabric.id}`,
@@ -602,8 +739,10 @@ export default function FabricFormScreen() {
               method: "PATCH",
               body: {
                 note: note.trim() || sameFabric.note || null,
-                breakdowns: [...preserved, ...allBreakdowns],
-                ...(variantUsages.length ? { variantUsages } : {}),
+                breakdowns: mergedBreakdowns,
+                variantUsages: [...mergedUsage.entries()].map(
+                  ([variantId, quantity]) => ({ variantId, quantity }),
+                ),
               },
             },
           );
@@ -619,7 +758,7 @@ export default function FabricFormScreen() {
                     deductFromStock: true,
                     note: note.trim() || undefined,
                     breakdowns: allBreakdowns,
-                    ...(variantUsages.length ? { variantUsages } : {}),
+                    variantUsages,
                   }
                 : {
                     kind: "FABRIC",
@@ -627,7 +766,7 @@ export default function FabricFormScreen() {
                     unit: "متر",
                     note: note.trim() || undefined,
                     breakdowns: allBreakdowns,
-                    ...(variantUsages.length ? { variantUsages } : {}),
+                    variantUsages,
                   },
             },
           );
@@ -721,6 +860,33 @@ export default function FabricFormScreen() {
       );
     },
   });
+
+  const fabricUnit =
+    selectedWarehouseFabric?.unit ?? targetMaterial?.unit ?? "متر";
+  const supportsCm = isMeterUnit(fabricUnit);
+  const activeUnitLabel =
+    supportsCm && activeDraft.consumptionUnit === "cm" ? "سم" : fabricUnit;
+
+  const activeVariant =
+    selectedWarehouseFabric?.variants?.find(
+      (v) => v.id === activeDraft.materialVariantId,
+    ) ?? null;
+
+  const prevReservedForActiveVariant = useMemo(() => {
+    if (!isEdit || !targetMaterial || !activeDraft.materialVariantId) return 0;
+    return round3(
+      (targetMaterial.breakdowns ?? [])
+        .filter((b) => b.materialVariantId === activeDraft.materialVariantId)
+        .reduce((sum, b) => sum + Number(b.stockUsedQty ?? 0), 0),
+    );
+  }, [isEdit, targetMaterial, activeDraft.materialVariantId]);
+
+  const activeReservedBase = computeDraftReservedBase(activeDraft);
+  const effectiveAvailable = activeVariant
+    ? round3(activeVariant.currentStock + prevReservedForActiveVariant)
+    : null;
+  const exceedsStock =
+    effectiveAvailable !== null && activeReservedBase > effectiveAvailable;
 
   if (orderLoading || (isEdit && fabricsLoading)) {
     return (
@@ -863,19 +1029,23 @@ export default function FabricFormScreen() {
             </View>
           </View>
 
-          {/* ⚡ Warehouse cloth color variants picker */}
+          {/* ⚡ Warehouse cloth color variants picker (cards with photos) */}
           {selectedWarehouseFabric?.variants?.length ? (
             <View style={styles.fieldBlock}>
               <Text style={styles.cardTitle}>
-                ألوان القماش المتوفرة في المستودع
+                ألوان القماش في المستودع (اختر اللون)
               </Text>
-              <View style={styles.chipWrap}>
+              <View style={styles.variantGrid}>
                 {selectedWarehouseFabric.variants.map((v) => {
                   const active = activeDraft.materialVariantId === v.id;
+                  const thumb = getAttachmentUrl(v.attachment);
                   return (
                     <Pressable
                       key={v.id}
-                      style={[styles.chip, active && styles.chipActive]}
+                      style={[
+                        styles.variantCard,
+                        active && styles.variantCardActive,
+                      ]}
                       onPress={() =>
                         updateActiveDraft((d) => ({
                           ...d,
@@ -883,47 +1053,36 @@ export default function FabricFormScreen() {
                           materialVariantId: v.id,
                           existingAttachmentId:
                             v.attachmentId ?? d.existingAttachmentId,
-                          existingPhotoUrl:
-                            getAttachmentUrl(v.attachment) ??
-                            d.existingPhotoUrl,
+                          existingPhotoUrl: thumb ?? d.existingPhotoUrl,
                         }))
                       }
                     >
-                      <Text
-                        style={[
-                          styles.chipText,
-                          active && styles.chipTextActive,
-                        ]}
-                      >
-                        {v.color} ({v.currentStock}{" "}
-                        {selectedWarehouseFabric.unit})
-                      </Text>
+                      <View style={styles.variantThumb}>
+                        {thumb ? (
+                          <Image
+                            source={{ uri: thumb }}
+                            style={styles.variantThumbImg}
+                          />
+                        ) : (
+                          <Ionicons
+                            name="color-palette-outline"
+                            size={18}
+                            color={colors.placeholder}
+                          />
+                        )}
+                      </View>
+                      <View style={styles.variantInfo}>
+                        <Text style={styles.variantColorName} numberOfLines={1}>
+                          {v.color}
+                        </Text>
+                        <Text style={styles.variantStockMeta} numberOfLines={1}>
+                          متوفر: {v.currentStock} {selectedWarehouseFabric.unit}
+                        </Text>
+                      </View>
                     </Pressable>
                   );
                 })}
               </View>
-
-              {activeDraft.materialVariantId ? (
-                <View style={styles.fieldBlock}>
-                  <Text style={styles.cardTitle}>
-                    الكمية المسحوبة من المستودع ({selectedWarehouseFabric.unit})
-                  </Text>
-                  <TextInput
-                    style={styles.softInput}
-                    placeholder={`مثال: 12 ${selectedWarehouseFabric.unit}`}
-                    placeholderTextColor={colors.placeholder}
-                    value={activeDraft.stockUsedQty}
-                    onChangeText={(txt) =>
-                      updateActiveDraft((d) => ({
-                        ...d,
-                        stockUsedQty: txt.replace(/[^0-9.]/g, ""),
-                      }))
-                    }
-                    keyboardType="decimal-pad"
-                    textAlign="right"
-                  />
-                </View>
-              ) : null}
             </View>
           ) : null}
 
@@ -1053,11 +1212,97 @@ export default function FabricFormScreen() {
           />
         </View>
 
-        {/* Card 2: Sizes & Quantities for Active Color */}
+        {/* Card 2: Consumption + Sizes & Quantities for Active Color */}
         <View style={styles.card}>
           <Text style={styles.cardTitle}>
-            قياسات اللون {activeColorDisplay}
+            قياسات واستهلاك اللون {activeColorDisplay}
           </Text>
+
+          {/* Default consumption + unit toggle + apply-to-all */}
+          <View style={styles.fieldBlock}>
+            <Text style={styles.addedColorsLabel}>
+              كمية القماش لكل قطعة واحدة (تُطبق على الكل أو عدّل كل مقاس أدناه)
+            </Text>
+            <View style={styles.consumptionRow}>
+              <TextInput
+                style={styles.consumptionInput}
+                placeholder={
+                  activeUnitLabel === "سم" ? "مثال: 250" : "مثال: 2.5"
+                }
+                placeholderTextColor={colors.placeholder}
+                value={activeDraft.defaultPerPiece}
+                onChangeText={(v) =>
+                  updateActiveDraft((d) => ({
+                    ...d,
+                    defaultPerPiece: decimalOnly(v),
+                  }))
+                }
+                keyboardType="decimal-pad"
+              />
+
+              {supportsCm ? (
+                <View style={styles.unitToggleWrap}>
+                  <Pressable
+                    style={[
+                      styles.unitToggleBtn,
+                      activeDraft.consumptionUnit === "base" &&
+                        styles.unitToggleBtnActive,
+                    ]}
+                    onPress={() => switchDraftUnit("base")}
+                  >
+                    <Text
+                      style={[
+                        styles.unitToggleText,
+                        activeDraft.consumptionUnit === "base" &&
+                          styles.unitToggleTextActive,
+                      ]}
+                    >
+                      متر
+                    </Text>
+                  </Pressable>
+                  <Pressable
+                    style={[
+                      styles.unitToggleBtn,
+                      activeDraft.consumptionUnit === "cm" &&
+                        styles.unitToggleBtnActive,
+                    ]}
+                    onPress={() => switchDraftUnit("cm")}
+                  >
+                    <Text
+                      style={[
+                        styles.unitToggleText,
+                        activeDraft.consumptionUnit === "cm" &&
+                          styles.unitToggleTextActive,
+                      ]}
+                    >
+                      سم
+                    </Text>
+                  </Pressable>
+                </View>
+              ) : null}
+
+              <Pressable
+                style={styles.applyAllBtn}
+                onPress={applyDefaultConsumptionToAllSizes}
+              >
+                <Text style={styles.applyAllText}>تطبيق للكل</Text>
+              </Pressable>
+            </View>
+          </View>
+
+          {/* Column headers */}
+          <View style={styles.sizeHeaderRow}>
+            <Text
+              style={[styles.sizeHeaderCol, { width: 48, textAlign: "right" }]}
+            >
+              المقاس
+            </Text>
+            <Text style={[styles.sizeHeaderCol, { width: 82 }]}>العدد</Text>
+            <Text style={[styles.sizeHeaderCol, { flex: 1 }]}>
+              لكل قطعة ({activeUnitLabel})
+            </Text>
+            <View style={{ width: 28 }} />
+          </View>
 
           {activeDraft.sizes.map((item, idx) => {
             const cutQty =
@@ -1067,10 +1312,12 @@ export default function FabricFormScreen() {
 
             return (
               <View key={`${item.size}-${idx}`} style={styles.sizeRow}>
-                <Text style={styles.sizeLabel}>{item.size}</Text>
+                <Text style={[styles.sizeLabel, { width: 48 }]}>
+                  {item.size}
+                </Text>
 
                 <TextInput
-                  style={styles.sizeQtyInput}
+                  style={styles.sizeQtyInputCompact}
                   placeholder="0"
                   placeholderTextColor={colors.placeholder}
                   value={item.quantity}
@@ -1086,9 +1333,26 @@ export default function FabricFormScreen() {
                   textAlign="center"
                 />
 
-                <View style={styles.sizeEndSlot}>
+                <TextInput
+                  style={styles.sizePerPieceInput}
+                  placeholder={activeDraft.defaultPerPiece || "0"}
+                  placeholderTextColor={colors.placeholder}
+                  value={item.perPiece}
+                  onChangeText={(v) =>
+                    updateActiveDraft((d) => ({
+                      ...d,
+                      sizes: d.sizes.map((row, i) =>
+                        i === idx ? { ...row, perPiece: decimalOnly(v) } : row,
+                      ),
+                    }))
+                  }
+                  keyboardType="decimal-pad"
+                  textAlign="center"
+                />
+
+                <View style={{ width: 28, alignItems: "center" }}>
                   {cutQty > 0 ? (
-                    <Text style={styles.cutText}>مقصوص {cutQty}</Text>
+                    <Text style={styles.cutText}>{cutQty}</Text>
                   ) : (
                     <Pressable
                       style={styles.removeCircleBtn}
@@ -1102,6 +1366,38 @@ export default function FabricFormScreen() {
               </View>
             );
           })}
+
+          {/* Live Stock Reservation Summary */}
+          {activeReservedBase > 0 ? (
+            <View
+              style={[
+                styles.reserveSummaryBox,
+                exceedsStock && styles.reserveSummaryBoxWarn,
+              ]}
+            >
+              <Text
+                style={[
+                  styles.reserveSummaryText,
+                  exceedsStock && styles.reserveSummaryWarnText,
+                ]}
+              >
+                إجمالي القماش المحجوز للون {activeColorDisplay}:{" "}
+                {activeReservedBase} {fabricUnit}
+              </Text>
+              {effectiveAvailable !== null ? (
+                <Text
+                  style={[
+                    styles.addedColorsLabel,
+                    exceedsStock && styles.reserveSummaryWarnText,
+                  ]}
+                >
+                  {exceedsStock
+                    ? `يتجاوز الرصيد المتوفر في المستودع (${effectiveAvailable} ${fabricUnit})`
+                    : `المتوفر في المستودع: ${effectiveAvailable} ${fabricUnit} (المتبقي بعد الحجز: ${round3(effectiveAvailable - activeReservedBase)} ${fabricUnit})`}
+                </Text>
+              ) : null}
+            </View>
+          ) : null}
         </View>
 
         {/* Add Custom Size Row */}

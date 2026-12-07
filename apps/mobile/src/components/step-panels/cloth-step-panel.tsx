@@ -25,6 +25,7 @@ const FABRIC_FORM_PATH = "/(app)/orders/[id]/fabric-form";
 const HEADERS = ["المقاس", "المطلوب", "المقصوص", "المسلم"];
 
 const norm = (s?: string | null) => (s ?? "").trim().toLowerCase();
+const round3 = (n: number) => Math.round(n * 1000) / 1000;
 
 interface TableRow {
   id: string;
@@ -32,16 +33,31 @@ interface TableRow {
   required: number;
   prepared: number;
   delivered: number;
+  qtyPerPiece: number | null;
+  stockUsedQty: number | null;
 }
 
 interface ColorCard {
   key: string;
   color: string;
+  photoUrl: string | null;
+  unit: string;
+  totalReserved: number;
+  cutConsumed: number;
   rows: TableRow[];
   fabric?: OrderMaterial;
 }
 
-/** Build cards using Fabric Breakdowns for sizes, merging Production (cut) and Fulfillment (delivered). */
+function resolveColorPhoto(b: OrderMaterialBreakdown): string | null {
+  const att = b.attachment ?? b.materialVariant?.attachment;
+  if (!att) return null;
+  if (att.url) {
+    return att.url.startsWith("http") ? att.url : `${API_URL}${att.url}`;
+  }
+  return att.key ? `${API_URL}/uploads/${att.key}` : null;
+}
+
+/** Build cards using Fabric Breakdowns for sizes, merging Production (cut), Fulfillment (delivered), and per-size consumption. */
 function buildCards(
   lines: ProductionLine[],
   fulfillmentLines: FulfillmentLine[],
@@ -50,7 +66,6 @@ function buildCards(
   const cards: ColorCard[] = [];
 
   for (const f of fabrics) {
-    // Group breakdowns by color
     const breakdownsByColor = new Map<string, OrderMaterialBreakdown[]>();
     for (const b of f.breakdowns ?? []) {
       const color = b.color.trim();
@@ -61,12 +76,15 @@ function buildCards(
       breakdownsByColor.set(key, arr);
     }
 
-    // If fabric has no breakdowns, still show it as an empty card
     if (breakdownsByColor.size === 0) {
       const fallbackColor = f.customColor ?? f.material?.color ?? "بدون لون";
       cards.push({
         key: `${f.id}|${norm(fallbackColor)}`,
         color: fallbackColor,
+        photoUrl: null,
+        unit: f.material?.unit ?? f.unit ?? "متر",
+        totalReserved: 0,
+        cutConsumed: 0,
         rows: [],
         fabric: f,
       });
@@ -75,6 +93,10 @@ function buildCards(
 
     for (const [colorLower, breakdowns] of breakdownsByColor.entries()) {
       const colorName = breakdowns[0].color.trim();
+      const photoUrl = breakdowns.map(resolveColorPhoto).find(Boolean) ?? null;
+
+      let totalReserved = 0;
+      let cutConsumed = 0;
 
       const rows: TableRow[] = breakdowns.map((b) => {
         const size = b.size ?? "";
@@ -85,18 +107,44 @@ function buildCards(
           (l) => norm(l.color) === colorLower && norm(l.size) === norm(size),
         );
 
+        const required = Number(b.quantity);
+        const prepared = prodMatch?.cutQty ?? 0;
+        const perPiece =
+          b.qtyPerPiece != null && Number(b.qtyPerPiece) > 0
+            ? Number(b.qtyPerPiece)
+            : b.stockUsedQty != null && required > 0
+              ? round3(Number(b.stockUsedQty) / required)
+              : null;
+        const stockUsed =
+          b.stockUsedQty != null
+            ? Number(b.stockUsedQty)
+            : perPiece != null
+              ? round3(required * perPiece)
+              : null;
+
+        if (stockUsed != null) totalReserved += stockUsed;
+        if (perPiece != null && prepared > 0) {
+          cutConsumed += Math.min(prepared, required) * perPiece;
+        }
+
         return {
           id: b.id ?? `${f.id}-${colorLower}-${size}`,
           size,
-          required: Number(b.quantity),
-          prepared: prodMatch?.cutQty ?? 0,
+          required,
+          prepared,
           delivered: fulfillMatch?.deliveredQty ?? 0,
+          qtyPerPiece: perPiece,
+          stockUsedQty: stockUsed,
         };
       });
 
       cards.push({
         key: `${f.id}|${colorLower}`,
         color: colorName,
+        photoUrl,
+        unit: f.material?.unit ?? f.unit ?? "متر",
+        totalReserved: round3(totalReserved),
+        cutConsumed: round3(cutConsumed),
         rows,
         fabric: f,
       });
@@ -214,8 +262,25 @@ export function ClothStepPanel({ order }: { order: OrderDetail }) {
           color: b.color,
           size: b.size,
           quantity: Number(b.quantity),
+          qtyPerPiece: b.qtyPerPiece != null ? Number(b.qtyPerPiece) : null,
+          stockUsedQty: b.stockUsedQty != null ? Number(b.stockUsedQty) : null,
           attachmentId: b.attachmentId ?? null,
+          materialVariantId: b.materialVariantId ?? null,
         }));
+
+      // Recompute variantUsages from remaining rows so stock is refunded
+      const usageMap = new Map<string, number>();
+      for (const b of remaining) {
+        if (b.materialVariantId && b.stockUsedQty && b.stockUsedQty > 0) {
+          usageMap.set(
+            b.materialVariantId,
+            round3((usageMap.get(b.materialVariantId) ?? 0) + b.stockUsedQty),
+          );
+        }
+      }
+      const variantUsages = [...usageMap.entries()].map(
+        ([variantId, quantity]) => ({ variantId, quantity }),
+      );
 
       const url = `/orders/${orderId}/materials/${card.fabric.id}`;
       if (remaining.length === 0) {
@@ -223,7 +288,7 @@ export function ClothStepPanel({ order }: { order: OrderDetail }) {
       } else {
         await apiFetch(url, {
           method: "PATCH",
-          body: { breakdowns: remaining },
+          body: { breakdowns: remaining, variantUsages },
         });
       }
     },
@@ -322,7 +387,14 @@ export function ClothStepPanel({ order }: { order: OrderDetail }) {
             </View>
 
             <View style={styles.mediaRow}>
-              {card.fabric ? (
+              {card.photoUrl ? (
+                <Pressable onPress={edit}>
+                  <Image
+                    source={{ uri: card.photoUrl }}
+                    style={styles.photoThumb}
+                  />
+                </Pressable>
+              ) : card.fabric ? (
                 <FabricPhotos materialId={card.fabric.id} />
               ) : (
                 <Pressable style={styles.photoAdd} onPress={edit}>
@@ -374,6 +446,70 @@ export function ClothStepPanel({ order }: { order: OrderDetail }) {
               </Pressable>
             </View>
 
+            {/* Reserved stock + cut status strip */}
+            {(() => {
+              const totalReq = card.rows.reduce((s, r) => s + r.required, 0);
+              const totalCut = card.rows.reduce((s, r) => s + r.prepared, 0);
+              const isFullyCut = totalReq > 0 && totalCut >= totalReq;
+              const isPartiallyCut = totalCut > 0 && totalCut < totalReq;
+
+              const statusPalette = isFullyCut
+                ? colors.status.completed
+                : isPartiallyCut
+                  ? colors.status.inProgress
+                  : colors.status.stopped;
+
+              const statusLabel = isFullyCut
+                ? "تم القص بالكامل"
+                : isPartiallyCut
+                  ? `مقصوص جزئياً (${totalCut}/${totalReq})`
+                  : "غير مقصوص";
+
+              return (
+                <View style={styles.statusBar}>
+                  <View style={styles.reserveInfo}>
+                    <Ionicons
+                      name="cube-outline"
+                      size={14}
+                      color={colors.primary}
+                    />
+                    <Text style={styles.reserveText}>
+                      {card.totalReserved > 0
+                        ? `محجوز: ${card.totalReserved} ${card.unit}`
+                        : "غير محدد من المخزون"}
+                    </Text>
+                    {card.cutConsumed > 0 ? (
+                      <Text style={styles.reserveSubText}>
+                        (مقصوص: {card.cutConsumed} {card.unit})
+                      </Text>
+                    ) : null}
+                  </View>
+
+                  <View
+                    style={[
+                      styles.cutStatusPill,
+                      { backgroundColor: statusPalette.bg },
+                    ]}
+                  >
+                    <View
+                      style={[
+                        styles.cutStatusDot,
+                        { backgroundColor: statusPalette.dot },
+                      ]}
+                    />
+                    <Text
+                      style={[
+                        styles.cutStatusText,
+                        { color: statusPalette.text },
+                      ]}
+                    >
+                      {statusLabel}
+                    </Text>
+                  </View>
+                </View>
+              );
+            })()}
+
             {card.rows.length > 0 ? (
               <View style={styles.table}>
                 <View style={[styles.tableRow, styles.tableHead]}>
@@ -391,9 +527,14 @@ export function ClothStepPanel({ order }: { order: OrderDetail }) {
                       key={r.id}
                       style={[styles.tableRow, isLast && styles.tableRowLast]}
                     >
-                      <Text style={[styles.cell, styles.sizeText]}>
-                        {r.size}
-                      </Text>
+                      <View style={[styles.cell, { alignItems: "center" }]}>
+                        <Text style={styles.sizeText}>{r.size}</Text>
+                        {r.qtyPerPiece != null ? (
+                          <Text style={styles.perPieceSub}>
+                            {r.qtyPerPiece} {card.unit}
+                          </Text>
+                        ) : null}
+                      </View>
                       <Text style={[styles.cell, styles.requiredText]}>
                         {r.required}
                       </Text>

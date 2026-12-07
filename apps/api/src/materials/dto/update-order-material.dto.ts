@@ -49,4 +49,8 @@ export class UpdateOrderMaterialDto {
   @ValidateNested({ each: true })
   @Type(() => OrderVariantUsageDto)
   variantUsages?: OrderVariantUsageDto[];
+
+  @IsOptional()
+  @IsUUID()
+  materialId?: string | null;
 }
