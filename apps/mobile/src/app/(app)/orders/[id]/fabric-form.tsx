@@ -33,7 +33,6 @@ import { colors, spacing } from "@/styles/theme";
 import {
   ColorLinkDropdown,
   ColorLinkGroup,
-  ColorLinkOption,
 } from "@/components/color-link-dropdown";
 
 const DEFAULT_SIZES = ["L", "M", "S", "XL", "XXL"];
@@ -111,6 +110,10 @@ interface SizeEntry {
 interface ColorDraft {
   id: string;
   color: string;
+  width: string;
+  height: string;
+  edgeSpace: string;
+  pieceCount: string;
   materialVariantId: string | null;
   consumptionUnit: ConsumptionUnit;
   defaultPerPiece: string;
@@ -125,6 +128,10 @@ function createEmptyDraft(id: string): ColorDraft {
   return {
     id,
     color: "",
+    width: "",
+    height: "",
+    edgeSpace: "",
+    pieceCount: "",
     materialVariantId: null,
     consumptionUnit: "base",
     defaultPerPiece: "",
@@ -138,6 +145,16 @@ function createEmptyDraft(id: string): ColorDraft {
     pendingUris: [],
     linkedBreakdownIds: [],
   };
+}
+function draftIdentityKey(d: {
+  color: string;
+  width?: string | number | null;
+  height?: string | number | null;
+}) {
+  const c = d.color.trim().toLowerCase();
+  const w = d.width != null && String(d.width).trim() ? Number(d.width) : "";
+  const h = d.height != null && String(d.height).trim() ? Number(d.height) : "";
+  return `${c}|${w}|${h}`;
 }
 
 function toBaseUnit(raw: string, unitMode: ConsumptionUnit): number {
@@ -187,12 +204,14 @@ export default function FabricFormScreen() {
   const [keyboardOpen, setKeyboardOpen] = useState(false);
   const [hydrated, setHydrated] = useState(false);
   const [linksHydrated, setLinksHydrated] = useState(false);
+
   const { data: accessories = [], isFetched: accessoriesFetched } = useQuery({
     queryKey: ["order-materials", orderId, "ACCESSORY"],
     queryFn: () =>
       apiFetch<OrderMaterial[]>(`/orders/${orderId}/materials?kind=ACCESSORY`),
     enabled: Boolean(orderId),
   });
+
   const [fabricName, setFabricName] = useState("");
   const [selectedCatalogId, setSelectedCatalogId] = useState<string | null>(
     null,
@@ -203,7 +222,6 @@ export default function FabricFormScreen() {
   const [activeIdx, setActiveIdx] = useState(0);
   const [newSizeInput, setNewSizeInput] = useState("");
   const [note, setNote] = useState("");
-  const [accPickerExpanded, setAccPickerExpanded] = useState(true);
   const [colorModalOpen, setColorModalOpen] = useState(false);
 
   useEffect(() => {
@@ -280,13 +298,23 @@ export default function FabricFormScreen() {
     setSelectedCatalogId(targetMaterial.materialId ?? null);
     setNote(targetMaterial.note ?? "");
 
-    const byColor = new Map<string, ColorDraft>();
+    // Group breakdowns by (color, width, height) so multiple dimensions of the same color stay distinct
+    const byEntry = new Map<string, ColorDraft>();
     for (const b of targetMaterial.breakdowns ?? []) {
       const clean = b.color.trim();
-      const key = clean.toLowerCase();
-      const existing = byColor.get(key) ?? {
-        id: `edit-${byColor.size}`,
+      const key = draftIdentityKey({
         color: clean,
+        width: b.width,
+        height: b.height,
+      });
+
+      const existing = byEntry.get(key) ?? {
+        id: `edit-${byEntry.size}`,
+        color: clean,
+        width: b.width != null ? String(b.width) : "",
+        height: b.height != null ? String(b.height) : "",
+        edgeSpace: b.edgeSpace != null ? String(b.edgeSpace) : "",
+        pieceCount: b.pieceCount != null ? String(b.pieceCount) : "",
         materialVariantId: null,
         consumptionUnit: "base" as ConsumptionUnit,
         defaultPerPiece: "",
@@ -313,7 +341,22 @@ export default function FabricFormScreen() {
       if (!existing.defaultPerPiece && perPieceNum != null) {
         existing.defaultPerPiece = String(perPieceNum);
       }
-
+      if (!existing.edgeSpace && b.edgeSpace != null) {
+        existing.edgeSpace = String(b.edgeSpace);
+      }
+      if (!existing.existingAttachmentId && b.attachmentId) {
+        existing.existingAttachmentId = b.attachmentId;
+        existing.existingPhotoUrl = getAttachmentUrl(b.attachment);
+      }
+      if (!existing.defaultPerPiece && perPieceNum != null) {
+        existing.defaultPerPiece = String(perPieceNum);
+      }
+      if (!existing.edgeSpace && b.edgeSpace != null) {
+        existing.edgeSpace = String(b.edgeSpace);
+      }
+      if (!existing.pieceCount && b.pieceCount != null) {
+        existing.pieceCount = String(b.pieceCount);
+      }
       if (!existing.existingAttachmentId && b.attachmentId) {
         existing.existingAttachmentId = b.attachmentId;
         existing.existingPhotoUrl = getAttachmentUrl(b.attachment);
@@ -332,10 +375,10 @@ export default function FabricFormScreen() {
           );
         }
       }
-      byColor.set(key, existing);
+      byEntry.set(key, existing);
     }
 
-    const loadedDrafts = [...byColor.values()];
+    const loadedDrafts = [...byEntry.values()];
     if (loadedDrafts.length > 0) {
       setDrafts(loadedDrafts);
       if (focusColorParam) {
@@ -361,6 +404,7 @@ export default function FabricFormScreen() {
       })),
     );
   }, [accessories]);
+
   const activeDraft = drafts[activeIdx] ?? drafts[0];
 
   const accessoryGroups = useMemo<ColorLinkGroup[]>(() => {
@@ -402,7 +446,7 @@ export default function FabricFormScreen() {
           };
         }),
       }));
-  }, [accessories, drafts, activeIdx, activeDraft.color]);
+  }, [accessories, drafts, activeIdx]);
 
   useEffect(() => {
     if (!isEdit || !hydrated || !accessoriesFetched || linksHydrated) return;
@@ -426,7 +470,6 @@ export default function FabricFormScreen() {
       }),
     );
 
-    if (initialSet.size > 0) setAccPickerExpanded(true);
     initialLinkedIdsRef.current = initialSet;
     setLinksHydrated(true);
   }, [
@@ -608,10 +651,14 @@ export default function FabricFormScreen() {
       const cleanName = fabricName.trim();
       if (!cleanName) throw new Error("يرجى إدخال اسم القماش");
 
-      const seenColors = new Set<string>();
+      const seenEntries = new Set<string>();
       const allBreakdowns: Array<{
         color: string;
         size: string;
+        width?: number | null;
+        height?: number | null;
+        edgeSpace?: number | null;
+        pieceCount?: number | null;
         quantity: number;
         qtyPerPiece?: number | null;
         stockUsedQty?: number | null;
@@ -625,11 +672,26 @@ export default function FabricFormScreen() {
         const cleanColor = d.color.trim();
         if (!cleanColor) throw new Error("يرجى إدخال اسم لكل لون مضاف");
 
-        const colorKey = cleanColor.toLowerCase();
-        if (seenColors.has(colorKey)) {
-          throw new Error(`اللون "${cleanColor}" مكرر`);
+        const widthNum = d.width.trim() ? Number(d.width) : null;
+        const heightNum = d.height.trim() ? Number(d.height) : null;
+        const edgeSpaceNum = d.edgeSpace.trim() ? Number(d.edgeSpace) : null;
+        const pieceCountNum = d.pieceCount.trim()
+          ? Math.round(Number(d.pieceCount))
+          : null;
+
+        const entryKey = draftIdentityKey({
+          color: cleanColor,
+          width: widthNum,
+          height: heightNum,
+        });
+        if (seenEntries.has(entryKey)) {
+          const dimLabel =
+            widthNum || heightNum
+              ? ` (${heightNum ?? "-"} × ${widthNum ?? "-"})`
+              : "";
+          throw new Error(`اللون "${cleanColor}"${dimLabel} مكرر بنفس الأبعاد`);
         }
-        seenColors.add(colorKey);
+        seenEntries.add(entryKey);
 
         const validSizes = d.sizes.filter(
           (s) => s.size.trim() && Number(s.quantity) > 0,
@@ -639,6 +701,8 @@ export default function FabricFormScreen() {
             `يرجى إدخال كمية لمقاس واحد على الأقل للون ${cleanColor}`,
           );
         }
+
+        const colorKey = cleanColor.toLowerCase();
 
         for (const s of validSizes) {
           const pieceQty = Number(s.quantity);
@@ -667,6 +731,14 @@ export default function FabricFormScreen() {
           allBreakdowns.push({
             color: cleanColor,
             size: s.size.trim(),
+            width: widthNum && widthNum > 0 ? widthNum : null,
+            height: heightNum && heightNum > 0 ? heightNum : null,
+            edgeSpace:
+              edgeSpaceNum != null && edgeSpaceNum >= 0 ? edgeSpaceNum : null,
+            pieceCount:
+              pieceCountNum != null && pieceCountNum >= 0
+                ? pieceCountNum
+                : null,
             quantity: pieceQty,
             qtyPerPiece: perPieceBase > 0 ? perPieceBase : null,
             stockUsedQty: rowStockUsed,
@@ -684,18 +756,17 @@ export default function FabricFormScreen() {
 
       if (isEdit && targetMaterial) {
         savedMaterial = await apiFetch<OrderMaterial>(
-          `/orders/${orderId}/materials/${sameFabric.id}`,
+          `/orders/${orderId}/materials/${targetMaterial.id}`,
           {
             method: "PATCH",
             body: {
-              ...(selectedCatalogId && !sameFabric.materialId
+              ...(selectedCatalogId && !targetMaterial.materialId
                 ? { materialId: selectedCatalogId }
                 : {}),
-              note: note.trim() || sameFabric.note || null,
-              breakdowns: mergedBreakdowns,
-              variantUsages: [...mergedUsage.entries()].map(
-                ([variantId, quantity]) => ({ variantId, quantity }),
-              ),
+              ...(!targetMaterial.materialId ? { customName: cleanName } : {}),
+              note: note.trim() || null,
+              breakdowns: allBreakdowns,
+              variantUsages,
             },
           },
         );
@@ -708,10 +779,23 @@ export default function FabricFormScreen() {
 
         if (sameFabric) {
           const preserved = (sameFabric.breakdowns ?? [])
-            .filter((b) => !seenColors.has(b.color.trim().toLowerCase()))
+            .filter(
+              (b) =>
+                !seenEntries.has(
+                  draftIdentityKey({
+                    color: b.color,
+                    width: b.width,
+                    height: b.height,
+                  }),
+                ),
+            )
             .map((b) => ({
               color: b.color,
               size: b.size,
+              width: b.width != null ? Number(b.width) : null,
+              height: b.height != null ? Number(b.height) : null,
+              edgeSpace: b.edgeSpace != null ? Number(b.edgeSpace) : null,
+              pieceCount: b.pieceCount != null ? Number(b.pieceCount) : null,
               quantity: Number(b.quantity),
               qtyPerPiece: b.qtyPerPiece != null ? Number(b.qtyPerPiece) : null,
               stockUsedQty:
@@ -738,6 +822,9 @@ export default function FabricFormScreen() {
             {
               method: "PATCH",
               body: {
+                ...(selectedCatalogId && !sameFabric.materialId
+                  ? { materialId: selectedCatalogId }
+                  : {}),
                 note: note.trim() || sameFabric.note || null,
                 breakdowns: mergedBreakdowns,
                 variantUsages: [...mergedUsage.entries()].map(
@@ -843,6 +930,7 @@ export default function FabricFormScreen() {
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["order-materials", orderId] });
       qc.invalidateQueries({ queryKey: ["materials"] });
+      qc.invalidateQueries({ queryKey: ["material-activity"] });
       qc.invalidateQueries({ queryKey: ["production", orderId] });
       qc.invalidateQueries({ queryKey: ["fulfillment", orderId] });
       qc.invalidateQueries({ queryKey: ["order", orderId] });
@@ -912,7 +1000,12 @@ export default function FabricFormScreen() {
     "O-",
   );
 
-  const activeColorDisplay = activeDraft.color.trim() || "المحدد";
+  const activeDimDisplay =
+    activeDraft.height.trim() || activeDraft.width.trim()
+      ? ` (${activeDraft.height.trim() || "—"} × ${activeDraft.width.trim() || "—"})`
+      : "";
+  const activeColorDisplay =
+    (activeDraft.color.trim() || "المحدد") + activeDimDisplay;
 
   const colorOptions = Array.from(
     new Set([
@@ -920,6 +1013,13 @@ export default function FabricFormScreen() {
       ...fabrics.flatMap((f) => (f.breakdowns ?? []).map((b) => b.color)),
     ]),
   );
+
+  const shrinkW =
+    selectedWarehouseFabric?.shrinkageWidthPct ??
+    targetMaterial?.material?.shrinkageWidthPct;
+  const shrinkL =
+    selectedWarehouseFabric?.shrinkageLengthPct ??
+    targetMaterial?.material?.shrinkageLengthPct;
 
   return (
     <View style={styles.container}>
@@ -941,7 +1041,7 @@ export default function FabricFormScreen() {
           </View>
         </View>
 
-        {/* Card 1: Fabric Name + Color + Added Colors + Color Photos + Accessory Link */}
+        {/* Card 1: Fabric Name + Shrinkage + Color + Dimensions + Edge Space + Photos + Accessory Link */}
         <View style={styles.card}>
           {/* Fabric Name */}
           <View style={styles.fieldBlock}>
@@ -983,6 +1083,20 @@ export default function FabricFormScreen() {
                     </Pressable>
                   );
                 })}
+              </View>
+            ) : null}
+
+            {/* Fabric Type Shrinkage Info */}
+            {shrinkW != null || shrinkL != null ? (
+              <View style={styles.shrinkagePillRow}>
+                <Ionicons
+                  name="resize-outline"
+                  size={14}
+                  color={colors.primary}
+                />
+                <Text style={styles.shrinkagePillText}>
+                  كشش بالعرض: {shrinkW ?? 0}% • كشش بالطول: {shrinkL ?? 0}%
+                </Text>
               </View>
             ) : null}
           </View>
@@ -1029,16 +1143,21 @@ export default function FabricFormScreen() {
             </View>
           </View>
 
-          {/* ⚡ Warehouse cloth color variants picker (cards with photos) */}
+          {/* Warehouse cloth color + dimension cards */}
           {selectedWarehouseFabric?.variants?.length ? (
             <View style={styles.fieldBlock}>
               <Text style={styles.cardTitle}>
-                ألوان القماش في المستودع (اختر اللون)
+                ألوان وأبعاد القماش في المستودع (اختر)
               </Text>
               <View style={styles.variantGrid}>
                 {selectedWarehouseFabric.variants.map((v) => {
                   const active = activeDraft.materialVariantId === v.id;
                   const thumb = getAttachmentUrl(v.attachment);
+                  const dimText =
+                    v.height != null || v.width != null
+                      ? `${v.height ?? "—"} × ${v.width ?? "—"}`
+                      : null;
+
                   return (
                     <Pressable
                       key={v.id}
@@ -1050,6 +1169,17 @@ export default function FabricFormScreen() {
                         updateActiveDraft((d) => ({
                           ...d,
                           color: v.color,
+                          width: v.width != null ? String(v.width) : d.width,
+                          height:
+                            v.height != null ? String(v.height) : d.height,
+                          edgeSpace:
+                            v.edgeSpace != null
+                              ? String(v.edgeSpace)
+                              : d.edgeSpace,
+                          pieceCount:
+                            v.pieceCount != null
+                              ? String(v.pieceCount)
+                              : d.pieceCount,
                           materialVariantId: v.id,
                           existingAttachmentId:
                             v.attachmentId ?? d.existingAttachmentId,
@@ -1074,9 +1204,12 @@ export default function FabricFormScreen() {
                       <View style={styles.variantInfo}>
                         <Text style={styles.variantColorName} numberOfLines={1}>
                           {v.color}
+                          {dimText ? ` (${dimText})` : ""}
                         </Text>
                         <Text style={styles.variantStockMeta} numberOfLines={1}>
                           متوفر: {v.currentStock} {selectedWarehouseFabric.unit}
+                          {v.pieceCount != null ? ` • ${v.pieceCount} قطع` : ""}
+                          {v.edgeSpace != null ? ` • طرف: ${v.edgeSpace}` : ""}
                         </Text>
                       </View>
                     </Pressable>
@@ -1086,13 +1219,100 @@ export default function FabricFormScreen() {
             </View>
           ) : null}
 
+          {/* Dimensions (طول و عرض) & Edge Space (مساحة الطرف) for Active Color */}
+          {/* Dimensions (طول و عرض), Piece Count (عدد القطع) & Edge Space (مساحة الطرف) for Active Color */}
+          <View style={styles.fieldBlock}>
+            <Text style={styles.cardTitle}>
+              أبعاد وعدد قطع اللون {activeColorDisplay}
+            </Text>
+
+            <View style={styles.dimGrid}>
+              <View style={styles.dimRow}>
+                <View style={styles.dimCol}>
+                  <Text style={styles.addedColorsLabel}>الطول (اختياري)</Text>
+                  <TextInput
+                    style={styles.dimInput}
+                    placeholder="170"
+                    placeholderTextColor={colors.placeholder}
+                    value={activeDraft.height}
+                    onChangeText={(v) =>
+                      updateActiveDraft((d) => ({
+                        ...d,
+                        height: decimalOnly(v),
+                      }))
+                    }
+                    keyboardType="decimal-pad"
+                  />
+                </View>
+
+                <View style={styles.dimCol}>
+                  <Text style={styles.addedColorsLabel}>العرض (اختياري)</Text>
+                  <TextInput
+                    style={styles.dimInput}
+                    placeholder="50"
+                    placeholderTextColor={colors.placeholder}
+                    value={activeDraft.width}
+                    onChangeText={(v) =>
+                      updateActiveDraft((d) => ({
+                        ...d,
+                        width: decimalOnly(v),
+                      }))
+                    }
+                    keyboardType="decimal-pad"
+                  />
+                </View>
+              </View>
+
+              <View style={styles.dimRow}>
+                <View style={styles.dimCol}>
+                  <Text style={styles.addedColorsLabel}>عدد القطع</Text>
+                  <TextInput
+                    style={styles.dimInput}
+                    placeholder="3"
+                    placeholderTextColor={colors.placeholder}
+                    value={activeDraft.pieceCount}
+                    onChangeText={(v) =>
+                      updateActiveDraft((d) => ({
+                        ...d,
+                        pieceCount: digitsOnly(v),
+                      }))
+                    }
+                    keyboardType="number-pad"
+                  />
+                </View>
+
+                <View style={styles.dimCol}>
+                  <Text style={styles.addedColorsLabel}>مساحة الطرف</Text>
+                  <TextInput
+                    style={styles.dimInput}
+                    placeholder="0"
+                    placeholderTextColor={colors.placeholder}
+                    value={activeDraft.edgeSpace}
+                    onChangeText={(v) =>
+                      updateActiveDraft((d) => ({
+                        ...d,
+                        edgeSpace: decimalOnly(v),
+                      }))
+                    }
+                    keyboardType="decimal-pad"
+                  />
+                </View>
+              </View>
+            </View>
+          </View>
+
           {/* Added Colors Pills ("الالوان المضافة :") */}
           {drafts.some((d) => d.color.trim().length > 0) ||
           drafts.length > 1 ? (
             <View style={styles.addedColorsRow}>
               <Text style={styles.addedColorsLabel}>الالوان المضافة :</Text>
               {drafts.map((d, idx) => {
-                const label = d.color.trim() || `لون ${idx + 1}`;
+                const baseLabel = d.color.trim() || `لون ${idx + 1}`;
+                const dimBadge =
+                  d.height.trim() || d.width.trim()
+                    ? ` ${d.height.trim() || "—"}×${d.width.trim() || "—"}`
+                    : "";
+                const label = `${baseLabel}${dimBadge}`;
                 const isSelected = idx === activeIdx;
                 return (
                   <Pressable
@@ -1106,7 +1326,7 @@ export default function FabricFormScreen() {
                     <View
                       style={[
                         styles.colorSwatchDot,
-                        { backgroundColor: getSwatchColor(label) },
+                        { backgroundColor: getSwatchColor(baseLabel) },
                       ]}
                     />
                     <Text
@@ -1218,7 +1438,6 @@ export default function FabricFormScreen() {
             قياسات واستهلاك اللون {activeColorDisplay}
           </Text>
 
-          {/* Default consumption + unit toggle + apply-to-all */}
           <View style={styles.fieldBlock}>
             <Text style={styles.addedColorsLabel}>
               كمية القماش لكل قطعة واحدة (تُطبق على الكل أو عدّل كل مقاس أدناه)
@@ -1290,7 +1509,6 @@ export default function FabricFormScreen() {
             </View>
           </View>
 
-          {/* Column headers */}
           <View style={styles.sizeHeaderRow}>
             <Text
               style={[styles.sizeHeaderCol, { width: 48, textAlign: "right" }]}
@@ -1367,7 +1585,6 @@ export default function FabricFormScreen() {
             );
           })}
 
-          {/* Live Stock Reservation Summary */}
           {activeReservedBase > 0 ? (
             <View
               style={[
@@ -1450,7 +1667,7 @@ export default function FabricFormScreen() {
         </View>
       </ScrollView>
 
-      {/* Sticky Bottom Action Bar (hidden while keyboard is open) */}
+      {/* Sticky Bottom Action Bar */}
       {!keyboardOpen ? (
         <View
           style={[

@@ -37,6 +37,30 @@ export class MaterialVariantInputDto {
   @IsOptional()
   @IsUUID('4')
   attachmentId?: string | null;
+
+  @IsOptional()
+  @Type(() => Number)
+  @IsNumber()
+  @Min(0)
+  width?: number | null;
+
+  @IsOptional()
+  @Type(() => Number)
+  @IsNumber()
+  @Min(0)
+  height?: number | null;
+
+  @IsOptional()
+  @Type(() => Number)
+  @IsNumber()
+  @Min(0)
+  edgeSpace?: number | null;
+
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(0)
+  pieceCount?: number | null;
 }
 
 export class CreateMaterialDto {
@@ -78,6 +102,18 @@ export class CreateMaterialDto {
   @IsOptional()
   @IsString()
   note?: string;
+
+  @IsOptional()
+  @Type(() => Number)
+  @IsNumber()
+  @Min(0)
+  shrinkageWidthPct?: number | null;
+
+  @IsOptional()
+  @Type(() => Number)
+  @IsNumber()
+  @Min(0)
+  shrinkageLengthPct?: number | null;
 
   @IsOptional()
   @IsArray()

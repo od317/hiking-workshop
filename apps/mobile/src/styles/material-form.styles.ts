@@ -354,4 +354,39 @@ export const styles = StyleSheet.create({
     fontFamily: fonts.bold,
     color: colors.primary,
   },
+  // ── Shrinkage Info / Inputs & Same-Color Dimension Button ─
+  subSectionLabel: {
+    fontFamily: fonts.bold,
+    fontSize: 11.5,
+    lineHeight: 17,
+    color: colors.textPrimary,
+    marginTop: 2,
+  },
+  helperHint: {
+    fontFamily: fonts.regular,
+    fontSize: 10,
+    lineHeight: 15,
+    color: colors.textSecondary,
+  },
+  headerActionsRow: {
+    flexDirection: rtl.row,
+    alignItems: "center",
+    gap: 6,
+  },
+  duplicateDimBtn: {
+    height: 28,
+    paddingHorizontal: 8,
+    borderRadius: radius.sm,
+    backgroundColor: colors.rowFill,
+    borderWidth: 1,
+    borderColor: colors.rowStroke,
+    flexDirection: rtl.row,
+    alignItems: "center",
+    gap: 3,
+  },
+  duplicateDimBtnText: {
+    fontFamily: fonts.bold,
+    fontSize: 10,
+    color: colors.primary,
+  },
 });

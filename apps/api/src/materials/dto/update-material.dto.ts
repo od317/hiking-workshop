@@ -4,6 +4,7 @@ import {
   IsArray,
   IsEnum,
   IsInt,
+  IsNumber,
   IsOptional,
   IsString,
   Min,
@@ -39,6 +40,18 @@ export class UpdateMaterialDto {
   @IsOptional()
   @IsString()
   note?: string | null;
+
+  @IsOptional()
+  @Type(() => Number)
+  @IsNumber()
+  @Min(0)
+  shrinkageWidthPct?: number | null;
+
+  @IsOptional()
+  @Type(() => Number)
+  @IsNumber()
+  @Min(0)
+  shrinkageLengthPct?: number | null;
 
   @IsOptional()
   @IsArray()

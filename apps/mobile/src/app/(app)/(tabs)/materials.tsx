@@ -254,6 +254,16 @@ export default function MaterialsTab() {
                       const thumb = resolveImg(v.attachment);
                       const reservedOrders = v.reservedOrderCount ?? 0;
 
+                      const dimPart =
+                        v.height != null || v.width != null
+                          ? `${v.height ?? "—"} × ${v.width ?? "—"}`
+                          : null;
+                      const metaParts = [
+                        dimPart,
+                        v.pieceCount != null ? `${v.pieceCount} قطع` : null,
+                        v.edgeSpace != null ? `طرف: ${v.edgeSpace}` : null,
+                      ].filter(Boolean);
+
                       return (
                         <View
                           key={v.id}
@@ -293,6 +303,15 @@ export default function MaterialsTab() {
                                 >
                                   {v.color}
                                 </Text>
+
+                                {metaParts.length > 0 ? (
+                                  <Text
+                                    style={styles.variantPriceText}
+                                    numberOfLines={1}
+                                  >
+                                    {metaParts.join(" • ")}
+                                  </Text>
+                                ) : null}
 
                                 {reservedOrders > 0 ? (
                                   <Pressable

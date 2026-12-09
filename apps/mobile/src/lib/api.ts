@@ -270,6 +270,10 @@ export interface OrderMaterialBreakdown {
   id: string;
   color: string;
   size?: string | null;
+  width?: number | string | null;
+  height?: number | string | null;
+  edgeSpace?: number | string | null;
+  pieceCount?: number | null;
   clothColor?: string | null;
   clothColors?: string[];
   qtyPerPiece?: string | number | null;
@@ -277,6 +281,7 @@ export interface OrderMaterialBreakdown {
   attachmentId?: string | null;
   attachment?: { id: string; key: string; url?: string } | null;
   materialVariantId?: string | null;
+  materialVariant?: MaterialVariant | null;
   stockUsedQty?: number | string | null;
 }
 
@@ -310,6 +315,10 @@ export interface MaterialVariant {
   id: string;
   materialId: string;
   color: string;
+  width?: number | string | null;
+  height?: number | string | null;
+  edgeSpace?: number | string | null;
+  pieceCount?: number | null;
   unitCostMinor?: number | null;
   attachmentId?: string | null;
   attachment?: Attachment | null;
@@ -349,6 +358,8 @@ export interface MaterialActivity {
     name: string;
     unit: string;
     kind: MaterialKind;
+    shrinkageWidthPct?: number | string | null;
+    shrinkageLengthPct?: number | string | null;
   };
   reservations: MaterialReservation[];
   movements: MaterialMovementItem[];

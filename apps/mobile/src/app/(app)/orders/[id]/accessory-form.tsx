@@ -19,7 +19,13 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { ScreenHeader } from "@/components/ScreenHeader";
-import { Attachment, OrderDetail, OrderMaterial } from "@/lib/api";
+import {
+  Attachment,
+  Material,
+  MaterialVariant,
+  OrderDetail,
+  OrderMaterial,
+} from "@/lib/api";
 import { API_URL, ApiError, apiFetch } from "@/lib/api-client";
 import { uploadAttachment } from "@/lib/upload-attachment";
 import { styles } from "@/styles/accessory-form.styles";
@@ -48,6 +54,7 @@ const SUGGESTED_NOTES = [
 
 interface AccessoryColorEntry {
   color: string;
+  materialVariantId: string | null;
   clothColors: string[];
   attachmentId: string | null;
   imageUri: string | null;
@@ -74,6 +81,18 @@ function getAttachmentUrl(att?: { id: string; url?: string } | null) {
   return `${API_URL}/attachments/${att.id}/file`;
 }
 
+function getVariantPhotoUrl(
+  att?: { id?: string; url?: string; key?: string } | null,
+) {
+  if (!att) return null;
+  if (att.url) {
+    return att.url.startsWith("http") ? att.url : `${API_URL}${att.url}`;
+  }
+  if (att.key) return `${API_URL}/uploads/${att.key}`;
+  if (att.id) return `${API_URL}/attachments/${att.id}/file`;
+  return null;
+}
+
 export default function AccessoryFormScreen() {
   const { id: orderId, materialId } = useLocalSearchParams<{
     id: string;
@@ -95,12 +114,16 @@ export default function AccessoryFormScreen() {
   const [rows, setRows] = useState<AccessoryColorEntry[]>([
     {
       color: "",
+      materialVariantId: null,
       clothColors: [],
       attachmentId: null,
       imageUri: null,
     },
   ]);
   const [pickerRowIdx, setPickerRowIdx] = useState<number | null>(null);
+  const [selectedCatalogId, setSelectedCatalogId] = useState<string | null>(
+    null,
+  );
 
   useEffect(() => {
     const showEvent =
@@ -140,6 +163,16 @@ export default function AccessoryFormScreen() {
       apiFetch<OrderMaterial[]>(`/orders/${orderId}/materials?kind=FABRIC`),
     enabled: Boolean(orderId),
   });
+
+  const { data: catalogAccessories = [] } = useQuery({
+    queryKey: ["materials", "ACCESSORY"],
+    queryFn: () => apiFetch<Material[]>(`/materials?kind=ACCESSORY`),
+  });
+
+  const selectedWarehouseAccessory = useMemo(
+    () => catalogAccessories.find((m) => m.id === selectedCatalogId) ?? null,
+    [catalogAccessories, selectedCatalogId],
+  );
 
   // All distinct cloth colors already added across the order's fabrics
   const clothColorsMap = useMemo(() => {
@@ -230,6 +263,7 @@ export default function AccessoryFormScreen() {
     );
     setUnit(targetMaterial.unit || "حبة");
     setNote(targetMaterial.note ?? "");
+    setSelectedCatalogId(targetMaterial.materialId ?? null);
 
     if (targetMaterial.breakdowns?.length) {
       const firstPerPiece = targetMaterial.breakdowns.find(
@@ -246,6 +280,8 @@ export default function AccessoryFormScreen() {
           const bAny = b as unknown as {
             clothColors?: string[];
             clothColor?: string | null;
+            materialVariantId?: string | null;
+            materialVariant?: MaterialVariant | null;
           };
           const list =
             Array.isArray(bAny.clothColors) && bAny.clothColors.length > 0
@@ -255,9 +291,12 @@ export default function AccessoryFormScreen() {
                 : [];
           return {
             color: b.color,
+            materialVariantId: bAny.materialVariantId ?? null,
             clothColors: list,
             attachmentId: b.attachmentId ?? null,
-            imageUri: getAttachmentUrl(b.attachment),
+            imageUri:
+              getAttachmentUrl(b.attachment) ??
+              getVariantPhotoUrl(bAny.materialVariant?.attachment),
           };
         }),
       );
@@ -265,6 +304,7 @@ export default function AccessoryFormScreen() {
       setRows([
         {
           color: targetMaterial.customColor ?? "",
+          materialVariantId: null,
           clothColors: [],
           attachmentId: null,
           imageUri: null,
@@ -351,13 +391,41 @@ export default function AccessoryFormScreen() {
         seenColors.add(key);
       }
 
-      const breakdownsPayload = validRows.map((r) => ({
-        color: r.color.trim(),
-        clothColors: r.clothColors,
-        clothColor: r.clothColors[0] ?? null,
-        qtyPerPiece: perPieceNum,
-        attachmentId: r.attachmentId,
-      }));
+      const usageByVariant = new Map<string, number>();
+
+      const breakdownsPayload = validRows.map((r) => {
+        const matchedPieces = r.clothColors.reduce((sum, label) => {
+          const key = label.trim().toLowerCase();
+          return sum + (clothColorsMap.get(key)?.pieces ?? 0);
+        }, 0);
+        const needed =
+          matchedPieces > 0
+            ? Math.round(perPieceNum * matchedPieces * 1000) / 1000
+            : null;
+
+        if (r.materialVariantId && needed && needed > 0) {
+          usageByVariant.set(
+            r.materialVariantId,
+            Math.round(
+              ((usageByVariant.get(r.materialVariantId) ?? 0) + needed) * 1000,
+            ) / 1000,
+          );
+        }
+
+        return {
+          color: r.color.trim(),
+          clothColors: r.clothColors,
+          clothColor: r.clothColors[0] ?? null,
+          qtyPerPiece: perPieceNum,
+          stockUsedQty: needed,
+          materialVariantId: r.materialVariantId,
+          attachmentId: r.attachmentId,
+        };
+      });
+
+      const variantUsages = [...usageByVariant.entries()].map(
+        ([variantId, quantity]) => ({ variantId, quantity }),
+      );
 
       const saved =
         isEdit && materialId
@@ -366,22 +434,38 @@ export default function AccessoryFormScreen() {
               {
                 method: "PATCH",
                 body: {
-                  customName: cleanName,
+                  ...(selectedCatalogId && !targetMaterial?.materialId
+                    ? { materialId: selectedCatalogId }
+                    : {}),
+                  ...(!targetMaterial?.materialId
+                    ? { customName: cleanName }
+                    : {}),
                   unit: cleanUnit,
                   note: note.trim() || null,
                   breakdowns: breakdownsPayload,
+                  ...(variantUsages.length ? { variantUsages } : {}),
                 },
               },
             )
           : await apiFetch<OrderMaterial>(`/orders/${orderId}/materials`, {
               method: "POST",
-              body: {
-                kind: "ACCESSORY",
-                customName: cleanName,
-                unit: cleanUnit,
-                note: note.trim() || undefined,
-                breakdowns: breakdownsPayload,
-              },
+              body: selectedCatalogId
+                ? {
+                    kind: "ACCESSORY",
+                    materialId: selectedCatalogId,
+                    deductFromStock: true,
+                    unit: cleanUnit,
+                    note: note.trim() || undefined,
+                    breakdowns: breakdownsPayload,
+                    ...(variantUsages.length ? { variantUsages } : {}),
+                  }
+                : {
+                    kind: "ACCESSORY",
+                    customName: cleanName,
+                    unit: cleanUnit,
+                    note: note.trim() || undefined,
+                    breakdowns: breakdownsPayload,
+                  },
             });
 
       const localImages = validRows
@@ -409,6 +493,8 @@ export default function AccessoryFormScreen() {
     },
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["order-materials", orderId] });
+      qc.invalidateQueries({ queryKey: ["materials"] });
+      qc.invalidateQueries({ queryKey: ["material-activity"] });
       router.back();
     },
     onError: (err) => {
@@ -477,6 +563,34 @@ export default function AccessoryFormScreen() {
               onChangeText={setAccessoryName}
               textAlign="right"
             />
+
+            {!isEdit && catalogAccessories.length > 0 ? (
+              <View style={styles.chipWrap}>
+                {catalogAccessories.map((m) => {
+                  const active = selectedCatalogId === m.id;
+                  return (
+                    <Pressable
+                      key={m.id}
+                      style={[styles.chip, active && styles.chipActive]}
+                      onPress={() => {
+                        setSelectedCatalogId(m.id);
+                        setAccessoryName(m.name);
+                        if (m.unit) setUnit(m.unit);
+                      }}
+                    >
+                      <Text
+                        style={[
+                          styles.chipText,
+                          active && styles.chipTextActive,
+                        ]}
+                      >
+                        {m.name} ({m.currentStock} {m.unit})
+                      </Text>
+                    </Pressable>
+                  );
+                })}
+              </View>
+            ) : null}
           </View>
 
           <View style={styles.fieldBlock}>
@@ -635,6 +749,52 @@ export default function AccessoryFormScreen() {
                   </View>
                 </View>
 
+                {/* Warehouse color variants (when a catalog accessory is selected) */}
+                {selectedWarehouseAccessory?.variants?.length ? (
+                  <View style={styles.fieldBlock}>
+                    <Text style={styles.linkLabel}>
+                      ألوان الإكسسوار في المستودع
+                    </Text>
+                    <View style={styles.chipWrap}>
+                      {selectedWarehouseAccessory.variants.map((v) => {
+                        const active = row.materialVariantId === v.id;
+                        const vThumb = getVariantPhotoUrl(v.attachment);
+                        return (
+                          <Pressable
+                            key={v.id}
+                            style={[styles.chip, active && styles.chipActive]}
+                            onPress={() =>
+                              setRows((prev) =>
+                                prev.map((r, i) =>
+                                  i === idx
+                                    ? {
+                                        ...r,
+                                        color: v.color,
+                                        materialVariantId: v.id,
+                                        imageUri: vThumb ?? r.imageUri,
+                                        attachmentId: null,
+                                      }
+                                    : r,
+                                ),
+                              )
+                            }
+                          >
+                            <Text
+                              style={[
+                                styles.chipText,
+                                active && styles.chipTextActive,
+                              ]}
+                            >
+                              {v.color} ({v.currentStock}{" "}
+                              {selectedWarehouseAccessory.unit})
+                            </Text>
+                          </Pressable>
+                        );
+                      })}
+                    </View>
+                  </View>
+                ) : null}
+
                 {/* Multi-select existing cloth colors via the yellow dropdown */}
                 <View style={styles.linkSection}>
                   {fabricColorGroups.length > 0 ? (
@@ -713,6 +873,7 @@ export default function AccessoryFormScreen() {
                 ...prev,
                 {
                   color: "",
+                  materialVariantId: null,
                   clothColors: [],
                   attachmentId: null,
                   imageUri: null,

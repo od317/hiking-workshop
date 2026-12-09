@@ -286,25 +286,27 @@ enum StockMovementType {
 }
 
 model Material {
-  id            String            @id @default(uuid()) @db.Uuid
-  kind          MaterialKind
-  name          String
-  color         String?
-  unit          String            // e.g. "متر", "كغ", "حبة"
-  unitCostMinor Int?              // fallback cost if no variants
-  supplier      String?           // المورد / المصنع
-  attachmentId  String?           @db.Uuid
-  attachment    Attachment?       @relation("MaterialImage", fields: [attachmentId], references: [id])
-  note          String?
-  variants      MaterialVariant[]
-  movements     StockMovement[]
-  orderUsages   OrderMaterial[]
-  createdById   String            @db.Uuid
-  createdBy     User              @relation("MaterialCreatedBy", fields: [createdById], references: [id])
-  createdAt     DateTime          @default(now())
-  updatedAt     DateTime          @updatedAt
-  deletedAt     DateTime?
-  version       Int               @default(1)
+  id                 String            @id @default(uuid()) @db.Uuid
+  kind               MaterialKind
+  name               String
+  color              String?
+  unit               String            // e.g. "متر", "كغ", "حبة"
+  unitCostMinor      Int?              // fallback cost if no variants
+  supplier           String?           // المورد / المصنع
+  shrinkageWidthPct  Decimal?          @db.Decimal(5, 2) // كشش بالعرض (%)
+  shrinkageLengthPct Decimal?          @db.Decimal(5, 2) // كشش بالطول (%)
+  attachmentId       String?           @db.Uuid
+  attachment         Attachment?       @relation("MaterialImage", fields: [attachmentId], references: [id])
+  note               String?
+  variants           MaterialVariant[]
+  movements          StockMovement[]
+  orderUsages        OrderMaterial[]
+  createdById        String            @db.Uuid
+  createdBy          User              @relation("MaterialCreatedBy", fields: [createdById], references: [id])
+  createdAt          DateTime          @default(now())
+  updatedAt          DateTime          @updatedAt
+  deletedAt          DateTime?
+  version            Int               @default(1)
 }
 
 
@@ -313,6 +315,10 @@ model MaterialVariant {
   materialId    String                   @db.Uuid
   material      Material                 @relation(fields: [materialId], references: [id], onDelete: Cascade)
   color         String
+  width         Decimal?                 @db.Decimal(10, 2) // العرض (اختياري)
+  height        Decimal?                 @db.Decimal(10, 2) // الطول (اختياري)
+  edgeSpace     Decimal?                 @db.Decimal(10, 2) // مساحة الطرف
+  pieceCount    Int?                     // عدد القطع / الأثواب لهذا اللون والقياس
   unitCostMinor Int?
   attachmentId  String?                  @db.Uuid
   attachment    Attachment?              @relation("MaterialVariantImage", fields: [attachmentId], references: [id])
@@ -716,6 +722,10 @@ model OrderMaterialBreakdown {
   orderMaterial     OrderMaterial    @relation(fields: [orderMaterialId], references: [id], onDelete: Cascade)
   color             String
   size              String?
+  width             Decimal?         @db.Decimal(10, 2) // العرض
+  height            Decimal?         @db.Decimal(10, 2) // الطول
+  edgeSpace         Decimal?         @db.Decimal(10, 2) // مساحة الطرف
+  pieceCount        Int?             // عدد القطع / الأثواب لهذا اللون والقياس
   clothColor        String?
   clothColors       String[]         @default([])
   qtyPerPiece       Decimal?         @db.Decimal(12, 3)

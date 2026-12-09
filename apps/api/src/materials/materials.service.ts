@@ -162,6 +162,10 @@ export class MaterialsService {
       attachmentId?: string | null;
       materialVariantId?: string | null;
       stockUsedQty?: number | null;
+      width?: number | null;
+      height?: number | null;
+      edgeSpace?: number | null;
+      pieceCount?: number | null;
     }>,
   ) {
     if (!breakdowns?.length) return [];
@@ -205,6 +209,22 @@ export class MaterialsService {
             computedStockUsed != null
               ? new Prisma.Decimal(computedStockUsed)
               : null,
+          width:
+            b.width != null && Number(b.width) > 0
+              ? new Prisma.Decimal(b.width)
+              : null,
+          height:
+            b.height != null && Number(b.height) > 0
+              ? new Prisma.Decimal(b.height)
+              : null,
+          edgeSpace:
+            b.edgeSpace != null && Number(b.edgeSpace) >= 0
+              ? new Prisma.Decimal(b.edgeSpace)
+              : null,
+          pieceCount:
+            b.pieceCount != null && Number(b.pieceCount) >= 0
+              ? Math.round(Number(b.pieceCount))
+              : null,
         };
       }
 
@@ -220,6 +240,11 @@ export class MaterialsService {
         b.clothColor,
       );
 
+      const explicitUsed =
+        b.stockUsedQty != null && Number(b.stockUsedQty) >= 0
+          ? Math.round(Number(b.stockUsedQty) * 1000) / 1000
+          : null;
+
       return {
         color,
         size: null,
@@ -228,6 +253,9 @@ export class MaterialsService {
         qtyPerPiece: new Prisma.Decimal(perPiece),
         quantity: new Prisma.Decimal(0),
         attachmentId: b.attachmentId ?? null,
+        materialVariantId: b.materialVariantId ?? null,
+        stockUsedQty:
+          explicitUsed != null ? new Prisma.Decimal(explicitUsed) : null,
       };
     });
   }
@@ -308,10 +336,18 @@ export class MaterialsService {
         const needed = pieces * Number(b.qtyPerPiece);
         accTotal += needed;
 
-        if (Number(b.quantity) !== needed) {
+        if (
+          Number(b.quantity) !== needed ||
+          (b.materialVariantId && Number(b.stockUsedQty ?? -1) !== needed)
+        ) {
           await tx.orderMaterialBreakdown.update({
             where: { id: b.id },
-            data: { quantity: new Prisma.Decimal(needed) },
+            data: {
+              quantity: new Prisma.Decimal(needed),
+              ...(b.materialVariantId
+                ? { stockUsedQty: new Prisma.Decimal(needed) }
+                : {}),
+            },
           });
         }
       }
@@ -490,6 +526,18 @@ export class MaterialsService {
           supplier: dto.supplier?.trim() || null,
           attachmentId: dto.attachmentId ?? null,
           note: dto.note?.trim() || null,
+          shrinkageWidthPct:
+            dto.shrinkageWidthPct != null
+              ? new Prisma.Decimal(dto.shrinkageWidthPct)
+              : dto.kind === MaterialKind.FABRIC
+                ? new Prisma.Decimal(0)
+                : null,
+          shrinkageLengthPct:
+            dto.shrinkageLengthPct != null
+              ? new Prisma.Decimal(dto.shrinkageLengthPct)
+              : dto.kind === MaterialKind.FABRIC
+                ? new Prisma.Decimal(0)
+                : null,
           createdById: userId,
         },
       });
@@ -502,6 +550,22 @@ export class MaterialsService {
               color: v.color.trim(),
               unitCostMinor: v.unitCostMinor ?? null,
               attachmentId: v.attachmentId ?? null,
+              width:
+                v.width != null && Number(v.width) > 0
+                  ? new Prisma.Decimal(v.width)
+                  : null,
+              height:
+                v.height != null && Number(v.height) > 0
+                  ? new Prisma.Decimal(v.height)
+                  : null,
+              edgeSpace:
+                v.edgeSpace != null && Number(v.edgeSpace) >= 0
+                  ? new Prisma.Decimal(v.edgeSpace)
+                  : null,
+              pieceCount:
+                v.pieceCount != null && Number(v.pieceCount) >= 0
+                  ? Math.round(Number(v.pieceCount))
+                  : null,
             },
           });
 
@@ -641,11 +705,12 @@ export class MaterialsService {
         .map((s) => [s.variantId!, Number(s._sum.quantity ?? 0)]),
     );
 
-    // ⚡ Active reservation badges per variant (matches by variantId OR materialId + color)
+    // ⚡ Active reservation badges per variant (matches by variantId OR materialId + color + width/height)
     const variantByMatColor = new Map<string, string>();
     for (const m of materials) {
       for (const v of m.variants) {
-        variantByMatColor.set(`${m.id}\0${v.color.trim().toLowerCase()}`, v.id);
+        const key = `${m.id}\0${v.color.trim().toLowerCase()}\0${v.width != null ? Number(v.width) : ''}\0${v.height != null ? Number(v.height) : ''}`;
+        variantByMatColor.set(key, v.id);
       }
     }
 
@@ -667,6 +732,8 @@ export class MaterialsService {
       select: {
         materialVariantId: true,
         color: true,
+        width: true,
+        height: true,
         stockUsedQty: true,
         qtyPerPiece: true,
         quantity: true,
@@ -679,11 +746,25 @@ export class MaterialsService {
 
     for (const b of activeBreakdowns) {
       const matId = b.orderMaterial.materialId;
-      const resolvedVarId =
-        b.materialVariantId ??
-        (matId
-          ? variantByMatColor.get(`${matId}\0${b.color.trim().toLowerCase()}`)
-          : undefined);
+      let resolvedVarId: string | undefined = b.materialVariantId ?? undefined;
+
+      if (!resolvedVarId && matId) {
+        const bWidth = b.width != null ? Number(b.width) : '';
+        const bHeight = b.height != null ? Number(b.height) : '';
+        resolvedVarId =
+          variantByMatColor.get(
+            `${matId}\0${b.color.trim().toLowerCase()}\0${bWidth}\0${bHeight}`,
+          ) ??
+          variantByMatColor.get(
+            `${matId}\0${b.color.trim().toLowerCase()}\0\0`,
+          ) ??
+          variantByMatColor.get(
+            `${matId}\0${b.color.trim().toLowerCase()}\0${bWidth}\0`,
+          ) ??
+          variantByMatColor.get(
+            `${matId}\0${b.color.trim().toLowerCase()}\0\0${bHeight}`,
+          );
+      }
       if (!resolvedVarId) continue;
 
       const set = varOrdersMap.get(resolvedVarId) ?? new Set<string>();
@@ -743,6 +824,22 @@ export class MaterialsService {
             ? { supplier: dto.supplier?.trim() || null }
             : {}),
           ...(dto.note !== undefined ? { note: dto.note?.trim() || null } : {}),
+          ...(dto.shrinkageWidthPct !== undefined
+            ? {
+                shrinkageWidthPct:
+                  dto.shrinkageWidthPct != null
+                    ? new Prisma.Decimal(dto.shrinkageWidthPct)
+                    : null,
+              }
+            : {}),
+          ...(dto.shrinkageLengthPct !== undefined
+            ? {
+                shrinkageLengthPct:
+                  dto.shrinkageLengthPct != null
+                    ? new Prisma.Decimal(dto.shrinkageLengthPct)
+                    : null,
+              }
+            : {}),
           version: { increment: 1 },
         },
       });
@@ -759,6 +856,22 @@ export class MaterialsService {
                 color: v.color.trim(),
                 unitCostMinor: v.unitCostMinor ?? null,
                 attachmentId: v.attachmentId ?? null,
+                width:
+                  v.width != null && Number(v.width) > 0
+                    ? new Prisma.Decimal(v.width)
+                    : null,
+                height:
+                  v.height != null && Number(v.height) > 0
+                    ? new Prisma.Decimal(v.height)
+                    : null,
+                edgeSpace:
+                  v.edgeSpace != null && Number(v.edgeSpace) >= 0
+                    ? new Prisma.Decimal(v.edgeSpace)
+                    : null,
+                pieceCount:
+                  v.pieceCount != null && Number(v.pieceCount) >= 0
+                    ? Math.round(Number(v.pieceCount))
+                    : null,
               },
             });
 
@@ -789,6 +902,22 @@ export class MaterialsService {
                 color: v.color.trim(),
                 unitCostMinor: v.unitCostMinor ?? null,
                 attachmentId: v.attachmentId ?? null,
+                width:
+                  v.width != null && Number(v.width) > 0
+                    ? new Prisma.Decimal(v.width)
+                    : null,
+                height:
+                  v.height != null && Number(v.height) > 0
+                    ? new Prisma.Decimal(v.height)
+                    : null,
+                edgeSpace:
+                  v.edgeSpace != null && Number(v.edgeSpace) >= 0
+                    ? new Prisma.Decimal(v.edgeSpace)
+                    : null,
+                pieceCount:
+                  v.pieceCount != null && Number(v.pieceCount) >= 0
+                    ? Math.round(Number(v.pieceCount))
+                    : null,
               },
             });
             keepIds.add(createdVar.id);

@@ -40,6 +40,10 @@ interface TableRow {
 interface ColorCard {
   key: string;
   color: string;
+  width: number | null;
+  height: number | null;
+  edgeSpace: number | null;
+  pieceCount: number | null;
   photoUrl: string | null;
   unit: string;
   totalReserved: number;
@@ -47,6 +51,13 @@ interface ColorCard {
   rows: TableRow[];
   fabric?: OrderMaterial;
 }
+
+const dimKey = (b: {
+  color: string;
+  width?: string | number | null;
+  height?: string | number | null;
+}) =>
+  `${norm(b.color)}|${b.width != null ? Number(b.width) : ""}|${b.height != null ? Number(b.height) : ""}`;
 
 function resolveColorPhoto(b: OrderMaterialBreakdown): string | null {
   const att = b.attachment ?? b.materialVariant?.attachment;
@@ -58,6 +69,7 @@ function resolveColorPhoto(b: OrderMaterialBreakdown): string | null {
 }
 
 /** Build cards using Fabric Breakdowns for sizes, merging Production (cut), Fulfillment (delivered), and per-size consumption. */
+/** Build cards using Fabric Breakdowns for sizes, merging Production (cut), Fulfillment (delivered), and per-size consumption. */
 function buildCards(
   lines: ProductionLine[],
   fulfillmentLines: FulfillmentLine[],
@@ -66,21 +78,25 @@ function buildCards(
   const cards: ColorCard[] = [];
 
   for (const f of fabrics) {
-    const breakdownsByColor = new Map<string, OrderMaterialBreakdown[]>();
+    const breakdownsByEntry = new Map<string, OrderMaterialBreakdown[]>();
     for (const b of f.breakdowns ?? []) {
       const color = b.color.trim();
       if (!color) continue;
-      const key = norm(color);
-      const arr = breakdownsByColor.get(key) ?? [];
+      const key = dimKey(b);
+      const arr = breakdownsByEntry.get(key) ?? [];
       arr.push(b);
-      breakdownsByColor.set(key, arr);
+      breakdownsByEntry.set(key, arr);
     }
 
-    if (breakdownsByColor.size === 0) {
+    if (breakdownsByEntry.size === 0) {
       const fallbackColor = f.customColor ?? f.material?.color ?? "بدون لون";
       cards.push({
         key: `${f.id}|${norm(fallbackColor)}`,
         color: fallbackColor,
+        width: null,
+        height: null,
+        edgeSpace: null,
+        pieceCount: null,
         photoUrl: null,
         unit: f.material?.unit ?? f.unit ?? "متر",
         totalReserved: 0,
@@ -91,8 +107,16 @@ function buildCards(
       continue;
     }
 
-    for (const [colorLower, breakdowns] of breakdownsByColor.entries()) {
-      const colorName = breakdowns[0].color.trim();
+    for (const [entryKey, breakdowns] of breakdownsByEntry.entries()) {
+      const first = breakdowns[0];
+      const colorName = first.color.trim();
+      const colorLower = norm(colorName);
+      const width = first.width != null ? Number(first.width) : null;
+      const height = first.height != null ? Number(first.height) : null;
+      const edgeSpace =
+        first.edgeSpace != null ? Number(first.edgeSpace) : null;
+      const pieceCount =
+        first.pieceCount != null ? Number(first.pieceCount) : null;
       const photoUrl = breakdowns.map(resolveColorPhoto).find(Boolean) ?? null;
 
       let totalReserved = 0;
@@ -128,7 +152,7 @@ function buildCards(
         }
 
         return {
-          id: b.id ?? `${f.id}-${colorLower}-${size}`,
+          id: b.id ?? `${f.id}-${entryKey}-${size}`,
           size,
           required,
           prepared,
@@ -139,8 +163,12 @@ function buildCards(
       });
 
       cards.push({
-        key: `${f.id}|${colorLower}`,
+        key: `${f.id}|${entryKey}`,
         color: colorName,
+        width,
+        height,
+        edgeSpace,
+        pieceCount,
         photoUrl,
         unit: f.material?.unit ?? f.unit ?? "متر",
         totalReserved: round3(totalReserved),
@@ -238,7 +266,14 @@ export function ClothStepPanel({ order }: { order: OrderDetail }) {
   const linkedAccessories = (color: string) =>
     accessories.flatMap((om) =>
       (om.breakdowns ?? [])
-        .filter((b) => norm(b.clothColor) === norm(color))
+        .filter((b) => {
+          const list = b.clothColors?.length
+            ? b.clothColors
+            : b.clothColor
+              ? [b.clothColor]
+              : [];
+          return list.some((c) => norm(c) === norm(color));
+        })
         .map((b) => ({
           id: b.id,
           label: b.color,
@@ -256,11 +291,21 @@ export function ClothStepPanel({ order }: { order: OrderDetail }) {
     mutationFn: async (card: ColorCard) => {
       if (!card.fabric) return;
 
+      const targetDimKey = dimKey({
+        color: card.color,
+        width: card.width,
+        height: card.height,
+      });
+
       const remaining = (card.fabric.breakdowns ?? [])
-        .filter((b) => norm(b.color) !== norm(card.color))
+        .filter((b) => dimKey(b) !== targetDimKey)
         .map((b) => ({
           color: b.color,
           size: b.size,
+          width: b.width != null ? Number(b.width) : null,
+          height: b.height != null ? Number(b.height) : null,
+          edgeSpace: b.edgeSpace != null ? Number(b.edgeSpace) : null,
+          pieceCount: b.pieceCount != null ? Number(b.pieceCount) : null,
           quantity: Number(b.quantity),
           qtyPerPiece: b.qtyPerPiece != null ? Number(b.qtyPerPiece) : null,
           stockUsedQty: b.stockUsedQty != null ? Number(b.stockUsedQty) : null,
@@ -378,6 +423,11 @@ export function ClothStepPanel({ order }: { order: OrderDetail }) {
               </View>
               <Text style={styles.cardTitle}>
                 اللون {i + 1} : {card.color}
+                {card.height != null || card.width != null
+                  ? ` (${card.height ?? "—"} × ${card.width ?? "—"})`
+                  : ""}
+                {card.pieceCount != null ? ` • ${card.pieceCount} قطع` : ""}
+                {card.edgeSpace != null ? ` • طرف ${card.edgeSpace}` : ""}
               </Text>
               <View style={styles.swatch} />
 

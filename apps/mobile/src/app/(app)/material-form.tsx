@@ -38,6 +38,10 @@ interface VariantDraft {
   key: string;
   id?: string;
   color: string;
+  width: string;
+  height: string;
+  edgeSpace: string;
+  pieceCount: string;
   quantity: string;
   unitCost: string;
   attachmentId: string | null;
@@ -88,14 +92,21 @@ async function uploadMaterialPhoto(uri: string): Promise<string> {
   return uploaded.id;
 }
 
-function createEmptyVariant(key: string): VariantDraft {
+function createEmptyVariant(
+  key: string,
+  prefill?: Partial<VariantDraft>,
+): VariantDraft {
   return {
     key,
-    color: "",
-    quantity: "",
-    unitCost: "",
-    attachmentId: null,
-    imageUri: null,
+    color: prefill?.color ?? "",
+    width: prefill?.width ?? "",
+    height: prefill?.height ?? "",
+    edgeSpace: prefill?.edgeSpace ?? "",
+    pieceCount: prefill?.pieceCount ?? "",
+    quantity: prefill?.quantity ?? "",
+    unitCost: prefill?.unitCost ?? "",
+    attachmentId: prefill?.attachmentId ?? null,
+    imageUri: prefill?.imageUri ?? null,
   };
 }
 
@@ -116,6 +127,8 @@ export default function MaterialFormScreen() {
   const [name, setName] = useState("");
   const [kind, setKind] = useState<MaterialKind>(initialKind || "FABRIC");
   const [unit, setUnit] = useState(initialKind === "ACCESSORY" ? "حبة" : "متر");
+  const [shrinkageWidthPct, setShrinkageWidthPct] = useState("0");
+  const [shrinkageLengthPct, setShrinkageLengthPct] = useState("0");
   const [supplier, setSupplier] = useState("");
   const [note, setNote] = useState("");
   const [variants, setVariants] = useState<VariantDraft[]>([
@@ -146,6 +159,16 @@ export default function MaterialFormScreen() {
     setName(existing.name);
     setKind(existing.kind);
     setUnit(existing.unit);
+    setShrinkageWidthPct(
+      existing.shrinkageWidthPct != null
+        ? String(existing.shrinkageWidthPct)
+        : "0",
+    );
+    setShrinkageLengthPct(
+      existing.shrinkageLengthPct != null
+        ? String(existing.shrinkageLengthPct)
+        : "0",
+    );
     setSupplier(existing.supplier ?? "");
     setNote(existing.note ?? "");
 
@@ -155,6 +178,10 @@ export default function MaterialFormScreen() {
           key: v.id || `v-${idx}`,
           id: v.id,
           color: v.color,
+          width: v.width != null ? String(v.width) : "",
+          height: v.height != null ? String(v.height) : "",
+          edgeSpace: v.edgeSpace != null ? String(v.edgeSpace) : "",
+          pieceCount: v.pieceCount != null ? String(v.pieceCount) : "",
           quantity: String(v.currentStock ?? 0),
           unitCost: v.unitCostMinor != null ? String(v.unitCostMinor) : "",
           attachmentId: v.attachmentId ?? null,
@@ -166,6 +193,10 @@ export default function MaterialFormScreen() {
         {
           key: "v-legacy",
           color: existing.color ?? "",
+          width: "",
+          height: "",
+          edgeSpace: "",
+          pieceCount: "",
           quantity: String(existing.currentStock ?? 0),
           unitCost:
             existing.unitCostMinor != null
@@ -222,6 +253,27 @@ export default function MaterialFormScreen() {
     setVariants((prev) => [...prev, createEmptyVariant(`v-${Date.now()}`)]);
   };
 
+  const handleAddDimensionForSameColor = (idx: number) => {
+    const source = variants[idx];
+    if (!source) return;
+    if (!source.color.trim()) {
+      Alert.alert("أدخل اللون", "يرجى إدخال اسم اللون أولاً");
+      return;
+    }
+    const next = createEmptyVariant(`v-${Date.now()}`, {
+      color: source.color,
+      edgeSpace: source.edgeSpace,
+      unitCost: source.unitCost,
+      attachmentId: source.attachmentId,
+      imageUri: source.imageUri,
+    });
+    setVariants((prev) => [
+      ...prev.slice(0, idx + 1),
+      next,
+      ...prev.slice(idx + 1),
+    ]);
+  };
+
   const handleRemoveVariant = (idx: number) => {
     if (variants.length <= 1) {
       Alert.alert("تنبيه", "يجب وجود لون واحد على الأقل");
@@ -241,6 +293,10 @@ export default function MaterialFormScreen() {
       const preparedVariants: Array<{
         id?: string;
         color: string;
+        width?: number | null;
+        height?: number | null;
+        edgeSpace?: number | null;
+        pieceCount?: number | null;
         initialQty: number;
         unitCostMinor?: number;
         attachmentId: string | null;
@@ -249,11 +305,24 @@ export default function MaterialFormScreen() {
       for (const v of variants) {
         const cleanColor = v.color.trim();
         if (!cleanColor) throw new Error("يرجى إدخال اسم لكل لون مضاف");
-        const lower = cleanColor.toLowerCase();
-        if (seen.has(lower)) {
-          throw new Error(`اللون "${cleanColor}" مكرر`);
+
+        const widthNum = v.width.trim() ? Number(v.width) : null;
+        const heightNum = v.height.trim() ? Number(v.height) : null;
+        const edgeSpaceNum = v.edgeSpace.trim() ? Number(v.edgeSpace) : null;
+        const pieceCountNum = v.pieceCount.trim()
+          ? Math.round(Number(v.pieceCount))
+          : null;
+
+        // Allow the same color multiple times if (width, height) differs
+        const key = `${cleanColor.toLowerCase()}|${widthNum ?? ""}|${heightNum ?? ""}`;
+        if (seen.has(key)) {
+          const dimLabel =
+            widthNum || heightNum
+              ? ` (${heightNum ?? "-"} × ${widthNum ?? "-"})`
+              : "";
+          throw new Error(`اللون "${cleanColor}"${dimLabel} مكرر بنفس الأبعاد`);
         }
-        seen.add(lower);
+        seen.add(key);
 
         let finalAttachmentId = v.attachmentId;
         if (
@@ -267,6 +336,12 @@ export default function MaterialFormScreen() {
         preparedVariants.push({
           ...(v.id ? { id: v.id } : {}),
           color: cleanColor,
+          width: widthNum && widthNum > 0 ? widthNum : null,
+          height: heightNum && heightNum > 0 ? heightNum : null,
+          edgeSpace:
+            edgeSpaceNum != null && edgeSpaceNum >= 0 ? edgeSpaceNum : null,
+          pieceCount:
+            pieceCountNum != null && pieceCountNum >= 0 ? pieceCountNum : null,
           initialQty: Number(v.quantity) || 0,
           ...(v.unitCost.trim()
             ? { unitCostMinor: Math.round(Number(v.unitCost)) }
@@ -275,6 +350,19 @@ export default function MaterialFormScreen() {
         });
       }
 
+      const shrinkW =
+        kind === "FABRIC"
+          ? shrinkageWidthPct.trim()
+            ? Number(shrinkageWidthPct)
+            : 0
+          : null;
+      const shrinkL =
+        kind === "FABRIC"
+          ? shrinkageLengthPct.trim()
+            ? Number(shrinkageLengthPct)
+            : 0
+          : null;
+
       if (isEdit && materialId) {
         return apiFetch<Material>(`/materials/${materialId}`, {
           method: "PATCH",
@@ -282,6 +370,8 @@ export default function MaterialFormScreen() {
             kind,
             name: cleanName,
             unit: cleanUnit,
+            shrinkageWidthPct: shrinkW,
+            shrinkageLengthPct: shrinkL,
             supplier: supplier.trim() || null,
             note: note.trim() || null,
             variants: preparedVariants,
@@ -295,6 +385,12 @@ export default function MaterialFormScreen() {
           kind,
           name: cleanName,
           unit: cleanUnit,
+          ...(kind === "FABRIC"
+            ? {
+                shrinkageWidthPct: shrinkW,
+                shrinkageLengthPct: shrinkL,
+              }
+            : {}),
           supplier: supplier.trim() || undefined,
           note: note.trim() || undefined,
           variants: preparedVariants,
@@ -353,7 +449,7 @@ export default function MaterialFormScreen() {
         keyboardShouldPersistTaps="handled"
         automaticallyAdjustKeyboardInsets
       >
-        {/* Card 1: Basic Information */}
+        {/* Card 1: Basic Information + Fabric Shrinkage */}
         <View style={styles.card}>
           <View style={styles.sectionHeader}>
             <View style={styles.sectionTitleRow}>
@@ -412,13 +508,55 @@ export default function MaterialFormScreen() {
               />
             </Pressable>
           </View>
+
+          {/* Fabric Shrinkage Percentages (كشش بالعرض & كشش بالطول) */}
+          {kind === "FABRIC" ? (
+            <View style={styles.fieldBlock}>
+              <Text style={styles.subSectionLabel}>
+                نسبة الكشش لنوع القماش (%)
+              </Text>
+              <View style={styles.twoColRow}>
+                <View style={styles.col}>
+                  <Text style={styles.fieldLabel}>كشش بالعرض (%)</Text>
+                  <TextInput
+                    style={styles.compactInput}
+                    placeholder="0"
+                    placeholderTextColor={colors.placeholder}
+                    value={shrinkageWidthPct}
+                    onChangeText={(txt) =>
+                      setShrinkageWidthPct(sanitizeDecimal(txt))
+                    }
+                    keyboardType="decimal-pad"
+                  />
+                </View>
+
+                <View style={styles.col}>
+                  <Text style={styles.fieldLabel}>كشش بالطول (%)</Text>
+                  <TextInput
+                    style={styles.compactInput}
+                    placeholder="0"
+                    placeholderTextColor={colors.placeholder}
+                    value={shrinkageLengthPct}
+                    onChangeText={(txt) =>
+                      setShrinkageLengthPct(sanitizeDecimal(txt))
+                    }
+                    keyboardType="decimal-pad"
+                  />
+                </View>
+              </View>
+            </View>
+          ) : null}
         </View>
 
-        {/* Section 2 Header: Colors & Quantities */}
+        {/* Section 2 Header: Colors, Dimensions & Quantities */}
         <View style={styles.sectionHeader}>
           <View style={styles.sectionTitleRow}>
             <View style={styles.sectionAccentBar} />
-            <Text style={styles.sectionTitle}>الألوان والكميات</Text>
+            <Text style={styles.sectionTitle}>
+              {kind === "FABRIC"
+                ? "الألوان والأبعاد والكميات"
+                : "الألوان والكميات"}
+            </Text>
           </View>
           <View style={styles.countPill}>
             <Text style={styles.countPillText}>
@@ -431,122 +569,246 @@ export default function MaterialFormScreen() {
           </View>
         </View>
 
-        {/* Color Cards */}
-        {variants.map((v, idx) => (
-          <View key={v.key} style={styles.card}>
-            <View style={styles.colorCardHeader}>
-              <Text style={styles.colorCardTitle}>اللون {idx + 1}</Text>
-              <Pressable
-                style={styles.trashBtn}
-                onPress={() => handleRemoveVariant(idx)}
-              >
-                <Ionicons name="trash-outline" size={16} color="#A90A0A" />
-              </Pressable>
-            </View>
+        {/* Color Variant Cards */}
+        {variants.map((v, idx) => {
+          const dimTag =
+            v.height.trim() || v.width.trim()
+              ? ` (${v.height.trim() || "—"} × ${v.width.trim() || "—"})`
+              : "";
 
-            <View style={styles.fieldBlock}>
-              <Text style={styles.fieldLabel}>اسم اللون</Text>
-              <TextInput
-                style={styles.compactInput}
-                placeholder="مثال: أزرق سماوي"
-                placeholderTextColor={colors.placeholder}
-                value={v.color}
-                onChangeText={(txt) =>
-                  setVariants((prev) =>
-                    prev.map((item, i) =>
-                      i === idx ? { ...item, color: txt } : item,
-                    ),
-                  )
-                }
-              />
-            </View>
+          return (
+            <View key={v.key} style={styles.card}>
+              <View style={styles.colorCardHeader}>
+                <Text style={styles.colorCardTitle}>
+                  اللون {idx + 1}
+                  {v.color.trim() ? `: ${v.color.trim()}${dimTag}` : ""}
+                </Text>
 
-            <View style={styles.fieldBlock}>
-              <Text style={styles.fieldLabel}>صورة اللون (اختياري)</Text>
-              <View style={styles.photoBox}>
-                <View style={styles.photoThumb}>
-                  {v.imageUri ? (
-                    <Image
-                      source={{ uri: v.imageUri }}
-                      style={styles.photoThumbImg}
-                    />
-                  ) : (
+                <View style={styles.headerActionsRow}>
+                  {kind === "FABRIC" ? (
+                    <Pressable
+                      style={styles.duplicateDimBtn}
+                      onPress={() => handleAddDimensionForSameColor(idx)}
+                    >
+                      <Ionicons
+                        name="copy-outline"
+                        size={13}
+                        color={colors.primary}
+                      />
+                      <Text style={styles.duplicateDimBtnText}>
+                        + قياس لنفس اللون
+                      </Text>
+                    </Pressable>
+                  ) : null}
+
+                  <Pressable
+                    style={styles.trashBtn}
+                    onPress={() => handleRemoveVariant(idx)}
+                  >
+                    <Ionicons name="trash-outline" size={16} color="#A90A0A" />
+                  </Pressable>
+                </View>
+              </View>
+
+              <View style={styles.fieldBlock}>
+                <Text style={styles.fieldLabel}>اسم اللون</Text>
+                <TextInput
+                  style={styles.compactInput}
+                  placeholder="مثال: أسود"
+                  placeholderTextColor={colors.placeholder}
+                  value={v.color}
+                  onChangeText={(txt) =>
+                    setVariants((prev) =>
+                      prev.map((item, i) =>
+                        i === idx ? { ...item, color: txt } : item,
+                      ),
+                    )
+                  }
+                />
+              </View>
+
+              {/* Dimensions, Piece Count & Edge Space for Fabric */}
+              {kind === "FABRIC" ? (
+                <>
+                  <View style={styles.twoColRow}>
+                    <View style={styles.col}>
+                      <Text style={styles.fieldLabel}>الطول (اختياري)</Text>
+                      <TextInput
+                        style={styles.compactInput}
+                        placeholder="مثال: 170"
+                        placeholderTextColor={colors.placeholder}
+                        value={v.height}
+                        onChangeText={(txt) =>
+                          setVariants((prev) =>
+                            prev.map((item, i) =>
+                              i === idx
+                                ? { ...item, height: sanitizeDecimal(txt) }
+                                : item,
+                            ),
+                          )
+                        }
+                        keyboardType="decimal-pad"
+                      />
+                    </View>
+
+                    <View style={styles.col}>
+                      <Text style={styles.fieldLabel}>العرض (اختياري)</Text>
+                      <TextInput
+                        style={styles.compactInput}
+                        placeholder="مثال: 50"
+                        placeholderTextColor={colors.placeholder}
+                        value={v.width}
+                        onChangeText={(txt) =>
+                          setVariants((prev) =>
+                            prev.map((item, i) =>
+                              i === idx
+                                ? { ...item, width: sanitizeDecimal(txt) }
+                                : item,
+                            ),
+                          )
+                        }
+                        keyboardType="decimal-pad"
+                      />
+                    </View>
+                  </View>
+
+                  <View style={styles.twoColRow}>
+                    <View style={styles.col}>
+                      <Text style={styles.fieldLabel}>عدد القطع</Text>
+                      <TextInput
+                        style={styles.compactInput}
+                        placeholder="مثال: 3"
+                        placeholderTextColor={colors.placeholder}
+                        value={v.pieceCount}
+                        onChangeText={(txt) =>
+                          setVariants((prev) =>
+                            prev.map((item, i) =>
+                              i === idx
+                                ? {
+                                    ...item,
+                                    pieceCount: txt.replace(/[^0-9]/g, ""),
+                                  }
+                                : item,
+                            ),
+                          )
+                        }
+                        keyboardType="number-pad"
+                      />
+                    </View>
+
+                    <View style={styles.col}>
+                      <Text style={styles.fieldLabel}>مساحة الطرف</Text>
+                      <TextInput
+                        style={styles.compactInput}
+                        placeholder="مثال: 2"
+                        placeholderTextColor={colors.placeholder}
+                        value={v.edgeSpace}
+                        onChangeText={(txt) =>
+                          setVariants((prev) =>
+                            prev.map((item, i) =>
+                              i === idx
+                                ? {
+                                    ...item,
+                                    edgeSpace: sanitizeDecimal(txt),
+                                  }
+                                : item,
+                            ),
+                          )
+                        }
+                        keyboardType="decimal-pad"
+                      />
+                    </View>
+                  </View>
+                </>
+              ) : null}
+
+              <View style={styles.fieldBlock}>
+                <Text style={styles.fieldLabel}>صورة اللون (اختياري)</Text>
+                <View style={styles.photoBox}>
+                  <View style={styles.photoThumb}>
+                    {v.imageUri ? (
+                      <Image
+                        source={{ uri: v.imageUri }}
+                        style={styles.photoThumbImg}
+                      />
+                    ) : (
+                      <Ionicons
+                        name="image-outline"
+                        size={22}
+                        color={colors.placeholder}
+                      />
+                    )}
+                  </View>
+
+                  <View style={styles.photoMetaCol}>
+                    <Text style={styles.photoTitle} numberOfLines={1}>
+                      {v.imageUri ? "تم اختيار صورة اللون" : "أضف صورة للون"}
+                    </Text>
+                    <Text style={styles.photoSub} numberOfLines={1}>
+                      تظهر عند اختيار القماش في الطلب
+                    </Text>
+                  </View>
+
+                  <Pressable
+                    style={styles.photoActionBtn}
+                    onPress={() => openPhotoMenu(idx)}
+                  >
                     <Ionicons
-                      name="image-outline"
-                      size={22}
-                      color={colors.placeholder}
+                      name="camera-outline"
+                      size={16}
+                      color={colors.textPrimary}
                     />
-                  )}
+                    <Text style={styles.photoActionText}>
+                      {v.imageUri ? "تغيير" : "اختيار"}
+                    </Text>
+                  </Pressable>
                 </View>
+              </View>
 
-                <View style={styles.photoMetaCol}>
-                  <Text style={styles.photoTitle} numberOfLines={1}>
-                    {v.imageUri ? "تم اختيار صورة اللون" : "أضف صورة للون"}
-                  </Text>
-                  <Text style={styles.photoSub} numberOfLines={1}>
-                    تظهر عند اختيار القماش في الطلب
-                  </Text>
-                </View>
-
-                <Pressable
-                  style={styles.photoActionBtn}
-                  onPress={() => openPhotoMenu(idx)}
-                >
-                  <Ionicons
-                    name="camera-outline"
-                    size={16}
-                    color={colors.textPrimary}
+              <View style={styles.twoColRow}>
+                <View style={styles.col}>
+                  <Text style={styles.fieldLabel}>الكمية ({unit})</Text>
+                  <TextInput
+                    style={styles.compactInput}
+                    placeholder="40"
+                    placeholderTextColor={colors.placeholder}
+                    value={v.quantity}
+                    onChangeText={(txt) =>
+                      setVariants((prev) =>
+                        prev.map((item, i) =>
+                          i === idx
+                            ? { ...item, quantity: sanitizeDecimal(txt) }
+                            : item,
+                        ),
+                      )
+                    }
+                    keyboardType="decimal-pad"
                   />
-                  <Text style={styles.photoActionText}>
-                    {v.imageUri ? "تغيير" : "اختيار"}
-                  </Text>
-                </Pressable>
+                </View>
+
+                <View style={styles.col}>
+                  <Text style={styles.fieldLabel}>السعر (لكل {unit})</Text>
+                  <TextInput
+                    style={styles.compactInput}
+                    placeholder="0"
+                    placeholderTextColor={colors.placeholder}
+                    value={v.unitCost}
+                    onChangeText={(txt) =>
+                      setVariants((prev) =>
+                        prev.map((item, i) =>
+                          i === idx
+                            ? { ...item, unitCost: sanitizeDecimal(txt) }
+                            : item,
+                        ),
+                      )
+                    }
+                    keyboardType="decimal-pad"
+                  />
+                </View>
               </View>
             </View>
-
-            <View style={styles.twoColRow}>
-              <View style={styles.col}>
-                <Text style={styles.fieldLabel}>الكمية ({unit})</Text>
-                <TextInput
-                  style={styles.compactInput}
-                  placeholder="40"
-                  placeholderTextColor={colors.placeholder}
-                  value={v.quantity}
-                  onChangeText={(txt) =>
-                    setVariants((prev) =>
-                      prev.map((item, i) =>
-                        i === idx
-                          ? { ...item, quantity: sanitizeDecimal(txt) }
-                          : item,
-                      ),
-                    )
-                  }
-                  keyboardType="decimal-pad"
-                />
-              </View>
-
-              <View style={styles.col}>
-                <Text style={styles.fieldLabel}>السعر (لكل {unit})</Text>
-                <TextInput
-                  style={styles.compactInput}
-                  placeholder="0"
-                  placeholderTextColor={colors.placeholder}
-                  value={v.unitCost}
-                  onChangeText={(txt) =>
-                    setVariants((prev) =>
-                      prev.map((item, i) =>
-                        i === idx
-                          ? { ...item, unitCost: sanitizeDecimal(txt) }
-                          : item,
-                      ),
-                    )
-                  }
-                  keyboardType="decimal-pad"
-                />
-              </View>
-            </View>
-          </View>
-        ))}
+          );
+        })}
 
         {/* Add Another Color Button */}
         <Pressable style={styles.addColorBtn} onPress={handleAddVariant}>
