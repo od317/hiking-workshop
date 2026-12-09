@@ -8,7 +8,7 @@ export const styles = StyleSheet.create({
     justifyContent: "flex-end",
   },
   sheet: {
-    maxHeight: "84%",
+    maxHeight: "86%",
     backgroundColor: colors.background,
     borderTopLeftRadius: radius.xl,
     borderTopRightRadius: radius.xl,
@@ -17,40 +17,45 @@ export const styles = StyleSheet.create({
   },
   header: {
     backgroundColor: colors.surface,
-    paddingHorizontal: spacing.xl,
-    paddingVertical: spacing.lg,
+    paddingHorizontal: spacing.lg,
+    paddingVertical: spacing.md,
     borderBottomWidth: 1,
     borderBottomColor: colors.headerBorder,
     flexDirection: rtl.row,
     alignItems: "center",
     justifyContent: "space-between",
-    gap: spacing.md,
+    gap: spacing.sm,
   },
   headerTitleWrap: {
     flex: 1,
+    minWidth: 0,
     alignItems: rtl.alignStart,
-    gap: 2,
+    gap: 3,
   },
   titleRow: {
+    width: "100%",
     flexDirection: rtl.row,
     alignItems: "center",
     gap: spacing.sm,
   },
   accentBar: {
-    width: 5,
+    width: 4,
     height: 18,
-    borderRadius: 3,
+    borderRadius: 2,
     backgroundColor: colors.primary,
   },
   title: {
+    flex: 1,
     fontFamily: fonts.bold,
     fontSize: 15,
+    lineHeight: 22,
     color: colors.textPrimary,
     textAlign: "right",
   },
   subtitle: {
     fontFamily: fonts.regular,
     fontSize: 11.5,
+    lineHeight: 17,
     color: colors.textSecondary,
     textAlign: "right",
   },
@@ -61,19 +66,21 @@ export const styles = StyleSheet.create({
     backgroundColor: colors.softSurface,
     alignItems: "center",
     justifyContent: "center",
+    flexShrink: 0,
   },
 
   tabsRow: {
     flexDirection: rtl.row,
     gap: spacing.sm,
-    paddingHorizontal: spacing.xl,
+    paddingHorizontal: spacing.lg,
     paddingTop: spacing.md,
     paddingBottom: spacing.sm,
     backgroundColor: colors.background,
   },
   tabBtn: {
     flex: 1,
-    height: 40,
+    minHeight: 40,
+    paddingHorizontal: 8,
     borderRadius: radius.sm,
     backgroundColor: colors.surface,
     borderWidth: 1,
@@ -90,6 +97,7 @@ export const styles = StyleSheet.create({
   tabText: {
     fontFamily: fonts.bold,
     fontSize: 12,
+    lineHeight: 18,
     color: colors.textSecondary,
   },
   tabTextActive: {
@@ -106,7 +114,8 @@ export const styles = StyleSheet.create({
   },
   tabBadgeText: {
     fontFamily: fonts.bold,
-    fontSize: 10,
+    fontSize: 10.5,
+    lineHeight: 15,
     color: colors.primary,
   },
   tabBadgeTextActive: {
@@ -114,8 +123,8 @@ export const styles = StyleSheet.create({
   },
 
   scrollContent: {
-    paddingHorizontal: spacing.xl,
-    paddingTop: spacing.sm,
+    paddingHorizontal: spacing.lg,
+    paddingTop: spacing.xs,
     paddingBottom: spacing.xxl,
     gap: spacing.md,
   },
@@ -125,6 +134,7 @@ export const styles = StyleSheet.create({
   emptyText: {
     fontFamily: fonts.regular,
     fontSize: 13,
+    lineHeight: 20,
     color: colors.textMuted,
     textAlign: "center",
     paddingVertical: 36,
@@ -141,23 +151,26 @@ export const styles = StyleSheet.create({
   },
   resHead: {
     flexDirection: rtl.row,
-    alignItems: "center",
+    alignItems: "flex-start",
     justifyContent: "space-between",
     gap: spacing.sm,
   },
   orderInfoWrap: {
     flex: 1,
+    minWidth: 0,
     alignItems: rtl.alignStart,
-    gap: 2,
+    gap: 3,
   },
   orderNumberRow: {
     flexDirection: rtl.row,
+    flexWrap: "wrap",
     alignItems: "center",
     gap: 6,
   },
   orderNumber: {
     fontFamily: fonts.extraBold,
     fontSize: 13,
+    lineHeight: 19,
     color: colors.primary,
   },
   colorPill: {
@@ -168,12 +181,14 @@ export const styles = StyleSheet.create({
   },
   colorPillText: {
     fontFamily: fonts.bold,
-    fontSize: 10,
+    fontSize: 10.5,
+    lineHeight: 16,
     color: colors.textPrimary,
   },
   orderSub: {
     fontFamily: fonts.regular,
     fontSize: 11.5,
+    lineHeight: 17,
     color: colors.textSecondary,
     textAlign: "right",
   },
@@ -184,6 +199,7 @@ export const styles = StyleSheet.create({
     paddingHorizontal: 9,
     paddingVertical: 4,
     borderRadius: radius.pill,
+    flexShrink: 0,
   },
   statusDot: {
     width: 6,
@@ -192,42 +208,53 @@ export const styles = StyleSheet.create({
   },
   statusText: {
     fontFamily: fonts.bold,
-    fontSize: 10,
+    fontSize: 10.5,
+    lineHeight: 15,
   },
+
+  // 2-column metric grid so every label & value reads cleanly without squeezing
   metricsRow: {
     flexDirection: rtl.row,
-    gap: spacing.sm,
+    flexWrap: "wrap",
+    gap: 8,
   },
   metricBox: {
-    flex: 1,
+    width: "48.8%",
+    flexGrow: 1,
     backgroundColor: colors.rowFill,
     borderWidth: 1,
     borderColor: colors.rowStroke,
     borderRadius: radius.sm,
-    paddingHorizontal: spacing.sm,
-    paddingVertical: 6,
+    paddingHorizontal: 10,
+    paddingVertical: 8,
     alignItems: rtl.alignStart,
     gap: 2,
   },
   metricLabel: {
-    fontFamily: fonts.regular,
-    fontSize: 10,
+    fontFamily: fonts.medium,
+    fontSize: 10.5,
+    lineHeight: 15,
     color: colors.textSecondary,
+    textAlign: "right",
   },
   metricValue: {
     fontFamily: fonts.bold,
-    fontSize: 12,
+    fontSize: 12.5,
+    lineHeight: 18,
     color: colors.textPrimary,
+    textAlign: "right",
   },
   openOrderHint: {
     flexDirection: rtl.row,
     alignItems: "center",
     justifyContent: "flex-end",
     gap: 4,
+    paddingTop: 2,
   },
   openOrderText: {
-    fontFamily: fonts.medium,
-    fontSize: 11,
+    fontFamily: fonts.bold,
+    fontSize: 11.5,
+    lineHeight: 17,
     color: colors.primary,
   },
 
@@ -248,9 +275,11 @@ export const styles = StyleSheet.create({
   },
   moveLeft: {
     flexDirection: rtl.row,
+    flexWrap: "wrap",
     alignItems: "center",
-    gap: spacing.sm,
+    gap: 6,
     flex: 1,
+    minWidth: 0,
   },
   moveTypePill: {
     paddingHorizontal: 9,
@@ -259,11 +288,14 @@ export const styles = StyleSheet.create({
   },
   moveTypeText: {
     fontFamily: fonts.bold,
-    fontSize: 10.5,
+    fontSize: 11,
+    lineHeight: 16,
   },
   moveQty: {
     fontFamily: fonts.extraBold,
     fontSize: 13.5,
+    lineHeight: 20,
+    flexShrink: 0,
   },
   moveMetaRow: {
     flexDirection: rtl.row,
@@ -275,11 +307,13 @@ export const styles = StyleSheet.create({
   moveMetaText: {
     fontFamily: fonts.regular,
     fontSize: 11,
+    lineHeight: 16,
     color: colors.textSecondary,
   },
   moveNote: {
     fontFamily: fonts.regular,
     fontSize: 11.5,
+    lineHeight: 17,
     color: colors.textBody,
     textAlign: "right",
   },

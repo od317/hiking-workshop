@@ -288,6 +288,22 @@ export class MaterialsService {
     }
   }
 
+  private normalizeRolls(rolls?: number[] | null): number[] | null {
+    if (!Array.isArray(rolls)) return null;
+    const cleaned = rolls
+      .map((r) => Math.round(Number(r) * 1000) / 1000)
+      .filter((r) => !Number.isNaN(r) && r > 0);
+    return cleaned.length > 0 ? cleaned : null;
+  }
+
+  private sumRolls(rolls?: number[] | null): number {
+    if (!Array.isArray(rolls) || rolls.length === 0) return 0;
+    return (
+      Math.round(rolls.reduce((acc, r) => acc + Number(r || 0), 0) * 1000) /
+      1000
+    );
+  }
+
   private async recalculateOrderAccessories(
     tx: Prisma.TransactionClient,
     orderId: string,
@@ -516,12 +532,16 @@ export class MaterialsService {
 
   async create(dto: CreateMaterialDto, userId: string) {
     return this.prisma.$transaction(async (tx) => {
+      const materialUnit =
+        dto.unit?.trim() || (dto.kind === MaterialKind.FABRIC ? 'كغ' : 'حبة');
+      const materialRolls = this.normalizeRolls(dto.rolls);
+
       const material = await tx.material.create({
         data: {
           kind: dto.kind,
           name: dto.name.trim(),
           color: dto.color?.trim() || null,
-          unit: dto.unit.trim(),
+          unit: materialUnit,
           unitCostMinor: dto.unitCostMinor ?? null,
           supplier: dto.supplier?.trim() || null,
           attachmentId: dto.attachmentId ?? null,
@@ -538,12 +558,15 @@ export class MaterialsService {
               : dto.kind === MaterialKind.FABRIC
                 ? new Prisma.Decimal(0)
                 : null,
+          ...(materialRolls ? { rolls: materialRolls } : {}),
           createdById: userId,
         },
       });
 
       if (dto.variants?.length) {
         for (const v of dto.variants) {
+          const variantRolls = this.normalizeRolls(v.rolls);
+
           const createdVar = await tx.materialVariant.create({
             data: {
               materialId: material.id,
@@ -566,10 +589,14 @@ export class MaterialsService {
                 v.pieceCount != null && Number(v.pieceCount) >= 0
                   ? Math.round(Number(v.pieceCount))
                   : null,
+              ...(variantRolls ? { rolls: variantRolls } : {}),
             },
           });
 
-          const initQty = Number(v.initialQty ?? 0);
+          const initQty = variantRolls
+            ? this.sumRolls(variantRolls)
+            : Number(v.initialQty ?? 0);
+
           if (initQty > 0) {
             await tx.stockMovement.create({
               data: {
@@ -583,16 +610,23 @@ export class MaterialsService {
             });
           }
         }
-      } else if (Number(dto.initialQty ?? 0) > 0) {
-        await tx.stockMovement.create({
-          data: {
-            materialId: material.id,
-            type: StockMovementType.IN,
-            quantity: new Prisma.Decimal(Number(dto.initialQty)),
-            note: 'رصيد افتتاحي',
-            createdById: userId,
-          },
-        });
+      } else {
+        const fallbackQty =
+          materialRolls && materialRolls.length > 0
+            ? this.sumRolls(materialRolls)
+            : Number(dto.initialQty ?? 0);
+
+        if (fallbackQty > 0) {
+          await tx.stockMovement.create({
+            data: {
+              materialId: material.id,
+              type: StockMovementType.IN,
+              quantity: new Prisma.Decimal(fallbackQty),
+              note: 'رصيد افتتاحي',
+              createdById: userId,
+            },
+          });
+        }
       }
 
       return this.findOneInTx(tx, material.id);
@@ -743,8 +777,65 @@ export class MaterialsService {
 
     const varOrdersMap = new Map<string, Set<string>>();
     const varReservedMap = new Map<string, number>();
+    const varCutMap = new Map<string, number>();
 
-    for (const b of activeBreakdowns) {
+    const activeOrderIds = [
+      ...new Set(activeBreakdowns.map((b) => b.orderMaterial.orderId)),
+    ];
+    const cutByOrderColorSize = new Map<string, number>();
+    const cutByOrderColor = new Map<string, number>();
+
+    if (activeOrderIds.length > 0) {
+      const lines = await this.prisma.orderLine.findMany({
+        where: { orderId: { in: activeOrderIds } },
+        include: { cuttingRecords: { select: { quantity: true } } },
+      });
+
+      for (const l of lines) {
+        const cKey = l.color.trim().toLowerCase();
+        const sKey = l.size.trim().toLowerCase();
+        const cutSum = Math.max(
+          0,
+          l.cuttingRecords.reduce((s, r) => s + r.quantity, 0),
+        );
+        cutByOrderColorSize.set(`${l.orderId}\0${cKey}\0${sKey}`, cutSum);
+        cutByOrderColor.set(
+          `${l.orderId}\0${cKey}`,
+          (cutByOrderColor.get(`${l.orderId}\0${cKey}`) ?? 0) + cutSum,
+        );
+      }
+    }
+
+    const activeBreakdownsWithSize =
+      await this.prisma.orderMaterialBreakdown.findMany({
+        where: {
+          orderMaterial: {
+            deletedAt: null,
+            order: { deletedAt: null },
+          },
+          OR: [
+            { orderMaterial: { materialId: { in: materialIds } } },
+            ...(allVariantIds.length > 0
+              ? [{ materialVariantId: { in: allVariantIds } }]
+              : []),
+          ],
+        },
+        select: {
+          materialVariantId: true,
+          color: true,
+          size: true,
+          width: true,
+          height: true,
+          stockUsedQty: true,
+          qtyPerPiece: true,
+          quantity: true,
+          orderMaterial: { select: { orderId: true, materialId: true } },
+        },
+      });
+
+    const seenCutKeys = new Set<string>();
+
+    for (const b of activeBreakdownsWithSize) {
       const matId = b.orderMaterial.materialId;
       let resolvedVarId: string | undefined = b.materialVariantId ?? undefined;
 
@@ -771,11 +862,18 @@ export class MaterialsService {
       set.add(b.orderMaterial.orderId);
       varOrdersMap.set(resolvedVarId, set);
 
+      const ordered = Math.round(Number(b.quantity) || 0);
+      const perPiece =
+        b.qtyPerPiece != null && Number(b.qtyPerPiece) > 0
+          ? Number(b.qtyPerPiece)
+          : b.stockUsedQty != null && ordered > 0
+            ? Number(b.stockUsedQty) / ordered
+            : 0;
       const used =
         b.stockUsedQty != null
           ? Number(b.stockUsedQty)
-          : b.qtyPerPiece != null
-            ? Number(b.quantity) * Number(b.qtyPerPiece)
+          : perPiece > 0
+            ? ordered * perPiece
             : 0;
 
       varReservedMap.set(
@@ -783,6 +881,44 @@ export class MaterialsService {
         Math.round(((varReservedMap.get(resolvedVarId) ?? 0) + used) * 1000) /
           1000,
       );
+
+      const colorLower = b.color.trim().toLowerCase();
+      if (b.size?.trim()) {
+        const lineKey = `${resolvedVarId}\0${b.orderMaterial.orderId}\0${colorLower}\0${b.size.trim().toLowerCase()}`;
+        if (!seenCutKeys.has(lineKey)) {
+          seenCutKeys.add(lineKey);
+          const cutQty =
+            cutByOrderColorSize.get(
+              `${b.orderMaterial.orderId}\0${colorLower}\0${b.size.trim().toLowerCase()}`,
+            ) ?? 0;
+          if (perPiece > 0 && cutQty > 0) {
+            const consumed = Math.min(cutQty, ordered) * perPiece;
+            varCutMap.set(
+              resolvedVarId,
+              Math.round(
+                ((varCutMap.get(resolvedVarId) ?? 0) + consumed) * 1000,
+              ) / 1000,
+            );
+          }
+        }
+      } else {
+        const ocKey = `${resolvedVarId}\0${b.orderMaterial.orderId}\0${colorLower}`;
+        if (!seenCutKeys.has(ocKey)) {
+          seenCutKeys.add(ocKey);
+          const cutQty =
+            cutByOrderColor.get(`${b.orderMaterial.orderId}\0${colorLower}`) ??
+            0;
+          if (perPiece > 0 && cutQty > 0) {
+            const consumed = cutQty * perPiece;
+            varCutMap.set(
+              resolvedVarId,
+              Math.round(
+                ((varCutMap.get(resolvedVarId) ?? 0) + consumed) * 1000,
+              ) / 1000,
+            );
+          }
+        }
+      }
     }
 
     return materials.map((m) => ({
@@ -795,6 +931,7 @@ export class MaterialsService {
         currentStock: varStockMap.get(v.id) ?? 0,
         reservedOrderCount: varOrdersMap.get(v.id)?.size ?? 0,
         reservedTotalQty: varReservedMap.get(v.id) ?? 0,
+        cutTotalQty: varCutMap.get(v.id) ?? 0,
       })),
     }));
   }
@@ -810,6 +947,9 @@ export class MaterialsService {
         include: { variants: { where: { deletedAt: null } } },
       });
       if (!existing) throw new NotFoundException('Material not found');
+
+      const materialRolls =
+        dto.rolls !== undefined ? this.normalizeRolls(dto.rolls) : undefined;
 
       await tx.material.update({
         where: { id },
@@ -840,6 +980,9 @@ export class MaterialsService {
                     : null,
               }
             : {}),
+          ...(materialRolls !== undefined
+            ? { rolls: materialRolls ?? Prisma.DbNull }
+            : {}),
           version: { increment: 1 },
         },
       });
@@ -848,6 +991,14 @@ export class MaterialsService {
         const keepIds = new Set<string>();
 
         for (const v of dto.variants) {
+          const variantRolls =
+            v.rolls !== undefined ? this.normalizeRolls(v.rolls) : undefined;
+          const targetStock = variantRolls
+            ? this.sumRolls(variantRolls)
+            : v.initialQty !== undefined
+              ? Number(v.initialQty)
+              : null;
+
           if (v.id && existing.variants.some((ev) => ev.id === v.id)) {
             keepIds.add(v.id);
             await tx.materialVariant.update({
@@ -872,16 +1023,19 @@ export class MaterialsService {
                   v.pieceCount != null && Number(v.pieceCount) >= 0
                     ? Math.round(Number(v.pieceCount))
                     : null,
+                ...(variantRolls !== undefined
+                  ? { rolls: variantRolls ?? Prisma.DbNull }
+                  : {}),
               },
             });
 
-            if (v.initialQty !== undefined) {
+            if (targetStock !== null) {
               const agg = await tx.stockMovement.aggregate({
                 where: { variantId: v.id },
                 _sum: { quantity: true },
               });
               const current = Number(agg._sum.quantity ?? 0);
-              const delta = Number(v.initialQty) - current;
+              const delta = targetStock - current;
               if (delta !== 0) {
                 await tx.stockMovement.create({
                   data: {
@@ -918,10 +1072,15 @@ export class MaterialsService {
                   v.pieceCount != null && Number(v.pieceCount) >= 0
                     ? Math.round(Number(v.pieceCount))
                     : null,
+                ...(variantRolls ? { rolls: variantRolls } : {}),
               },
             });
             keepIds.add(createdVar.id);
-            const initQty = Number(v.initialQty ?? 0);
+
+            const initQty = variantRolls
+              ? this.sumRolls(variantRolls)
+              : Number(v.initialQty ?? 0);
+
             if (initQty > 0) {
               await tx.stockMovement.create({
                 data: {
@@ -1283,6 +1442,8 @@ export class MaterialsService {
     ];
 
     const cutByOrderColorSize = new Map<string, number>();
+    const cutByOrderColor = new Map<string, number>();
+
     if (orderIds.length > 0) {
       const lines = await this.prisma.orderLine.findMany({
         where: { orderId: { in: orderIds } },
@@ -1290,9 +1451,17 @@ export class MaterialsService {
       });
 
       for (const l of lines) {
-        const key = `${l.orderId}\0${l.color.trim().toLowerCase()}\0${l.size.trim().toLowerCase()}`;
-        const cutSum = l.cuttingRecords.reduce((s, r) => s + r.quantity, 0);
-        cutByOrderColorSize.set(key, Math.max(0, cutSum));
+        const cKey = l.color.trim().toLowerCase();
+        const sKey = l.size.trim().toLowerCase();
+        const cutSum = Math.max(
+          0,
+          l.cuttingRecords.reduce((s, r) => s + r.quantity, 0),
+        );
+        cutByOrderColorSize.set(`${l.orderId}\0${cKey}\0${sKey}`, cutSum);
+        cutByOrderColor.set(
+          `${l.orderId}\0${cKey}`,
+          (cutByOrderColor.get(`${l.orderId}\0${cKey}`) ?? 0) + cutSum,
+        );
       }
     }
 
@@ -1309,6 +1478,7 @@ export class MaterialsService {
       orderedPieces: number;
       cutPieces: number;
       seenLines: Set<string>;
+      seenOrderColors: Set<string>;
     };
 
     const grouped = new Map<string, ResAgg>();
@@ -1316,6 +1486,7 @@ export class MaterialsService {
     for (const b of breakdowns) {
       const order = b.orderMaterial.order;
       const color = b.materialVariant?.color ?? b.color.trim();
+      const colorLower = b.color.trim().toLowerCase();
       const groupKey = `${order.id}\0${b.materialVariantId ?? color.toLowerCase()}`;
 
       let agg = grouped.get(groupKey);
@@ -1333,6 +1504,7 @@ export class MaterialsService {
           orderedPieces: 0,
           cutPieces: 0,
           seenLines: new Set(),
+          seenOrderColors: new Set(),
         };
         grouped.set(groupKey, agg);
       }
@@ -1355,13 +1527,23 @@ export class MaterialsService {
       agg.orderedPieces += ordered;
 
       if (b.size?.trim()) {
-        const lineKey = `${order.id}\0${b.color.trim().toLowerCase()}\0${b.size.trim().toLowerCase()}`;
+        const lineKey = `${order.id}\0${colorLower}\0${b.size.trim().toLowerCase()}`;
         if (!agg.seenLines.has(lineKey)) {
           agg.seenLines.add(lineKey);
           const cutQty = cutByOrderColorSize.get(lineKey) ?? 0;
           agg.cutPieces += cutQty;
           if (perPiece > 0 && cutQty > 0) {
             agg.cutConsumedQty += Math.min(cutQty, ordered) * perPiece;
+          }
+        }
+      } else {
+        const ocKey = `${order.id}\0${colorLower}`;
+        if (!agg.seenOrderColors.has(ocKey)) {
+          agg.seenOrderColors.add(ocKey);
+          const cutQty = cutByOrderColor.get(ocKey) ?? 0;
+          agg.cutPieces += cutQty;
+          if (perPiece > 0 && cutQty > 0) {
+            agg.cutConsumedQty += cutQty * perPiece;
           }
         }
       }

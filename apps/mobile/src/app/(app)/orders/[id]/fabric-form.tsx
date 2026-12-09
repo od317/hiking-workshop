@@ -1149,6 +1149,29 @@ export default function FabricFormScreen() {
               <Text style={styles.cardTitle}>
                 ألوان وأبعاد القماش في المستودع (اختر)
               </Text>
+
+              {Array.isArray(selectedWarehouseFabric.rolls) &&
+              selectedWarehouseFabric.rolls.length > 0 ? (
+                <View style={styles.shrinkagePillRow}>
+                  <Ionicons
+                    name="layers-outline"
+                    size={14}
+                    color={colors.primary}
+                  />
+                  <Text style={styles.shrinkagePillText}>
+                    أثواب القماش: {selectedWarehouseFabric.rolls.join(" + ")} ={" "}
+                    {Math.round(
+                      selectedWarehouseFabric.rolls.reduce(
+                        (s, r) => s + (Number(r) || 0),
+                        0,
+                      ) * 1000,
+                    ) / 1000}{" "}
+                    {selectedWarehouseFabric.unit} (
+                    {selectedWarehouseFabric.rolls.length} رول)
+                  </Text>
+                </View>
+              ) : null}
+
               <View style={styles.variantGrid}>
                 {selectedWarehouseFabric.variants.map((v) => {
                   const active = activeDraft.materialVariantId === v.id;
@@ -1157,6 +1180,15 @@ export default function FabricFormScreen() {
                     v.height != null || v.width != null
                       ? `${v.height ?? "—"} × ${v.width ?? "—"}`
                       : null;
+
+                  const vHasRolls =
+                    Array.isArray(v.rolls) && v.rolls.length > 0;
+                  const vRollsSum = vHasRolls
+                    ? Math.round(
+                        v.rolls.reduce((s, r) => s + (Number(r) || 0), 0) *
+                          1000,
+                      ) / 1000
+                    : 0;
 
                   return (
                     <Pressable
@@ -1211,6 +1243,22 @@ export default function FabricFormScreen() {
                           {v.pieceCount != null ? ` • ${v.pieceCount} قطع` : ""}
                           {v.edgeSpace != null ? ` • طرف: ${v.edgeSpace}` : ""}
                         </Text>
+
+                        {vHasRolls ? (
+                          <Text
+                            style={styles.variantStockMeta}
+                            numberOfLines={2}
+                          >
+                            الأثواب:{" "}
+                            {v.rolls
+                              .map(
+                                (r) => `${r} ${selectedWarehouseFabric.unit}`,
+                              )
+                              .join("، ")}{" "}
+                            • المجموع: {vRollsSum}{" "}
+                            {selectedWarehouseFabric.unit}
+                          </Text>
+                        ) : null}
                       </View>
                     </Pressable>
                   );
@@ -1219,7 +1267,6 @@ export default function FabricFormScreen() {
             </View>
           ) : null}
 
-          {/* Dimensions (طول و عرض) & Edge Space (مساحة الطرف) for Active Color */}
           {/* Dimensions (طول و عرض), Piece Count (عدد القطع) & Edge Space (مساحة الطرف) for Active Color */}
           <View style={styles.fieldBlock}>
             <Text style={styles.cardTitle}>

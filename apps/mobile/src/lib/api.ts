@@ -80,6 +80,7 @@ export interface Material {
   name: string;
   color?: string | null;
   unit: string;
+  rolls?: number[] | null;
   unitCostMinor?: number | null;
   supplier?: string | null;
   attachmentId?: string | null;
@@ -319,12 +320,14 @@ export interface MaterialVariant {
   height?: number | string | null;
   edgeSpace?: number | string | null;
   pieceCount?: number | null;
+  rolls?: number[] | null;
   unitCostMinor?: number | null;
   attachmentId?: string | null;
   attachment?: Attachment | null;
   currentStock: number;
   reservedOrderCount?: number;
   reservedTotalQty?: number;
+  cutTotalQty?: number;
 }
 
 export interface MaterialReservation {

@@ -216,6 +216,11 @@ export default function MaterialsTab() {
               (sum, v) => sum + (v.reservedTotalQty ?? 0),
               0,
             );
+            const totalCut =
+              Math.round(
+                variants.reduce((sum, v) => sum + (v.cutTotalQty ?? 0), 0) *
+                  1000,
+              ) / 1000;
 
             return (
               <View style={styles.card}>
@@ -243,6 +248,24 @@ export default function MaterialsTab() {
                       المورد: {item.supplier?.trim() || "غير محدد"}
                     </Text>
                   </View>
+
+                  {Array.isArray(item.rolls) && item.rolls.length > 0 ? (
+                    <View style={styles.supplierRow}>
+                      <Ionicons
+                        name="layers-outline"
+                        size={13}
+                        color="#9A9088"
+                      />
+                      <Text style={styles.supplierText} numberOfLines={1}>
+                        أثواب القماش: {item.rolls.join(" + ")} ={" "}
+                        {Math.round(
+                          item.rolls.reduce((s, r) => s + (Number(r) || 0), 0) *
+                            1000,
+                        ) / 1000}{" "}
+                        {item.unit} ({item.rolls.length} رول)
+                      </Text>
+                    </View>
+                  ) : null}
                 </View>
 
                 {/* Grouped #DBEAFE Color Variants Container */}
@@ -263,6 +286,15 @@ export default function MaterialsTab() {
                         v.pieceCount != null ? `${v.pieceCount} قطع` : null,
                         v.edgeSpace != null ? `طرف: ${v.edgeSpace}` : null,
                       ].filter(Boolean);
+
+                      const hasRolls =
+                        Array.isArray(v.rolls) && v.rolls.length > 0;
+                      const rollsSum = hasRolls
+                        ? Math.round(
+                            v.rolls.reduce((s, r) => s + (Number(r) || 0), 0) *
+                              1000,
+                          ) / 1000
+                        : 0;
 
                       return (
                         <View
@@ -313,7 +345,21 @@ export default function MaterialsTab() {
                                   </Text>
                                 ) : null}
 
-                                {reservedOrders > 0 ? (
+                                {hasRolls ? (
+                                  <Text
+                                    style={styles.variantPriceText}
+                                    numberOfLines={2}
+                                  >
+                                    الأثواب:{" "}
+                                    {v.rolls
+                                      .map((r) => `${r} ${item.unit}`)
+                                      .join("، ")}{" "}
+                                    • المجموع: {rollsSum} {item.unit}
+                                  </Text>
+                                ) : null}
+
+                                {reservedOrders > 0 ||
+                                (v.cutTotalQty ?? 0) > 0 ? (
                                   <Pressable
                                     hitSlop={4}
                                     onPress={() =>
@@ -329,8 +375,12 @@ export default function MaterialsTab() {
                                       style={styles.reservedLinkText}
                                       numberOfLines={2}
                                     >
-                                      محجوز: {reservedOrders} طلب (
-                                      {v.reservedTotalQty ?? 0} {item.unit})
+                                      {reservedOrders > 0
+                                        ? `محجوز: ${reservedOrders} طلب (${v.reservedTotalQty ?? 0} ${item.unit})`
+                                        : ""}
+                                      {(v.cutTotalQty ?? 0) > 0
+                                        ? `${reservedOrders > 0 ? " • " : ""}مقصوص: ${v.cutTotalQty} ${item.unit}`
+                                        : ""}
                                     </Text>
                                   </Pressable>
                                 ) : null}
@@ -497,8 +547,12 @@ export default function MaterialsTab() {
                     >
                       <Ionicons name="time-outline" size={13} color="#1D4ED8" />
                       <Text style={styles.historyPillText}>
-                        {totalReserved > 0
-                          ? `محجوز (${totalReserved} ${item.unit})`
+                        {totalReserved > 0 || totalCut > 0
+                          ? `محجوز (${totalReserved} ${item.unit})${
+                              totalCut > 0
+                                ? ` • مقصوص (${totalCut} ${item.unit})`
+                                : ""
+                            }`
                           : "السجل"}
                       </Text>
                     </Pressable>

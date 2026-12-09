@@ -362,12 +362,6 @@ export const styles = StyleSheet.create({
     color: colors.textPrimary,
     marginTop: 2,
   },
-  helperHint: {
-    fontFamily: fonts.regular,
-    fontSize: 10,
-    lineHeight: 15,
-    color: colors.textSecondary,
-  },
   headerActionsRow: {
     flexDirection: rtl.row,
     alignItems: "center",
@@ -388,5 +382,12 @@ export const styles = StyleSheet.create({
     fontFamily: fonts.bold,
     fontSize: 10,
     color: colors.primary,
+  },
+  helperHint: {
+    fontFamily: fonts.medium,
+    fontSize: 12,
+    color: "#1D4ED8",
+    marginTop: 4,
+    textAlign: "right",
   },
 });

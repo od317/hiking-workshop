@@ -246,27 +246,56 @@ export function MaterialActivityModal({
 
                         <View style={styles.metricsRow}>
                           <View style={styles.metricBox}>
-                            <Text style={styles.metricLabel}>
-                              الكمية المحجوزة
-                            </Text>
+                            <Text style={styles.metricLabel}>المحجوز</Text>
                             <Text style={styles.metricValue}>
                               {res.reservedQty} {unit}
                             </Text>
                           </View>
 
                           <View style={styles.metricBox}>
-                            <Text style={styles.metricLabel}>
-                              المستهلك بالقص
-                            </Text>
-                            <Text style={styles.metricValue}>
+                            <Text style={styles.metricLabel}>المقصوص</Text>
+                            <Text
+                              style={[
+                                styles.metricValue,
+                                { color: colors.ok },
+                              ]}
+                            >
                               {res.cutConsumedQty} {unit}
                             </Text>
                           </View>
 
                           <View style={styles.metricBox}>
-                            <Text style={styles.metricLabel}>القطع</Text>
+                            <Text style={styles.metricLabel}>
+                              القطع المقصوصة
+                            </Text>
                             <Text style={styles.metricValue}>
                               {res.cutPieces} / {res.orderedPieces}
+                            </Text>
+                          </View>
+
+                          <View style={styles.metricBox}>
+                            <Text style={styles.metricLabel}>
+                              المتبقي غير المقصوص
+                            </Text>
+                            <Text
+                              style={[
+                                styles.metricValue,
+                                {
+                                  color:
+                                    res.reservedQty - res.cutConsumedQty > 0
+                                      ? colors.status.inProgress.text
+                                      : colors.ok,
+                                },
+                              ]}
+                            >
+                              {Math.max(
+                                0,
+                                Math.round(
+                                  (res.reservedQty - res.cutConsumedQty) *
+                                    1000,
+                                ) / 1000,
+                              )}{" "}
+                              {unit}
                             </Text>
                           </View>
                         </View>

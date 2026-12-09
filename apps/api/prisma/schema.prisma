@@ -290,7 +290,8 @@ model Material {
   kind               MaterialKind
   name               String
   color              String?
-  unit               String            // e.g. "متر", "كغ", "حبة"
+  unit               String            // e.g. "كغ", "متر", "حبة"
+  rolls              Json?             // e.g. [21, 25] (kg per roll for fabric)
   unitCostMinor      Int?              // fallback cost if no variants
   supplier           String?           // المورد / المصنع
   shrinkageWidthPct  Decimal?          @db.Decimal(5, 2) // كشش بالعرض (%)
@@ -318,7 +319,8 @@ model MaterialVariant {
   width         Decimal?                 @db.Decimal(10, 2) // العرض (اختياري)
   height        Decimal?                 @db.Decimal(10, 2) // الطول (اختياري)
   edgeSpace     Decimal?                 @db.Decimal(10, 2) // مساحة الطرف
-  pieceCount    Int?                     // عدد القطع / الأثواب لهذا اللون والقياس
+  pieceCount    Int?                     // عدد القطع
+  rolls         Json?                    // e.g. [21, 25] (kg per roll)
   unitCostMinor Int?
   attachmentId  String?                  @db.Uuid
   attachment    Attachment?              @relation("MaterialVariantImage", fields: [attachmentId], references: [id])

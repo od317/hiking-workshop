@@ -55,6 +55,13 @@ export class UpdateMaterialDto {
 
   @IsOptional()
   @IsArray()
+  @Type(() => Number)
+  @IsNumber({}, { each: true })
+  @Min(0, { each: true })
+  rolls?: number[] | null;
+
+  @IsOptional()
+  @IsArray()
   @ValidateNested({ each: true })
   @Type(() => MaterialVariantInputDto)
   variants?: MaterialVariantInputDto[];

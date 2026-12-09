@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
@@ -30,7 +30,7 @@ const KIND_OPTIONS: Array<{ value: MaterialKind; label: string }> = [
 ];
 
 const UNIT_OPTIONS: Record<MaterialKind, string[]> = {
-  FABRIC: ["متر", "كغ", "ثوب", "لفة"],
+  FABRIC: ["كغ", "متر", "رول", "لفة"],
   ACCESSORY: ["حبة", "قطعة", "متر", "طقم", "علبة"],
 };
 
@@ -42,6 +42,7 @@ interface VariantDraft {
   height: string;
   edgeSpace: string;
   pieceCount: string;
+  rolls: string[];
   quantity: string;
   unitCost: string;
   attachmentId: string | null;
@@ -59,6 +60,12 @@ function sanitizeDecimal(v: string) {
     }
   }
   return out;
+}
+
+const round3 = (n: number) => Math.round(n * 1000) / 1000;
+
+function sumRollStrings(rolls: string[]): number {
+  return round3(rolls.reduce((acc, r) => acc + (Number(r.trim()) || 0), 0));
 }
 
 function resolveAttachmentUrl(
@@ -103,6 +110,7 @@ function createEmptyVariant(
     height: prefill?.height ?? "",
     edgeSpace: prefill?.edgeSpace ?? "",
     pieceCount: prefill?.pieceCount ?? "",
+    rolls: prefill?.rolls ?? [""],
     quantity: prefill?.quantity ?? "",
     unitCost: prefill?.unitCost ?? "",
     attachmentId: prefill?.attachmentId ?? null,
@@ -126,7 +134,7 @@ export default function MaterialFormScreen() {
 
   const [name, setName] = useState("");
   const [kind, setKind] = useState<MaterialKind>(initialKind || "FABRIC");
-  const [unit, setUnit] = useState(initialKind === "ACCESSORY" ? "حبة" : "متر");
+  const [unit, setUnit] = useState(initialKind === "ACCESSORY" ? "حبة" : "كغ");
   const [shrinkageWidthPct, setShrinkageWidthPct] = useState("0");
   const [shrinkageLengthPct, setShrinkageLengthPct] = useState("0");
   const [supplier, setSupplier] = useState("");
@@ -174,21 +182,36 @@ export default function MaterialFormScreen() {
 
     if (existing.variants?.length) {
       setVariants(
-        existing.variants.map((v, idx) => ({
-          key: v.id || `v-${idx}`,
-          id: v.id,
-          color: v.color,
-          width: v.width != null ? String(v.width) : "",
-          height: v.height != null ? String(v.height) : "",
-          edgeSpace: v.edgeSpace != null ? String(v.edgeSpace) : "",
-          pieceCount: v.pieceCount != null ? String(v.pieceCount) : "",
-          quantity: String(v.currentStock ?? 0),
-          unitCost: v.unitCostMinor != null ? String(v.unitCostMinor) : "",
-          attachmentId: v.attachmentId ?? null,
-          imageUri: resolveAttachmentUrl(v.attachment),
-        })),
+        existing.variants.map((v, idx) => {
+          const vRolls =
+            Array.isArray(v.rolls) && v.rolls.length > 0
+              ? v.rolls.map((r) => String(r))
+              : v.currentStock > 0
+                ? [String(v.currentStock)]
+                : [""];
+          return {
+            key: v.id || `v-${idx}`,
+            id: v.id,
+            color: v.color,
+            width: v.width != null ? String(v.width) : "",
+            height: v.height != null ? String(v.height) : "",
+            edgeSpace: v.edgeSpace != null ? String(v.edgeSpace) : "",
+            pieceCount: v.pieceCount != null ? String(v.pieceCount) : "",
+            rolls: vRolls,
+            quantity: String(v.currentStock ?? 0),
+            unitCost: v.unitCostMinor != null ? String(v.unitCostMinor) : "",
+            attachmentId: v.attachmentId ?? null,
+            imageUri: resolveAttachmentUrl(v.attachment),
+          };
+        }),
       );
     } else {
+      const legacyRolls =
+        Array.isArray(existing.rolls) && existing.rolls.length > 0
+          ? existing.rolls.map((r) => String(r))
+          : existing.currentStock > 0
+            ? [String(existing.currentStock)]
+            : [""];
       setVariants([
         {
           key: "v-legacy",
@@ -197,6 +220,7 @@ export default function MaterialFormScreen() {
           height: "",
           edgeSpace: "",
           pieceCount: "",
+          rolls: legacyRolls,
           quantity: String(existing.currentStock ?? 0),
           unitCost:
             existing.unitCostMinor != null
@@ -209,6 +233,25 @@ export default function MaterialFormScreen() {
     }
     setHydrated(true);
   }, [isEdit, existing, hydrated]);
+
+  // Total fabric weight & rolls calculated automatically from all color rolls
+  const fabricRollSummary = useMemo(() => {
+    const allRolls: number[] = [];
+    for (const v of variants) {
+      for (const r of v.rolls) {
+        const val = Number(r.trim());
+        if (!Number.isNaN(val) && val > 0) {
+          allRolls.push(round3(val));
+        }
+      }
+    }
+    const totalWeight = round3(allRolls.reduce((sum, r) => sum + r, 0));
+    return {
+      rolls: allRolls,
+      rollCount: allRolls.length,
+      totalWeight,
+    };
+  }, [variants]);
 
   const pickImage = async (idx: number, fromCamera: boolean) => {
     const perm = fromCamera
@@ -266,6 +309,7 @@ export default function MaterialFormScreen() {
       unitCost: source.unitCost,
       attachmentId: source.attachmentId,
       imageUri: source.imageUri,
+      rolls: [""],
     });
     setVariants((prev) => [
       ...prev.slice(0, idx + 1),
@@ -297,6 +341,7 @@ export default function MaterialFormScreen() {
         height?: number | null;
         edgeSpace?: number | null;
         pieceCount?: number | null;
+        rolls?: number[] | null;
         initialQty: number;
         unitCostMinor?: number;
         attachmentId: string | null;
@@ -313,7 +358,11 @@ export default function MaterialFormScreen() {
           ? Math.round(Number(v.pieceCount))
           : null;
 
-        // Allow the same color multiple times if (width, height) differs
+        const cleanedRolls = v.rolls
+          .map((r) => Math.round((Number(r.trim()) || 0) * 1000) / 1000)
+          .filter((r) => r > 0);
+        const colorTotalFromRolls = sumRollStrings(v.rolls);
+
         const key = `${cleanColor.toLowerCase()}|${widthNum ?? ""}|${heightNum ?? ""}`;
         if (seen.has(key)) {
           const dimLabel =
@@ -342,7 +391,11 @@ export default function MaterialFormScreen() {
             edgeSpaceNum != null && edgeSpaceNum >= 0 ? edgeSpaceNum : null,
           pieceCount:
             pieceCountNum != null && pieceCountNum >= 0 ? pieceCountNum : null,
-          initialQty: Number(v.quantity) || 0,
+          ...(kind === "FABRIC"
+            ? { rolls: cleanedRolls.length > 0 ? cleanedRolls : [] }
+            : {}),
+          initialQty:
+            kind === "FABRIC" ? colorTotalFromRolls : Number(v.quantity) || 0,
           ...(v.unitCost.trim()
             ? { unitCostMinor: Math.round(Number(v.unitCost)) }
             : {}),
@@ -372,6 +425,7 @@ export default function MaterialFormScreen() {
             unit: cleanUnit,
             shrinkageWidthPct: shrinkW,
             shrinkageLengthPct: shrinkL,
+            ...(kind === "FABRIC" ? { rolls: fabricRollSummary.rolls } : {}),
             supplier: supplier.trim() || null,
             note: note.trim() || null,
             variants: preparedVariants,
@@ -389,6 +443,9 @@ export default function MaterialFormScreen() {
             ? {
                 shrinkageWidthPct: shrinkW,
                 shrinkageLengthPct: shrinkL,
+                ...(fabricRollSummary.rolls.length > 0
+                  ? { rolls: fabricRollSummary.rolls }
+                  : {}),
               }
             : {}),
           supplier: supplier.trim() || undefined,
@@ -449,7 +506,7 @@ export default function MaterialFormScreen() {
         keyboardShouldPersistTaps="handled"
         automaticallyAdjustKeyboardInsets
       >
-        {/* Card 1: Basic Information + Fabric Shrinkage */}
+        {/* Card 1: Basic Information + Fabric Shrinkage + Calculated Fabric Total */}
         <View style={styles.card}>
           <View style={styles.sectionHeader}>
             <View style={styles.sectionTitleRow}>
@@ -544,17 +601,24 @@ export default function MaterialFormScreen() {
                   />
                 </View>
               </View>
+
+              {/* Calculated total across all color rolls */}
+              <Text style={styles.helperHint}>
+                إجمالي القماش المحسوب من الأثواب:{" "}
+                {fabricRollSummary.totalWeight} {unit} (
+                {fabricRollSummary.rollCount} رول)
+              </Text>
             </View>
           ) : null}
         </View>
 
-        {/* Section 2 Header: Colors, Dimensions & Quantities */}
+        {/* Section 2 Header: Colors, Dimensions & Rolls/Quantities */}
         <View style={styles.sectionHeader}>
           <View style={styles.sectionTitleRow}>
             <View style={styles.sectionAccentBar} />
             <Text style={styles.sectionTitle}>
               {kind === "FABRIC"
-                ? "الألوان والأبعاد والكميات"
+                ? "الألوان والأبعاد والأثواب"
                 : "الألوان والكميات"}
             </Text>
           </View>
@@ -575,6 +639,10 @@ export default function MaterialFormScreen() {
             v.height.trim() || v.width.trim()
               ? ` (${v.height.trim() || "—"} × ${v.width.trim() || "—"})`
               : "";
+          const colorRollsTotal = sumRollStrings(v.rolls);
+          const activeRollsCount = v.rolls.filter(
+            (r) => Number(r.trim()) > 0,
+          ).length;
 
           return (
             <View key={v.key} style={styles.card}>
@@ -719,6 +787,95 @@ export default function MaterialFormScreen() {
                       />
                     </View>
                   </View>
+
+                  {/* Rolls for this color: user enters weight per roll, total is calculated */}
+                  <View style={styles.fieldBlock}>
+                    <View style={styles.colorCardHeader}>
+                      <Text style={styles.fieldLabel}>
+                        أثواب اللون (وزن كل رول بـ {unit})
+                      </Text>
+                      <Pressable
+                        style={styles.duplicateDimBtn}
+                        onPress={() =>
+                          setVariants((prev) =>
+                            prev.map((item, i) =>
+                              i === idx
+                                ? { ...item, rolls: [...item.rolls, ""] }
+                                : item,
+                            ),
+                          )
+                        }
+                      >
+                        <Ionicons name="add" size={13} color={colors.primary} />
+                        <Text style={styles.duplicateDimBtnText}>
+                          إضافة رول
+                        </Text>
+                      </Pressable>
+                    </View>
+
+                    {v.rolls.map((rollVal, rIdx) => (
+                      <View
+                        key={`${v.key}-roll-${rIdx}`}
+                        style={styles.twoColRow}
+                      >
+                        <View style={styles.col}>
+                          <TextInput
+                            style={styles.compactInput}
+                            placeholder={`رول #${rIdx + 1} (${unit}) — مثال: 21`}
+                            placeholderTextColor={colors.placeholder}
+                            value={rollVal}
+                            onChangeText={(txt) => {
+                              const cleanRoll = sanitizeDecimal(txt);
+                              setVariants((prev) =>
+                                prev.map((item, i) =>
+                                  i === idx
+                                    ? {
+                                        ...item,
+                                        rolls: item.rolls.map((rv, ri) =>
+                                          ri === rIdx ? cleanRoll : rv,
+                                        ),
+                                      }
+                                    : item,
+                                ),
+                              );
+                            }}
+                            keyboardType="decimal-pad"
+                          />
+                        </View>
+
+                        {v.rolls.length > 1 ? (
+                          <Pressable
+                            style={styles.trashBtn}
+                            onPress={() =>
+                              setVariants((prev) =>
+                                prev.map((item, i) =>
+                                  i === idx
+                                    ? {
+                                        ...item,
+                                        rolls: item.rolls.filter(
+                                          (_, ri) => ri !== rIdx,
+                                        ),
+                                      }
+                                    : item,
+                                ),
+                              )
+                            }
+                          >
+                            <Ionicons
+                              name="trash-outline"
+                              size={16}
+                              color="#A90A0A"
+                            />
+                          </Pressable>
+                        ) : null}
+                      </View>
+                    ))}
+
+                    <Text style={styles.helperHint}>
+                      الإجمالي المحسوب للون: {colorRollsTotal} {unit} (
+                      {activeRollsCount} رول)
+                    </Text>
+                  </View>
                 </>
               ) : null}
 
@@ -765,28 +922,8 @@ export default function MaterialFormScreen() {
                 </View>
               </View>
 
-              <View style={styles.twoColRow}>
-                <View style={styles.col}>
-                  <Text style={styles.fieldLabel}>الكمية ({unit})</Text>
-                  <TextInput
-                    style={styles.compactInput}
-                    placeholder="40"
-                    placeholderTextColor={colors.placeholder}
-                    value={v.quantity}
-                    onChangeText={(txt) =>
-                      setVariants((prev) =>
-                        prev.map((item, i) =>
-                          i === idx
-                            ? { ...item, quantity: sanitizeDecimal(txt) }
-                            : item,
-                        ),
-                      )
-                    }
-                    keyboardType="decimal-pad"
-                  />
-                </View>
-
-                <View style={styles.col}>
+              {kind === "FABRIC" ? (
+                <View style={styles.fieldBlock}>
                   <Text style={styles.fieldLabel}>السعر (لكل {unit})</Text>
                   <TextInput
                     style={styles.compactInput}
@@ -805,7 +942,49 @@ export default function MaterialFormScreen() {
                     keyboardType="decimal-pad"
                   />
                 </View>
-              </View>
+              ) : (
+                <View style={styles.twoColRow}>
+                  <View style={styles.col}>
+                    <Text style={styles.fieldLabel}>الكمية ({unit})</Text>
+                    <TextInput
+                      style={styles.compactInput}
+                      placeholder="40"
+                      placeholderTextColor={colors.placeholder}
+                      value={v.quantity}
+                      onChangeText={(txt) =>
+                        setVariants((prev) =>
+                          prev.map((item, i) =>
+                            i === idx
+                              ? { ...item, quantity: sanitizeDecimal(txt) }
+                              : item,
+                          ),
+                        )
+                      }
+                      keyboardType="decimal-pad"
+                    />
+                  </View>
+
+                  <View style={styles.col}>
+                    <Text style={styles.fieldLabel}>السعر (لكل {unit})</Text>
+                    <TextInput
+                      style={styles.compactInput}
+                      placeholder="0"
+                      placeholderTextColor={colors.placeholder}
+                      value={v.unitCost}
+                      onChangeText={(txt) =>
+                        setVariants((prev) =>
+                          prev.map((item, i) =>
+                            i === idx
+                              ? { ...item, unitCost: sanitizeDecimal(txt) }
+                              : item,
+                          ),
+                        )
+                      }
+                      keyboardType="decimal-pad"
+                    />
+                  </View>
+                </View>
+              )}
             </View>
           );
         })}

@@ -61,6 +61,13 @@ export class MaterialVariantInputDto {
   @IsInt()
   @Min(0)
   pieceCount?: number | null;
+
+  @IsOptional()
+  @IsArray()
+  @Type(() => Number)
+  @IsNumber({}, { each: true })
+  @Min(0, { each: true })
+  rolls?: number[] | null;
 }
 
 export class CreateMaterialDto {
@@ -114,6 +121,13 @@ export class CreateMaterialDto {
   @IsNumber()
   @Min(0)
   shrinkageLengthPct?: number | null;
+
+  @IsOptional()
+  @IsArray()
+  @Type(() => Number)
+  @IsNumber({}, { each: true })
+  @Min(0, { each: true })
+  rolls?: number[] | null;
 
   @IsOptional()
   @IsArray()
