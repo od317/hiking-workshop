@@ -27,17 +27,31 @@ import { colors, spacing } from "@/styles/theme";
 const KIND_OPTIONS: Array<{ value: MaterialKind; label: string }> = [
   { value: "FABRIC", label: "قماش" },
   { value: "ACCESSORY", label: "إكسسوار" },
+  { value: "ACCESSORY_ASSEMBLY", label: "تركيب الاكسسوار" },
 ];
 
 const UNIT_OPTIONS: Record<MaterialKind, string[]> = {
-  FABRIC: ["كغ", "متر", "رول", "لفة"],
+  FABRIC: ["كغ", "متر", "ثوب", "لفة"],
   ACCESSORY: ["حبة", "قطعة", "متر", "طقم", "علبة"],
+  ACCESSORY_ASSEMBLY: ["طقم", "حبة", "قطعة", "علبة"],
 };
+
+interface AssemblySlot {
+  key: string;
+  materialId: string | null;
+}
+
+interface ComponentColorSelection {
+  variantId: string | null;
+  color: string;
+  quantity: string;
+}
 
 interface VariantDraft {
   key: string;
   id?: string;
   color: string;
+  colorNum: string;
   width: string;
   height: string;
   edgeSpace: string;
@@ -47,6 +61,23 @@ interface VariantDraft {
   unitCost: string;
   attachmentId: string | null;
   imageUri: string | null;
+  componentSelections: Record<string, ComponentColorSelection>;
+}
+
+const createEmptySlot = (key: string): AssemblySlot => ({
+  key,
+  materialId: null,
+});
+
+function buildCombinedColorName(
+  slots: AssemblySlot[],
+  selections?: Record<string, ComponentColorSelection> | null,
+): string {
+  const safeSelections = selections ?? {};
+  return slots
+    .map((s) => safeSelections[s.key]?.color?.trim())
+    .filter((c): c is string => Boolean(c))
+    .join(" + ");
 }
 
 function sanitizeDecimal(v: string) {
@@ -82,18 +113,27 @@ function resolveAttachmentUrl(
 }
 
 async function uploadMaterialPhoto(uri: string): Promise<string> {
-  const name = uri.split("/").pop() || `material-${Date.now()}.jpg`;
-  const response = await fetch(uri);
-  const blob = await response.blob();
-  const typedBlob =
-    blob.type && blob.type !== "application/octet-stream"
-      ? blob
-      : new Blob([blob], { type: "image/jpeg" });
+  const rawName = uri.split("/").pop() || `material-${Date.now()}.jpg`;
+  const hasExt = /\.[a-zA-Z0-9]+$/.test(rawName);
+  const fileName = hasExt ? rawName : `${rawName}.jpg`;
+  const ext = fileName.split(".").pop()?.toLowerCase();
+  const mimeType =
+    ext === "png"
+      ? "image/png"
+      : ext === "webp"
+        ? "image/webp"
+        : ext === "heic"
+          ? "image/heic"
+          : "image/jpeg";
 
   const form = new FormData();
   form.append("entityType", "MATERIAL");
-  form.append("fileName", name);
-  form.append("file", typedBlob, name);
+  form.append("fileName", fileName);
+  form.append("file", {
+    uri,
+    name: fileName,
+    type: mimeType,
+  } as unknown as Blob);
 
   const uploaded = await apiUpload<Attachment>("/attachments/upload", form);
   return uploaded.id;
@@ -106,6 +146,7 @@ function createEmptyVariant(
   return {
     key,
     color: prefill?.color ?? "",
+    colorNum: prefill?.colorNum ?? "",
     width: prefill?.width ?? "",
     height: prefill?.height ?? "",
     edgeSpace: prefill?.edgeSpace ?? "",
@@ -115,6 +156,7 @@ function createEmptyVariant(
     unitCost: prefill?.unitCost ?? "",
     attachmentId: prefill?.attachmentId ?? null,
     imageUri: prefill?.imageUri ?? null,
+    componentSelections: prefill?.componentSelections ?? {},
   };
 }
 
@@ -134,6 +176,16 @@ export default function MaterialFormScreen() {
 
   const [name, setName] = useState("");
   const [kind, setKind] = useState<MaterialKind>(initialKind || "FABRIC");
+  const [assemblySlots, setAssemblySlots] = useState<AssemblySlot[]>(() => [
+    createEmptySlot("slot-0"),
+    createEmptySlot("slot-1"),
+  ]);
+
+  const { data: availableAccessories = [] } = useQuery({
+    queryKey: ["materials", "ACCESSORY"],
+    queryFn: () => apiFetch<Material[]>(`/materials?kind=ACCESSORY`),
+    enabled: kind === "ACCESSORY_ASSEMBLY",
+  });
   const [unit, setUnit] = useState(initialKind === "ACCESSORY" ? "حبة" : "كغ");
   const [shrinkageWidthPct, setShrinkageWidthPct] = useState("0");
   const [shrinkageLengthPct, setShrinkageLengthPct] = useState("0");
@@ -143,7 +195,14 @@ export default function MaterialFormScreen() {
     createEmptyVariant("v-0"),
   ]);
 
-  const [pickerModal, setPickerModal] = useState<"kind" | "unit" | null>(null);
+  type PickerState =
+    | { type: "kind" }
+    | { type: "unit" }
+    | { type: "assemblySlot"; slotKey: string }
+    | { type: "variantCompColor"; variantIdx: number; slotKey: string }
+    | null;
+
+  const [pickerModal, setPickerModal] = useState<PickerState>(null);
 
   useEffect(() => {
     const show = Platform.OS === "ios" ? "keyboardWillShow" : "keyboardDidShow";
@@ -180,6 +239,36 @@ export default function MaterialFormScreen() {
     setSupplier(existing.supplier ?? "");
     setNote(existing.note ?? "");
 
+    if (existing.kind === "ACCESSORY_ASSEMBLY") {
+      const comps = Array.isArray((existing as any).components)
+        ? ((existing as any).components as Array<{
+            materialId?: string | null;
+            variantId?: string | null;
+            color?: string | null;
+            quantity?: number | string | null;
+          }>)
+        : [];
+
+      // Build unique slots from distinct component materialIds (keep insertion order)
+      const uniqueMatIds: string[] = [];
+      for (const c of comps) {
+        if (c.materialId && !uniqueMatIds.includes(c.materialId)) {
+          uniqueMatIds.push(c.materialId);
+        }
+      }
+      const slots: AssemblySlot[] =
+        uniqueMatIds.length > 0
+          ? uniqueMatIds.map((mid, idx) => ({
+              key: `slot-${idx}`,
+              materialId: mid,
+            }))
+          : [createEmptySlot("slot-0"), createEmptySlot("slot-1")];
+      while (slots.length < 2) {
+        slots.push(createEmptySlot(`slot-${slots.length}`));
+      }
+      setAssemblySlots(slots);
+    }
+
     if (existing.variants?.length) {
       setVariants(
         existing.variants.map((v, idx) => {
@@ -193,6 +282,7 @@ export default function MaterialFormScreen() {
             key: v.id || `v-${idx}`,
             id: v.id,
             color: v.color,
+            colorNum: v.colorNum != null ? String(v.colorNum) : "",
             width: v.width != null ? String(v.width) : "",
             height: v.height != null ? String(v.height) : "",
             edgeSpace: v.edgeSpace != null ? String(v.edgeSpace) : "",
@@ -202,6 +292,7 @@ export default function MaterialFormScreen() {
             unitCost: v.unitCostMinor != null ? String(v.unitCostMinor) : "",
             attachmentId: v.attachmentId ?? null,
             imageUri: resolveAttachmentUrl(v.attachment),
+            componentSelections: {},
           };
         }),
       );
@@ -216,6 +307,7 @@ export default function MaterialFormScreen() {
         {
           key: "v-legacy",
           color: existing.color ?? "",
+          colorNum: "",
           width: "",
           height: "",
           edgeSpace: "",
@@ -228,6 +320,7 @@ export default function MaterialFormScreen() {
               : "",
           attachmentId: existing.attachmentId ?? null,
           imageUri: resolveAttachmentUrl(existing.attachment),
+          componentSelections: {},
         },
       ]);
     }
@@ -252,6 +345,48 @@ export default function MaterialFormScreen() {
       totalWeight,
     };
   }, [variants]);
+
+  const handleSelectSlotAccessory = (slotKey: string, materialId: string) => {
+    const nextSlots = assemblySlots.map((s) =>
+      s.key === slotKey ? { ...s, materialId } : s,
+    );
+    setAssemblySlots(nextSlots);
+
+    setVariants((prev) =>
+      prev.map((v) => {
+        const nextSel = { ...v.componentSelections };
+        delete nextSel[slotKey];
+        return {
+          ...v,
+          componentSelections: nextSel,
+          color:
+            kind === "ACCESSORY_ASSEMBLY"
+              ? buildCombinedColorName(nextSlots, nextSel)
+              : v.color,
+        };
+      }),
+    );
+  };
+
+  const handleRemoveSlot = (slotKey: string) => {
+    const nextSlots = assemblySlots.filter((s) => s.key !== slotKey);
+    setAssemblySlots(nextSlots);
+
+    setVariants((prev) =>
+      prev.map((v) => {
+        const nextSel = { ...v.componentSelections };
+        delete nextSel[slotKey];
+        return {
+          ...v,
+          componentSelections: nextSel,
+          color:
+            kind === "ACCESSORY_ASSEMBLY"
+              ? buildCombinedColorName(nextSlots, nextSel)
+              : v.color,
+        };
+      }),
+    );
+  };
 
   const pickImage = async (idx: number, fromCamera: boolean) => {
     const perm = fromCamera
@@ -305,11 +440,13 @@ export default function MaterialFormScreen() {
     }
     const next = createEmptyVariant(`v-${Date.now()}`, {
       color: source.color,
+      colorNum: source.colorNum,
       edgeSpace: source.edgeSpace,
       unitCost: source.unitCost,
       attachmentId: source.attachmentId,
       imageUri: source.imageUri,
       rolls: [""],
+      componentSelections: { ...source.componentSelections },
     });
     setVariants((prev) => [
       ...prev.slice(0, idx + 1),
@@ -333,10 +470,40 @@ export default function MaterialFormScreen() {
       if (!cleanName) throw new Error("يرجى إدخال اسم المادة");
       if (!cleanUnit) throw new Error("يرجى اختيار وحدة القياس");
 
+      // Validate unique color numbers across all variants
+      const colorNumMap = new Map<string, number>();
+      const numOwnerMap = new Map<number, string>();
+
+      for (const v of variants) {
+        const cleanColor = v.color.trim();
+        if (!cleanColor) throw new Error("يرجى إدخال اسم لكل لون مضاف");
+
+        const cKey = cleanColor.toLowerCase();
+        const numVal = v.colorNum.trim() ? Math.round(Number(v.colorNum)) : 0;
+        if (!numVal || numVal <= 0) {
+          throw new Error(`يرجى إدخال رقم فريد للون "${cleanColor}"`);
+        }
+
+        const prevNum = colorNumMap.get(cKey);
+        if (prevNum !== undefined && prevNum !== numVal) {
+          throw new Error(`اللون "${cleanColor}" له أكثر من رقم لون مختلف`);
+        }
+        colorNumMap.set(cKey, numVal);
+
+        const owner = numOwnerMap.get(numVal);
+        if (owner && owner !== cKey) {
+          throw new Error(
+            `رقم اللون ${numVal} مكرر لأكثر من لون. يجب أن يكون رقم كل لون فريداً`,
+          );
+        }
+        numOwnerMap.set(numVal, cKey);
+      }
+
       const seen = new Set<string>();
       const preparedVariants: Array<{
         id?: string;
         color: string;
+        colorNum: number;
         width?: number | null;
         height?: number | null;
         edgeSpace?: number | null;
@@ -350,6 +517,11 @@ export default function MaterialFormScreen() {
       for (const v of variants) {
         const cleanColor = v.color.trim();
         if (!cleanColor) throw new Error("يرجى إدخال اسم لكل لون مضاف");
+
+        const numVal = v.colorNum.trim() ? Math.round(Number(v.colorNum)) : 0;
+        if (!numVal || numVal <= 0) {
+          throw new Error(`يرجى إدخال رقم فريد للون "${cleanColor}"`);
+        }
 
         const widthNum = v.width.trim() ? Number(v.width) : null;
         const heightNum = v.height.trim() ? Number(v.height) : null;
@@ -385,6 +557,7 @@ export default function MaterialFormScreen() {
         preparedVariants.push({
           ...(v.id ? { id: v.id } : {}),
           color: cleanColor,
+          colorNum: numVal,
           width: widthNum && widthNum > 0 ? widthNum : null,
           height: heightNum && heightNum > 0 ? heightNum : null,
           edgeSpace:
@@ -416,6 +589,73 @@ export default function MaterialFormScreen() {
             : 0
           : null;
 
+      let preparedComponents:
+        | Array<{
+            materialId: string;
+            variantId?: string | null;
+            color?: string | null;
+            quantity: number;
+            unit?: string | null;
+          }>
+        | undefined;
+
+      if (kind === "ACCESSORY_ASSEMBLY") {
+        const activeSlots = assemblySlots.filter((s) => Boolean(s.materialId));
+        if (activeSlots.length < 2) {
+          throw new Error("يجب اختيار إكسسوارين على الأقل للتركيب");
+        }
+
+        const aggMap = new Map<
+          string,
+          {
+            materialId: string;
+            variantId: string | null;
+            color: string;
+            quantity: number;
+            unit: string | null;
+          }
+        >();
+
+        for (let vIdx = 0; vIdx < variants.length; vIdx++) {
+          const v = variants[vIdx];
+          for (let sIdx = 0; sIdx < activeSlots.length; sIdx++) {
+            const slot = activeSlots[sIdx];
+            const mat = availableAccessories.find(
+              (m) => m.id === slot.materialId,
+            );
+            const sel = v.componentSelections?.[slot.key];
+
+            if (!sel?.color?.trim()) {
+              throw new Error(
+                `يرجى اختيار لون "${mat?.name ?? `إكسسوار #${sIdx + 1}`}" في اللون ${vIdx + 1}`,
+              );
+            }
+            const qtyNum = Number(sel.quantity);
+            if (!qtyNum || qtyNum <= 0) {
+              throw new Error(
+                `يرجى إدخال كمية "${mat?.name ?? `إكسسوار #${sIdx + 1}`}" في اللون ${vIdx + 1}`,
+              );
+            }
+
+            const key = `${slot.materialId}|${sel.variantId ?? sel.color.trim().toLowerCase()}`;
+            const prev = aggMap.get(key);
+            if (prev) {
+              prev.quantity = round3(prev.quantity + qtyNum);
+            } else {
+              aggMap.set(key, {
+                materialId: slot.materialId!,
+                variantId: sel.variantId ?? null,
+                color: sel.color.trim(),
+                quantity: round3(qtyNum),
+                unit: mat?.unit ?? null,
+              });
+            }
+          }
+        }
+
+        preparedComponents = [...aggMap.values()];
+      }
+
       if (isEdit && materialId) {
         return apiFetch<Material>(`/materials/${materialId}`, {
           method: "PATCH",
@@ -426,6 +666,7 @@ export default function MaterialFormScreen() {
             shrinkageWidthPct: shrinkW,
             shrinkageLengthPct: shrinkL,
             ...(kind === "FABRIC" ? { rolls: fabricRollSummary.rolls } : {}),
+            ...(preparedComponents ? { components: preparedComponents } : {}),
             supplier: supplier.trim() || null,
             note: note.trim() || null,
             variants: preparedVariants,
@@ -448,6 +689,7 @@ export default function MaterialFormScreen() {
                   : {}),
               }
             : {}),
+          ...(preparedComponents ? { components: preparedComponents } : {}),
           supplier: supplier.trim() || undefined,
           note: note.trim() || undefined,
           variants: preparedVariants,
@@ -534,7 +776,7 @@ export default function MaterialFormScreen() {
               style={styles.selectBtn}
               onPress={() => {
                 Keyboard.dismiss();
-                setPickerModal("kind");
+                setPickerModal({ type: "kind" });
               }}
             >
               <Text style={styles.selectText}>
@@ -554,7 +796,7 @@ export default function MaterialFormScreen() {
               style={styles.selectBtn}
               onPress={() => {
                 Keyboard.dismiss();
-                setPickerModal("unit");
+                setPickerModal({ type: "unit" });
               }}
             >
               <Text style={styles.selectText}>{unit}</Text>
@@ -604,7 +846,7 @@ export default function MaterialFormScreen() {
 
               {/* Calculated total across all color rolls */}
               <Text style={styles.helperHint}>
-                إجمالي القماش المحسوب من الأثواب:{" "}
+                اجمالي الوزن: {""}
                 {fabricRollSummary.totalWeight} {unit} (
                 {fabricRollSummary.rollCount} رول)
               </Text>
@@ -612,14 +854,85 @@ export default function MaterialFormScreen() {
           ) : null}
         </View>
 
+        {/* ── Participating accessories in assembly (before colors) ── */}
+        {kind === "ACCESSORY_ASSEMBLY" ? (
+          <View style={styles.card}>
+            <View style={styles.colorCardHeader}>
+              <Text style={styles.colorCardTitle}>
+                الإكسسوارات 
+              </Text>
+              <Pressable
+                style={styles.duplicateDimBtn}
+                onPress={() =>
+                  setAssemblySlots((prev) => [
+                    ...prev,
+                    createEmptySlot(`slot-${Date.now()}`),
+                  ])
+                }
+              >
+                <Ionicons name="add" size={14} color={colors.primary} />
+                <Text style={styles.duplicateDimBtnText}>إضافة</Text>
+              </Pressable>
+            </View>
+
+            {assemblySlots.map((slot, sIdx) => {
+              const chosenMat =
+                availableAccessories.find((m) => m.id === slot.materialId) ??
+                null;
+
+              return (
+                <View key={slot.key} style={styles.fieldBlock}>
+                  <View style={styles.colorCardHeader}>
+                    <Text style={styles.fieldLabel}>إكسسوار #{sIdx + 1}</Text>
+                    {assemblySlots.length > 2 ? (
+                      <Pressable
+                        style={styles.trashBtn}
+                        onPress={() => handleRemoveSlot(slot.key)}
+                      >
+                        <Ionicons
+                          name="trash-outline"
+                          size={15}
+                          color="#A90A0A"
+                        />
+                      </Pressable>
+                    ) : null}
+                  </View>
+
+                  <Pressable
+                    style={styles.selectBtn}
+                    onPress={() => {
+                      Keyboard.dismiss();
+                      setPickerModal({
+                        type: "assemblySlot",
+                        slotKey: slot.key,
+                      });
+                    }}
+                  >
+                    <Text style={styles.selectText}>
+                      {chosenMat ? chosenMat.name : "اختر الإكسسوار"}
+                    </Text>
+                    <Ionicons
+                      name="chevron-down"
+                      size={18}
+                      color={colors.textSecondary}
+                    />
+                  </Pressable>
+                </View>
+              );
+            })}
+          </View>
+        ) : null}
+
         {/* Section 2 Header: Colors, Dimensions & Rolls/Quantities */}
         <View style={styles.sectionHeader}>
           <View style={styles.sectionTitleRow}>
             <View style={styles.sectionAccentBar} />
             <Text style={styles.sectionTitle}>
               {kind === "FABRIC"
-                ? "الألوان والأبعاد والأثواب"
-                : "الألوان والكميات"}
+                ? "الألوان والأبعاد والرولات"
+                : kind === "ACCESSORY_ASSEMBLY"
+                  ? "الألوان الناتجة من التركيب"
+                  : "الألوان والكميات"}
             </Text>
           </View>
           <View style={styles.countPill}>
@@ -678,22 +991,141 @@ export default function MaterialFormScreen() {
                 </View>
               </View>
 
-              <View style={styles.fieldBlock}>
-                <Text style={styles.fieldLabel}>اسم اللون</Text>
-                <TextInput
-                  style={styles.compactInput}
-                  placeholder="مثال: أسود"
-                  placeholderTextColor={colors.placeholder}
-                  value={v.color}
-                  onChangeText={(txt) =>
-                    setVariants((prev) =>
-                      prev.map((item, i) =>
-                        i === idx ? { ...item, color: txt } : item,
-                      ),
-                    )
-                  }
-                />
+              <View style={styles.twoColRow}>
+                <View style={[styles.col, { flex: 2 }]}>
+                  <Text style={styles.fieldLabel}>اسم اللون</Text>
+                  <TextInput
+                    style={styles.compactInput}
+                    placeholder={
+                      kind === "ACCESSORY_ASSEMBLY"
+                        ? "يتكوّن تلقائياً من ألوان الإكسسوارات"
+                        : "مثال: أسود"
+                    }
+                    placeholderTextColor={colors.placeholder}
+                    value={v.color}
+                    editable={kind !== "ACCESSORY_ASSEMBLY"}
+                    onChangeText={(txt) =>
+                      setVariants((prev) =>
+                        prev.map((item, i) =>
+                          i === idx ? { ...item, color: txt } : item,
+                        ),
+                      )
+                    }
+                  />
+                </View>
+
+                <View style={styles.col}>
+                  <Text style={styles.fieldLabel}>رقم اللون</Text>
+                  <TextInput
+                    style={styles.compactInput}
+                    placeholder="1"
+                    placeholderTextColor={colors.placeholder}
+                    value={v.colorNum}
+                    onChangeText={(txt) =>
+                      setVariants((prev) =>
+                        prev.map((item, i) =>
+                          i === idx
+                            ? { ...item, colorNum: txt.replace(/[^0-9]/g, "") }
+                            : item,
+                        ),
+                      )
+                    }
+                    keyboardType="number-pad"
+                  />
+                </View>
               </View>
+
+              {/* ── Assembly per-color selections ── */}
+              {kind === "ACCESSORY_ASSEMBLY" ? (
+                <View style={styles.fieldBlock}>
+                  <Text style={styles.subSectionLabel}>
+                    ألوان وكميات الإكسسوارات لهذا اللون
+                  </Text>
+
+                  {assemblySlots.map((slot, sIdx) => {
+                    const mat =
+                      availableAccessories.find(
+                        (m) => m.id === slot.materialId,
+                      ) ?? null;
+                    const sel = v.componentSelections?.[slot.key];
+
+                    return (
+                      <View
+                        key={`${v.key}-${slot.key}`}
+                        style={styles.fieldBlock}
+                      >
+                        <Text style={styles.fieldLabel}>
+                          {mat ? mat.name : `إكسسوار #${sIdx + 1}`}
+                        </Text>
+
+                        <View style={styles.twoColRow}>
+                          <View style={[styles.col, { flex: 1.4 }]}>
+                            <Pressable
+                              style={styles.selectBtn}
+                              disabled={!mat}
+                              onPress={() => {
+                                Keyboard.dismiss();
+                                setPickerModal({
+                                  type: "variantCompColor",
+                                  variantIdx: idx,
+                                  slotKey: slot.key,
+                                });
+                              }}
+                            >
+                              <Text style={styles.selectText} numberOfLines={1}>
+                                {sel?.color || "اختر اللون"}
+                              </Text>
+                              <Ionicons
+                                name="chevron-down"
+                                size={16}
+                                color={colors.textSecondary}
+                              />
+                            </Pressable>
+                          </View>
+
+                          <View style={styles.col}>
+                            <TextInput
+                              style={styles.compactInput}
+                              placeholder={`الكمية (${mat?.unit ?? unit})`}
+                              placeholderTextColor={colors.placeholder}
+                              value={sel?.quantity ?? ""}
+                              editable={Boolean(mat)}
+                              onChangeText={(txt) => {
+                                const clean = sanitizeDecimal(txt);
+                                setVariants((prev) =>
+                                  prev.map((item, i) => {
+                                    if (i !== idx) return item;
+                                    const currentSelections =
+                                      item.componentSelections ?? {};
+                                    const prevSel = currentSelections[
+                                      slot.key
+                                    ] ?? {
+                                      variantId: null,
+                                      color: "",
+                                      quantity: "",
+                                    };
+                                    return {
+                                      ...item,
+                                      componentSelections: {
+                                        ...currentSelections,
+                                        [slot.key]: {
+                                          ...prevSel,
+                                          quantity: clean,
+                                        },
+                                      },
+                                    };
+                                  }),
+                                );
+                              }}
+                              keyboardType="decimal-pad"
+                            />
+                          </View>
+                        </View>
+                      </View>
+                    );
+                  })}
+                </View>
+              ) : null}
 
               {/* Dimensions, Piece Count & Edge Space for Fabric */}
               {kind === "FABRIC" ? (
@@ -788,11 +1220,11 @@ export default function MaterialFormScreen() {
                     </View>
                   </View>
 
-                  {/* Rolls for this color: user enters weight per roll, total is calculated */}
+                  {/* Rolls for this color */}
                   <View style={styles.fieldBlock}>
                     <View style={styles.colorCardHeader}>
                       <Text style={styles.fieldLabel}>
-                        أثواب اللون (وزن كل رول بـ {unit})
+                        رولات اللون (وزن كل رول بـ {unit})
                       </Text>
                       <Pressable
                         style={styles.duplicateDimBtn}
@@ -1057,7 +1489,7 @@ export default function MaterialFormScreen() {
         </View>
       ) : null}
 
-      {/* Kind / Unit Selector Modal */}
+      {/* Selector Modal (kind / unit / assemblySlot / variantCompColor) */}
       <Modal
         visible={pickerModal !== null}
         transparent
@@ -1070,10 +1502,16 @@ export default function MaterialFormScreen() {
         >
           <Pressable style={styles.modalCard} onPress={() => {}}>
             <Text style={styles.modalTitle}>
-              {pickerModal === "kind" ? "اختر نوع المادة" : "اختر وحدة القياس"}
+              {pickerModal?.type === "kind"
+                ? "اختر نوع المادة"
+                : pickerModal?.type === "unit"
+                  ? "اختر وحدة القياس"
+                  : pickerModal?.type === "assemblySlot"
+                    ? "اختر الإكسسوار"
+                    : "اختر اللون"}
             </Text>
 
-            {pickerModal === "kind"
+            {pickerModal?.type === "kind"
               ? KIND_OPTIONS.map((opt) => {
                   const active = kind === opt.value;
                   return (
@@ -1086,6 +1524,22 @@ export default function MaterialFormScreen() {
                       onPress={() => {
                         setKind(opt.value);
                         setUnit(UNIT_OPTIONS[opt.value][0]);
+                        if (opt.value === "ACCESSORY_ASSEMBLY") {
+                          setAssemblySlots((prev) =>
+                            prev.length >= 2
+                              ? prev
+                              : [
+                                  ...prev,
+                                  ...Array.from(
+                                    { length: 2 - prev.length },
+                                    (_, i) =>
+                                      createEmptySlot(
+                                        `slot-${Date.now()}-${i}`,
+                                      ),
+                                  ),
+                                ],
+                          );
+                        }
                         setPickerModal(null);
                       }}
                     >
@@ -1107,38 +1561,150 @@ export default function MaterialFormScreen() {
                     </Pressable>
                   );
                 })
-              : UNIT_OPTIONS[kind].map((u) => {
-                  const active = unit === u;
-                  return (
-                    <Pressable
-                      key={u}
-                      style={[
-                        styles.modalOption,
-                        active && styles.modalOptionActive,
-                      ]}
-                      onPress={() => {
-                        setUnit(u);
-                        setPickerModal(null);
-                      }}
-                    >
-                      <Text
+              : pickerModal?.type === "unit"
+                ? (UNIT_OPTIONS[kind] ?? UNIT_OPTIONS.FABRIC).map((u) => {
+                    const active = unit === u;
+                    return (
+                      <Pressable
+                        key={u}
                         style={[
-                          styles.modalOptionText,
-                          active && styles.modalOptionTextActive,
+                          styles.modalOption,
+                          active && styles.modalOptionActive,
                         ]}
+                        onPress={() => {
+                          setUnit(u);
+                          setPickerModal(null);
+                        }}
                       >
-                        {u}
-                      </Text>
-                      {active ? (
-                        <Ionicons
-                          name="checkmark"
-                          size={18}
-                          color={colors.primary}
-                        />
-                      ) : null}
-                    </Pressable>
-                  );
-                })}
+                        <Text
+                          style={[
+                            styles.modalOptionText,
+                            active && styles.modalOptionTextActive,
+                          ]}
+                        >
+                          {u}
+                        </Text>
+                        {active ? (
+                          <Ionicons
+                            name="checkmark"
+                            size={18}
+                            color={colors.primary}
+                          />
+                        ) : null}
+                      </Pressable>
+                    );
+                  })
+                : pickerModal?.type === "assemblySlot"
+                  ? availableAccessories.map((acc) => {
+                      const currentSlot = assemblySlots.find(
+                        (s) => s.key === pickerModal.slotKey,
+                      );
+                      const active = currentSlot?.materialId === acc.id;
+                      return (
+                        <Pressable
+                          key={acc.id}
+                          style={[
+                            styles.modalOption,
+                            active && styles.modalOptionActive,
+                          ]}
+                          onPress={() => {
+                            handleSelectSlotAccessory(
+                              pickerModal.slotKey,
+                              acc.id,
+                            );
+                            setPickerModal(null);
+                          }}
+                        >
+                          <Text
+                            style={[
+                              styles.modalOptionText,
+                              active && styles.modalOptionTextActive,
+                            ]}
+                          >
+                            {acc.name}
+                          </Text>
+                          {active ? (
+                            <Ionicons
+                              name="checkmark"
+                              size={18}
+                              color={colors.primary}
+                            />
+                          ) : null}
+                        </Pressable>
+                      );
+                    })
+                  : pickerModal?.type === "variantCompColor"
+                    ? (() => {
+                        const slot = assemblySlots.find(
+                          (s) => s.key === pickerModal.slotKey,
+                        );
+                        const mat = availableAccessories.find(
+                          (m) => m.id === slot?.materialId,
+                        );
+                        const targetVar = variants[pickerModal.variantIdx];
+                        const currentSel =
+                          targetVar?.componentSelections?.[pickerModal.slotKey];
+
+                        return (mat?.variants ?? []).map((vOpt) => {
+                          const active = currentSel?.variantId === vOpt.id;
+                          return (
+                            <Pressable
+                              key={vOpt.id}
+                              style={[
+                                styles.modalOption,
+                                active && styles.modalOptionActive,
+                              ]}
+                              onPress={() => {
+                                setVariants((prev) =>
+                                  prev.map((item, i) => {
+                                    if (i !== pickerModal.variantIdx)
+                                      return item;
+                                    const currentSelections =
+                                      item.componentSelections ?? {};
+                                    const nextSelections = {
+                                      ...currentSelections,
+                                      [pickerModal.slotKey]: {
+                                        variantId: vOpt.id,
+                                        color: vOpt.color,
+                                        quantity:
+                                          currentSelections[pickerModal.slotKey]
+                                            ?.quantity ?? "",
+                                      },
+                                    };
+                                    return {
+                                      ...item,
+                                      componentSelections: nextSelections,
+                                      color: buildCombinedColorName(
+                                        assemblySlots,
+                                        nextSelections,
+                                      ),
+                                    };
+                                  }),
+                                );
+                                setPickerModal(null);
+                              }}
+                            >
+                              <Text
+                                style={[
+                                  styles.modalOptionText,
+                                  active && styles.modalOptionTextActive,
+                                ]}
+                              >
+                                {vOpt.color} ({vOpt.currentStock}{" "}
+                                {mat?.unit ?? ""})
+                              </Text>
+                              {active ? (
+                                <Ionicons
+                                  name="checkmark"
+                                  size={18}
+                                  color={colors.primary}
+                                />
+                              ) : null}
+                            </Pressable>
+                          );
+                        });
+                      })()
+                    : null}
           </Pressable>
         </Pressable>
       </Modal>

@@ -388,6 +388,45 @@ export const styles = StyleSheet.create({
     fontSize: 12,
     color: "#1D4ED8",
     marginTop: 4,
+  },
+  // ── Accessory assembly components ────────────────────────
+  assemblySlotBox: {
+    backgroundColor: colors.rowFill,
+    borderWidth: 1,
+    borderColor: colors.rowStroke,
+    borderRadius: radius.md,
+    padding: 10,
+    gap: 8,
+  },
+  assemblyChipsRow: {
+    flexDirection: rtl.row,
+    flexWrap: "wrap",
+    gap: 6,
+  },
+  assemblyChip: {
+    minHeight: 32,
+    paddingVertical: 5,
+    paddingHorizontal: 10,
+    borderRadius: radius.sm,
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.rowStroke,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  assemblyChipActive: {
+    backgroundColor: colors.primary,
+    borderColor: colors.primary,
+  },
+  assemblyChipText: {
+    fontFamily: fonts.medium,
+    fontSize: 11,
+    lineHeight: 16,
+    color: colors.textPrimary,
     textAlign: "right",
+  },
+  assemblyChipTextActive: {
+    fontFamily: fonts.bold,
+    color: colors.onPrimary,
   },
 });

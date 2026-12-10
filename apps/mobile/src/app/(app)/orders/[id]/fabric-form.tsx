@@ -1159,7 +1159,7 @@ export default function FabricFormScreen() {
                     color={colors.primary}
                   />
                   <Text style={styles.shrinkagePillText}>
-                    أثواب القماش: {selectedWarehouseFabric.rolls.join(" + ")} ={" "}
+                    رولات القماش: {selectedWarehouseFabric.rolls.join(" + ")} ={" "}
                     {Math.round(
                       selectedWarehouseFabric.rolls.reduce(
                         (s, r) => s + (Number(r) || 0),
@@ -1249,7 +1249,7 @@ export default function FabricFormScreen() {
                             style={styles.variantStockMeta}
                             numberOfLines={2}
                           >
-                            الأثواب:{" "}
+                            الرولات:{" "}
                             {v.rolls
                               .map(
                                 (r) => `${r} ${selectedWarehouseFabric.unit}`,

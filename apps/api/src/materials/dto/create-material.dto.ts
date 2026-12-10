@@ -68,6 +68,12 @@ export class MaterialVariantInputDto {
   @IsNumber({}, { each: true })
   @Min(0, { each: true })
   rolls?: number[] | null;
+
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  colorNum?: number | null;
 }
 
 export class CreateMaterialDto {
@@ -134,4 +140,38 @@ export class CreateMaterialDto {
   @ValidateNested({ each: true })
   @Type(() => MaterialVariantInputDto)
   variants?: MaterialVariantInputDto[];
+
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  colorNum?: number | null;
+
+  @IsOptional()
+  @IsArray()
+  @ValidateNested({ each: true })
+  @Type(() => AssemblyComponentInputDto)
+  components?: AssemblyComponentInputDto[] | null;
+}
+
+export class AssemblyComponentInputDto {
+  @IsUUID('4')
+  materialId!: string;
+
+  @IsOptional()
+  @IsUUID('4')
+  variantId?: string | null;
+
+  @IsOptional()
+  @IsString()
+  color?: string | null;
+
+  @Type(() => Number)
+  @IsNumber()
+  @Min(0.001)
+  quantity!: number;
+
+  @IsOptional()
+  @IsString()
+  unit?: string | null;
 }

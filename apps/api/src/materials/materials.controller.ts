@@ -19,6 +19,7 @@ import { AddOrderMaterialDto } from './dto/add-order-material.dto';
 import { UpdateOrderMaterialDto } from './dto/update-order-material.dto';
 import { UpdateBreakdownLinkDto } from './dto/update-breakdown-link.dto';
 import { UpdateColorImageDto } from './dto/update-color-image.dto';
+import { CreateAccessoryPrepDto } from './dto/create-accessory-prep.dto';
 
 @Controller()
 export class MaterialsController {
@@ -126,5 +127,13 @@ export class MaterialsController {
     @Body() dto: UpdateColorImageDto,
   ) {
     return this.materials.updateColorImage(orderId, id, dto);
+  }
+
+  @Post('accessory-prep')
+  createAccessoryPrep(
+    @Body() dto: CreateAccessoryPrepDto,
+    @Req() req: { user: { id: string } },
+  ) {
+    return this.materials.createAccessoryPrep(dto, req.user.id);
   }
 }

@@ -13,7 +13,11 @@ async function bootstrap() {
   app.useStaticAssets(join(process.cwd(), 'uploads'), { prefix: '/uploads' });
   app.useLogger(app.get(Logger));
   app.set('trust proxy', 1); // one proxy hop: Caddy
-  app.use(helmet());
+  app.use(
+    helmet({
+      crossOriginResourcePolicy: { policy: 'cross-origin' },
+    }),
+  );
   app.enableShutdownHooks();
   app.useGlobalPipes(
     new ValidationPipe({

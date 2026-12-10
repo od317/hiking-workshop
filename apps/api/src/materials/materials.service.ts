@@ -18,6 +18,10 @@ import { AddOrderMaterialDto } from './dto/add-order-material.dto';
 import { UpdateOrderMaterialDto } from './dto/update-order-material.dto';
 import { UpdateBreakdownLinkDto } from './dto/update-breakdown-link.dto';
 import { UpdateColorImageDto } from './dto/update-color-image.dto';
+import {
+  AccessoryPrepStatus,
+  CreateAccessoryPrepDto,
+} from './dto/create-accessory-prep.dto';
 
 const LINE_ACTIVITY_COUNTS = {
   cuttingRecords: true,
@@ -65,6 +69,44 @@ export class MaterialsService {
       clothColors: result,
       clothColor: result[0] ?? null,
     };
+  }
+
+  private validateUniqueColorNumbers(
+    items: Array<{ color: string; colorNum?: number | null }>,
+  ): Map<string, number | null> {
+    const numByColor = new Map<string, number | null>();
+    const colorByNum = new Map<number, string>();
+
+    for (const item of items) {
+      const cleanColor = item.color.trim();
+      if (!cleanColor) continue;
+      const cKey = cleanColor.toLowerCase();
+
+      const rawNum =
+        item.colorNum != null && Number(item.colorNum) > 0
+          ? Math.round(Number(item.colorNum))
+          : null;
+
+      if (rawNum !== null) {
+        const existingColor = colorByNum.get(rawNum);
+        if (existingColor && existingColor !== cKey) {
+          throw new BadRequestException(
+            `رقم اللون (${rawNum}) مستخدم للون آخر مسبقاً. يجب أن يكون رقم كل لون فريداً`,
+          );
+        }
+        colorByNum.set(rawNum, cKey);
+      }
+
+      const prevForColor = numByColor.get(cKey);
+      if (prevForColor !== undefined && prevForColor !== rawNum) {
+        throw new BadRequestException(
+          `اللون "${cleanColor}" يجب أن يحمل نفس رقم اللون في جميع قياساته`,
+        );
+      }
+      numByColor.set(cKey, rawNum);
+    }
+
+    return numByColor;
   }
 
   private async syncOrderLinesFromFabrics(
@@ -154,6 +196,7 @@ export class MaterialsService {
     kind: MaterialKind,
     breakdowns?: Array<{
       color: string;
+      colorNum?: number | null;
       size?: string | null;
       clothColor?: string | null;
       clothColors?: string[] | null;
@@ -169,6 +212,9 @@ export class MaterialsService {
     }>,
   ) {
     if (!breakdowns?.length) return [];
+    if (kind === MaterialKind.FABRIC) {
+      this.validateUniqueColorNumbers(breakdowns);
+    }
     return breakdowns.map((b) => {
       const color = b.color.trim();
       const size = b.size?.trim() || null;
@@ -199,6 +245,10 @@ export class MaterialsService {
 
         return {
           color,
+          colorNum:
+            b.colorNum != null && Number(b.colorNum) > 0
+              ? Math.round(Number(b.colorNum))
+              : null,
           size,
           clothColor: null,
           qtyPerPiece: perPiece != null ? new Prisma.Decimal(perPiece) : null,
@@ -564,6 +614,8 @@ export class MaterialsService {
       });
 
       if (dto.variants?.length) {
+        this.validateUniqueColorNumbers(dto.variants);
+
         for (const v of dto.variants) {
           const variantRolls = this.normalizeRolls(v.rolls);
 
@@ -571,6 +623,10 @@ export class MaterialsService {
             data: {
               materialId: material.id,
               color: v.color.trim(),
+              colorNum:
+                v.colorNum != null && Number(v.colorNum) > 0
+                  ? Math.round(Number(v.colorNum))
+                  : null,
               unitCostMinor: v.unitCostMinor ?? null,
               attachmentId: v.attachmentId ?? null,
               width:
@@ -623,6 +679,81 @@ export class MaterialsService {
               type: StockMovementType.IN,
               quantity: new Prisma.Decimal(fallbackQty),
               note: 'رصيد افتتاحي',
+              createdById: userId,
+            },
+          });
+        }
+      }
+
+      // ⚡ ACCESSORY_ASSEMBLY: consume component stock for each color of the assembly
+      if (dto.kind === MaterialKind.ACCESSORY_ASSEMBLY) {
+        const comps = dto.components ?? [];
+        if (comps.length < 2) {
+          throw new BadRequestException(
+            'يجب اختيار إكسسوارين على الأقل لتركيب الإكسسوار',
+          );
+        }
+
+        // Determine how many assembly pieces this material represents
+        // (sum of all variant initialQty, or fallback initialQty)
+        const assemblyPieces = dto.variants?.length
+          ? dto.variants.reduce(
+              (sum, v) =>
+                sum +
+                (this.normalizeRolls(v.rolls)
+                  ? this.sumRolls(this.normalizeRolls(v.rolls))
+                  : Number(v.initialQty ?? 0)),
+              0,
+            )
+          : Number(dto.initialQty ?? 0);
+
+        const multiplier = assemblyPieces > 0 ? assemblyPieces : 1;
+
+        for (const comp of comps) {
+          const compMat = await tx.material.findFirst({
+            where: { id: comp.materialId, deletedAt: null },
+            include: { variants: { where: { deletedAt: null } } },
+          });
+          if (!compMat) {
+            throw new NotFoundException('Component accessory not found');
+          }
+
+          const matchedVariant =
+            (comp.variantId
+              ? compMat.variants.find((v) => v.id === comp.variantId)
+              : null) ??
+            (comp.color
+              ? compMat.variants.find(
+                  (v) =>
+                    v.color.trim().toLowerCase() ===
+                    comp.color!.trim().toLowerCase(),
+                )
+              : null) ??
+            null;
+
+          const agg = await tx.stockMovement.aggregate({
+            where: matchedVariant
+              ? { variantId: matchedVariant.id }
+              : { materialId: compMat.id },
+            _sum: { quantity: true },
+          });
+          const available = Number(agg._sum.quantity ?? 0);
+          const qty =
+            Math.round(Number(comp.quantity) * multiplier * 1000) / 1000;
+
+          if (available - qty < 0) {
+            throw new BadRequestException(
+              `الرصيد غير كافٍ للون/المادة "${compMat.name}". المتوفر: ${available} ${compMat.unit}`,
+            );
+          }
+
+          await tx.stockMovement.create({
+            data: {
+              materialId: compMat.id,
+              variantId: matchedVariant?.id ?? null,
+              type: StockMovementType.OUT,
+              quantity: new Prisma.Decimal(-qty),
+              note: `مستخدم في تركيب: ${material.name}`,
               createdById: userId,
             },
           });
@@ -988,6 +1119,8 @@ export class MaterialsService {
       });
 
       if (dto.variants !== undefined) {
+        this.validateUniqueColorNumbers(dto.variants);
+
         const keepIds = new Set<string>();
 
         for (const v of dto.variants) {
@@ -1005,6 +1138,10 @@ export class MaterialsService {
               where: { id: v.id },
               data: {
                 color: v.color.trim(),
+                colorNum:
+                  v.colorNum != null && Number(v.colorNum) > 0
+                    ? Math.round(Number(v.colorNum))
+                    : null,
                 unitCostMinor: v.unitCostMinor ?? null,
                 attachmentId: v.attachmentId ?? null,
                 width:
@@ -1054,6 +1191,10 @@ export class MaterialsService {
               data: {
                 materialId: id,
                 color: v.color.trim(),
+                colorNum:
+                  v.colorNum != null && Number(v.colorNum) > 0
+                    ? Math.round(Number(v.colorNum))
+                    : null,
                 unitCostMinor: v.unitCostMinor ?? null,
                 attachmentId: v.attachmentId ?? null,
                 width:
@@ -1860,6 +2001,84 @@ export class MaterialsService {
         where: { id: breakdownId },
         include: { attachment: true },
       });
+    });
+  }
+
+  async createAccessoryPrep(dto: CreateAccessoryPrepDto, userId: string) {
+    return this.prisma.$transaction(async (tx) => {
+      const cleanName = dto.name.trim();
+      const cleanUnit = dto.unit.trim();
+      const processLabel = dto.processName?.trim() || 'تجهيز إكسسوار';
+
+      let material = await tx.material.findFirst({
+        where: {
+          kind: MaterialKind.ACCESSORY,
+          name: { equals: cleanName, mode: 'insensitive' },
+          deletedAt: null,
+        },
+        include: { variants: { where: { deletedAt: null } } },
+      });
+
+      if (!material) {
+        material = await tx.material.create({
+          data: {
+            kind: MaterialKind.ACCESSORY,
+            name: cleanName,
+            unit: cleanUnit,
+            supplier: dto.supplier?.trim() || null,
+            note: dto.note?.trim() || null,
+            createdById: userId,
+          },
+          include: { variants: { where: { deletedAt: null } } },
+        });
+      }
+
+      let movedToWarehouseCount = 0;
+
+      for (const v of dto.variants) {
+        const cleanColor = v.color.trim();
+        let variant = material.variants.find(
+          (ev) => ev.color.trim().toLowerCase() === cleanColor.toLowerCase(),
+        );
+
+        if (!variant) {
+          variant = await tx.materialVariant.create({
+            data: {
+              materialId: material.id,
+              color: cleanColor,
+              unitCostMinor: v.unitCostMinor ?? null,
+              attachmentId: v.attachmentId ?? null,
+            },
+          });
+          material.variants.push(variant);
+        } else if (v.attachmentId && !variant.attachmentId) {
+          variant = await tx.materialVariant.update({
+            where: { id: variant.id },
+            data: { attachmentId: v.attachmentId },
+          });
+        }
+
+        // Only COMPLETED variants move into warehouse stock
+        if (v.status === AccessoryPrepStatus.COMPLETED && v.quantity > 0) {
+          movedToWarehouseCount += 1;
+          await tx.stockMovement.create({
+            data: {
+              materialId: material.id,
+              variantId: variant.id,
+              type: StockMovementType.IN,
+              quantity: new Prisma.Decimal(v.quantity),
+              note: `مكتمل من عملية (${processLabel})${dto.note?.trim() ? ` — ${dto.note.trim()}` : ''}`,
+              createdById: userId,
+            },
+          });
+        }
+      }
+
+      const updated = await this.findOneInTx(tx, material.id);
+      return {
+        material: updated,
+        movedToWarehouseCount,
+      };
     });
   }
 

@@ -75,4 +75,10 @@ export class OrderMaterialBreakdownItemDto {
   @IsInt()
   @Min(0)
   pieceCount?: number | null;
+
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  colorNum?: number | null;
 }

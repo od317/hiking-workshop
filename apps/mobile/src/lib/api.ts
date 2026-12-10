@@ -72,7 +72,7 @@ export interface OrderDetail extends OrderSummary {
   tracking?: OrderTracking;
 }
 
-export type MaterialKind = "FABRIC" | "ACCESSORY";
+export type MaterialKind = "FABRIC" | "ACCESSORY" | "ACCESSORY_ASSEMBLY";
 
 export interface Material {
   id: string;
@@ -81,6 +81,7 @@ export interface Material {
   color?: string | null;
   unit: string;
   rolls?: number[] | null;
+  components?: AssemblyComponent[] | null;
   unitCostMinor?: number | null;
   supplier?: string | null;
   attachmentId?: string | null;
@@ -235,6 +236,14 @@ export interface OrderFinance {
 export type AttachmentEntityType =
   "ORDER" | "PATTERN" | "SAMPLE" | "MATERIAL" | "ORDER_MATERIAL" | "ORDER_STEP";
 
+export interface AssemblyComponent {
+  materialId: string;
+  variantId?: string | null;
+  color?: string | null;
+  quantity: number;
+  unit?: string | null;
+}
+
 export interface Attachment {
   id: string;
   url: string; // e.g. "/uploads/<uuid>.jpg"
@@ -270,6 +279,7 @@ export interface Pattern {
 export interface OrderMaterialBreakdown {
   id: string;
   color: string;
+  colorNum?: number | null;
   size?: string | null;
   width?: number | string | null;
   height?: number | string | null;
@@ -316,6 +326,7 @@ export interface MaterialVariant {
   id: string;
   materialId: string;
   color: string;
+  colorNum?: number | null;
   width?: number | string | null;
   height?: number | string | null;
   edgeSpace?: number | string | null;

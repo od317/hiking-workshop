@@ -16,7 +16,9 @@ async function bootstrap() {
     app.useStaticAssets((0, path_1.join)(process.cwd(), 'uploads'), { prefix: '/uploads' });
     app.useLogger(app.get(nestjs_pino_1.Logger));
     app.set('trust proxy', 1);
-    app.use((0, helmet_1.default)());
+    app.use((0, helmet_1.default)({
+        crossOriginResourcePolicy: { policy: 'cross-origin' },
+    }));
     app.enableShutdownHooks();
     app.useGlobalPipes(new common_1.ValidationPipe({
         whitelist: true,

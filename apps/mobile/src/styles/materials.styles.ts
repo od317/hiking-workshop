@@ -6,7 +6,52 @@ export const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: "#F7F9FC",
   },
-
+  moreBtn: {
+    width: 30,
+    height: 30,
+    borderRadius: 8,
+    backgroundColor: "#F1F5F9",
+    borderWidth: 1,
+    borderColor: "#E3E8EF",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  menuBackdrop: {
+    flex: 1,
+    backgroundColor: "transparent",
+  },
+  menuPopover: {
+    position: "absolute",
+    width: 150,
+    backgroundColor: "#FFFFFF",
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: "#E3E8EF",
+    overflow: "hidden",
+    elevation: 6,
+    shadowColor: "#0F172A",
+    shadowOpacity: 0.12,
+    shadowRadius: 10,
+    shadowOffset: { width: 0, height: 4 },
+  },
+  menuItem: {
+    alignItems: "flex-start",
+    justifyContent: "flex-start",
+    paddingHorizontal: 10,
+    paddingVertical: 10,
+  },
+  menuItemPressed: {
+    backgroundColor: "#EFF6FF",
+  },
+  menuItemText: {
+    fontFamily: fonts.bold,
+    fontSize: 10.5,
+    color: "#334155",
+  },
+  menuDivider: {
+    height: 1,
+    backgroundColor: "#E3E8EF",
+  },
   // ── Top Header Bar ────────────────────────────────────────
   header: {
     backgroundColor: "#F7F9FC",
@@ -54,7 +99,7 @@ export const styles = StyleSheet.create({
     color: "#FFFFFF",
   },
 
-  // ── Search + filter chips ─────────────────────────────────
+  // ── Search + Filter Chips ─────────────────────────────────
   controlsWrap: {
     paddingHorizontal: 16,
     paddingTop: 10,
@@ -115,7 +160,7 @@ export const styles = StyleSheet.create({
     color: "#FFFFFF",
   },
 
-  // ── Material cards list ───────────────────────────────────
+  // ── Material Cards List ───────────────────────────────────
   listContent: {
     paddingHorizontal: 16,
     paddingTop: 4,
@@ -154,7 +199,7 @@ export const styles = StyleSheet.create({
     flex: 1,
     minWidth: 0,
     fontFamily: fonts.bold,
-    fontSize: 13,
+    fontSize: 13.5,
     lineHeight: 20,
     color: "#3A302A",
   },
@@ -183,12 +228,12 @@ export const styles = StyleSheet.create({
     flex: 1,
     minWidth: 0,
     fontFamily: fonts.regular,
-    fontSize: 10.5,
-    lineHeight: 16,
+    fontSize: 11,
+    lineHeight: 17,
     color: "#605850",
   },
 
-  // ── Variants box ──────────────────────────────────────────
+  // ── Grouped #DBEAFE Color Variants Box ────────────────────
   variantsBox: {
     backgroundColor: "#DBEAFE",
     borderRadius: 8,
@@ -197,15 +242,13 @@ export const styles = StyleSheet.create({
     overflow: "hidden",
   },
   variantItem: {
-    minHeight: 48,
     paddingHorizontal: 12,
-    paddingVertical: 9,
-    justifyContent: "center",
-    gap: 8,
+    paddingVertical: 10,
+    gap: 6,
   },
   variantItemDivider: {
     borderTopWidth: 1,
-    borderTopColor: "rgba(216, 208, 200, 0.4)",
+    borderTopColor: "rgba(216, 208, 200, 0.45)",
   },
   variantMainRow: {
     flexDirection: rtl.row,
@@ -222,32 +265,31 @@ export const styles = StyleSheet.create({
     gap: 8,
   },
   variantThumb: {
-    width: 32,
-    height: 32,
+    width: 36,
+    height: 36,
     flexShrink: 0,
     borderRadius: 6,
     backgroundColor: "#FFFFFF",
     borderWidth: 1,
     borderColor: "rgba(52, 125, 181, 0.22)",
-    padding: 1,
     alignItems: "center",
     justifyContent: "center",
     overflow: "hidden",
   },
   variantThumbImg: {
-    width: "100%",
-    height: "100%",
+    width: 34,
+    height: 34,
     borderRadius: 4,
   },
   variantNameCol: {
     flex: 1,
     minWidth: 0,
     alignItems: rtl.alignStart,
-    gap: 1,
+    gap: 2,
   },
   variantColor: {
     fontFamily: fonts.bold,
-    fontSize: 12,
+    fontSize: 12.5,
     lineHeight: 18,
     color: "#3A302A",
   },
@@ -255,88 +297,66 @@ export const styles = StyleSheet.create({
     flex: 1,
     minWidth: 0,
   },
+  variantMetaText: {
+    fontFamily: fonts.regular,
+    fontSize: 10.5,
+    lineHeight: 16,
+    color: "#605850",
+  },
   reservedLinkText: {
-    flexShrink: 1,
-    fontFamily: fonts.medium,
+    fontFamily: fonts.bold,
+    fontSize: 10.5,
+    lineHeight: 16,
+    color: "#1D4ED8",
+  },
+
+  // Clean roll chips row
+  rollsChipsRow: {
+    flexDirection: rtl.row,
+    flexWrap: "wrap",
+    alignItems: "center",
+    gap: 5,
+    paddingTop: 2,
+  },
+  rollChip: {
+    backgroundColor: "#FFFFFF",
+    borderWidth: 1,
+    borderColor: "rgba(29, 78, 216, 0.2)",
+    borderRadius: 6,
+    paddingHorizontal: 7,
+    paddingVertical: 2,
+  },
+  rollChipText: {
+    fontFamily: fonts.bold,
     fontSize: 10,
     lineHeight: 15,
-    color: "#1D4ED8",
+    color: "#334155",
   },
 
   variantLeftGroup: {
     flexDirection: "column",
     alignItems: "flex-end",
     flexShrink: 0,
-    gap: 1,
+    gap: 2,
   },
   variantQtyText: {
     fontFamily: fonts.bold,
-    fontSize: 11.5,
-    lineHeight: 17,
+    fontSize: 12,
+    lineHeight: 18,
     color: "#3A302A",
   },
   variantPriceText: {
     fontFamily: fonts.regular,
-    fontSize: 10,
-    lineHeight: 15,
+    fontSize: 10.5,
+    lineHeight: 16,
     color: "#605850",
   },
 
-  // ── Inline quick stock movement ───────────────────────────
-  moveRow: {
-    flexDirection: rtl.row,
-    alignItems: "center",
-    gap: 6,
-    paddingTop: 2,
-  },
-  moveInput: {
-    flex: 1,
-    minWidth: 0,
-    minHeight: 36,
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-    backgroundColor: "#FFFFFF",
-    borderWidth: 1,
-    borderColor: "rgba(52, 125, 181, 0.22)",
-    borderRadius: 6,
-    fontFamily: fonts.regular,
-    fontSize: 11.5,
-    color: "#3A302A",
-    textAlignVertical: "center",
-  },
-  moveInBtn: {
-    minHeight: 36,
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-    borderRadius: 6,
-    backgroundColor: "#16A34A",
-    alignItems: "center",
-    justifyContent: "center",
-    flexShrink: 0,
-  },
-  moveOutBtn: {
-    minHeight: 36,
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-    borderRadius: 6,
-    backgroundColor: "#DC2626",
-    alignItems: "center",
-    justifyContent: "center",
-    flexShrink: 0,
-  },
-  moveBtnText: {
-    fontFamily: fonts.bold,
-    fontSize: 10.5,
-    lineHeight: 16,
-    color: "#FFFFFF",
-  },
-
-  // ── Card footer ───────────────────────────────────────────
+  // ── Card Footer ───────────────────────────────────────────
   cardFooter: {
     flexDirection: rtl.row,
     alignItems: "center",
     justifyContent: "space-between",
-    flexWrap: "wrap",
     gap: 8,
     paddingTop: 2,
   },
@@ -348,9 +368,9 @@ export const styles = StyleSheet.create({
   },
   historyPillBtn: {
     flexShrink: 1,
-    minHeight: 26,
-    paddingVertical: 3,
-    paddingHorizontal: 9,
+    minHeight: 28,
+    paddingVertical: 4,
+    paddingHorizontal: 10,
     borderRadius: 6,
     backgroundColor: "#EFF6FF",
     borderWidth: 1,
@@ -362,13 +382,13 @@ export const styles = StyleSheet.create({
   historyPillText: {
     flexShrink: 1,
     fontFamily: fonts.medium,
-    fontSize: 10,
-    lineHeight: 15,
+    fontSize: 10.5,
+    lineHeight: 16,
     color: "#1D4ED8",
   },
   deleteIconBtn: {
-    width: 26,
-    height: 26,
+    width: 28,
+    height: 28,
     flexShrink: 0,
     borderRadius: 6,
     backgroundColor: "#FEE2E2",
@@ -376,19 +396,15 @@ export const styles = StyleSheet.create({
     justifyContent: "center",
   },
   editLinkBtn: {
-    display: "flex",
-    width: "100%",
-    flexShrink: 1,
     flexDirection: rtl.row,
     alignItems: "center",
-    justifyContent: "flex-end",
     gap: 3,
-    paddingVertical: 2,
+    paddingVertical: 4,
+    flexShrink: 0,
   },
   editLinkText: {
-    flexShrink: 1,
     fontFamily: fonts.bold,
-    fontSize: 11.5,
+    fontSize: 12,
     lineHeight: 18,
     color: "#1D4ED8",
   },

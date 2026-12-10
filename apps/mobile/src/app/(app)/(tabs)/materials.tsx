@@ -1,9 +1,10 @@
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
   FlatList,
   Image,
+  Modal,
   Pressable,
   RefreshControl,
   ScrollView,
@@ -14,6 +15,7 @@ import {
 import { useRouter } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { MaterialActivityModal } from "@/components/material-activity-modal";
 import { Material, MaterialKind } from "@/lib/api";
@@ -23,6 +25,7 @@ import { styles } from "@/styles/materials.styles";
 const KIND_PILL_LABELS: Record<MaterialKind, string> = {
   FABRIC: "قماش",
   ACCESSORY: "إكسسوار",
+  ACCESSORY_ASSEMBLY: "تركيب إكسسوار",
 };
 
 type FilterKey =
@@ -34,25 +37,47 @@ const FILTER_TABS: Array<{
   kind?: MaterialKind;
   keyword?: string;
 }> = [
-  { key: "ALL", label: "الكل" },
   { key: "FABRIC", label: "أقمشة", kind: "FABRIC" },
   { key: "ACCESSORY", label: "إكسسوارات", kind: "ACCESSORY" },
-  { key: "THREADS", label: "خيوط", kind: "ACCESSORY", keyword: "خيط" },
-  { key: "BUTTONS", label: "أزرار", kind: "ACCESSORY", keyword: "زر" },
-  { key: "NEEDLES", label: "إبر", kind: "ACCESSORY", keyword: "إبر" },
 ];
 
-function resolveImg(att?: { url?: string; key?: string } | null) {
-  if (!att) return null;
-  if (att.url) {
-    return att.url.startsWith("http") ? att.url : `${API_URL}${att.url}`;
-  }
-  return att.key ? `${API_URL}/uploads/${att.key}` : null;
+function resolveUrl(url: string) {
+  return url.startsWith("http") ? url : `${API_URL}${url}`;
 }
+
+function resolveImg(
+  att?: { id?: string; url?: string | null; key?: string | null } | null,
+) {
+  if (!att) return null;
+  if (att.url) return resolveUrl(att.url);
+  if (att.key)
+    return resolveUrl(`/uploads/${att.key.replace(/^\/?uploads\//, "")}`);
+  if (att.id) return resolveUrl(`/attachments/${att.id}/file`);
+  return null;
+}
+
+const round3 = (n: number) => Math.round(n * 1000) / 1000;
 
 export default function MaterialsTab() {
   const router = useRouter();
   const qc = useQueryClient();
+  const insets = useSafeAreaInsets();
+
+  const moreBtnRef = useRef<View>(null);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [menuTop, setMenuTop] = useState(120);
+
+  const openMoreMenu = () => {
+    if (moreBtnRef.current?.measureInWindow) {
+      moreBtnRef.current.measureInWindow((_x, y, _width, height) => {
+        setMenuTop(y + height + 6);
+        setMenuOpen(true);
+      });
+    } else {
+      setMenuTop(insets.top + 56);
+      setMenuOpen(true);
+    }
+  };
 
   const [activityTarget, setActivityTarget] = useState<{
     materialId: string;
@@ -63,8 +88,6 @@ export default function MaterialsTab() {
 
   const [filterKey, setFilterKey] = useState<FilterKey>("ALL");
   const [search, setSearch] = useState("");
-  const [activeMoveKey, setActiveMoveKey] = useState<string | null>(null);
-  const [moveQty, setMoveQty] = useState("");
 
   const activeTab =
     FILTER_TABS.find((t) => t.key === filterKey) ?? FILTER_TABS[0];
@@ -87,39 +110,13 @@ export default function MaterialsTab() {
     return list.filter((m) => m.name.toLowerCase().includes(kw));
   }, [data, activeTab.keyword]);
 
-  const recordMovement = useMutation({
-    mutationFn: (vars: {
-      materialId: string;
-      variantId?: string;
-      type: "IN" | "OUT";
-      quantity: number;
-    }) =>
-      apiFetch(`/materials/${vars.materialId}/movements`, {
-        method: "POST",
-        body: {
-          type: vars.type,
-          quantity: vars.quantity,
-          ...(vars.variantId ? { variantId: vars.variantId } : {}),
-        },
-      }),
-    onSuccess: () => {
-      setMoveQty("");
-      setActiveMoveKey(null);
-      qc.invalidateQueries({ queryKey: ["materials"] });
-      qc.invalidateQueries({ queryKey: ["material-activity"] });
-    },
-    onError: (err) => {
-      Alert.alert(
-        "تعذر تحديث المخزون",
-        err instanceof ApiError ? err.message : "حدث خطأ",
-      );
-    },
-  });
-
   const deleteMaterial = useMutation({
     mutationFn: (id: string) =>
       apiFetch(`/materials/${id}`, { method: "DELETE" }),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ["materials"] }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["materials"] });
+      qc.invalidateQueries({ queryKey: ["material-activity"] });
+    },
     onError: (err) =>
       Alert.alert("خطأ", err instanceof ApiError ? err.message : "تعذر الحذف"),
   });
@@ -141,12 +138,11 @@ export default function MaterialsTab() {
       <View style={styles.header}>
         <Text style={styles.screenTitle}>المخزون</Text>
 
-        <Pressable
-          style={styles.addBtn}
-          onPress={() => router.push("/material-form" as any)}
-        >
-          <Text style={styles.addBtnText}>إضافة مادة</Text>
-        </Pressable>
+        <View ref={moreBtnRef} collapsable={false}>
+          <Pressable style={styles.moreBtn} onPress={openMoreMenu}>
+            <Ionicons name="ellipsis-vertical" size={16} color="#334155" />
+          </Pressable>
+        </View>
       </View>
 
       {/* Search & Filter Chips */}
@@ -210,21 +206,16 @@ export default function MaterialsTab() {
           }
           renderItem={({ item }) => {
             const variants = item.variants ?? [];
-            const legacyKey = `mat:${item.id}`;
-            const legacyOpen = activeMoveKey === legacyKey;
-            const totalReserved = variants.reduce(
-              (sum, v) => sum + (v.reservedTotalQty ?? 0),
-              0,
+            const totalReserved = round3(
+              variants.reduce((sum, v) => sum + (v.reservedTotalQty ?? 0), 0),
             );
-            const totalCut =
-              Math.round(
-                variants.reduce((sum, v) => sum + (v.cutTotalQty ?? 0), 0) *
-                  1000,
-              ) / 1000;
+            const totalCut = round3(
+              variants.reduce((sum, v) => sum + (v.cutTotalQty ?? 0), 0),
+            );
 
             return (
               <View style={styles.card}>
-                {/* Card Header: Title + Kind Pill on Row 1, Supplier on Row 2 */}
+                {/* Card Header */}
                 <View style={styles.cardHeaderGroup}>
                   <View style={styles.cardHeadRow}>
                     <Text style={styles.cardTitle} numberOfLines={1}>
@@ -248,34 +239,16 @@ export default function MaterialsTab() {
                       المورد: {item.supplier?.trim() || "غير محدد"}
                     </Text>
                   </View>
-
-                  {Array.isArray(item.rolls) && item.rolls.length > 0 ? (
-                    <View style={styles.supplierRow}>
-                      <Ionicons
-                        name="layers-outline"
-                        size={13}
-                        color="#9A9088"
-                      />
-                      <Text style={styles.supplierText} numberOfLines={1}>
-                        أثواب القماش: {item.rolls.join(" + ")} ={" "}
-                        {Math.round(
-                          item.rolls.reduce((s, r) => s + (Number(r) || 0), 0) *
-                            1000,
-                        ) / 1000}{" "}
-                        {item.unit} ({item.rolls.length} رول)
-                      </Text>
-                    </View>
-                  ) : null}
                 </View>
 
                 {/* Grouped #DBEAFE Color Variants Container */}
                 {variants.length > 0 ? (
                   <View style={styles.variantsBox}>
                     {variants.map((v, idx) => {
-                      const rowKey = `var:${v.id}`;
-                      const isOpen = activeMoveKey === rowKey;
-                      const thumb = resolveImg(v.attachment);
+                      const thumb = resolveImg(v.attachment ?? item.attachment);
                       const reservedOrders = v.reservedOrderCount ?? 0;
+                      const reservedQty = round3(v.reservedTotalQty ?? 0);
+                      const cutQty = round3(v.cutTotalQty ?? 0);
 
                       const dimPart =
                         v.height != null || v.width != null
@@ -284,34 +257,29 @@ export default function MaterialsTab() {
                       const metaParts = [
                         dimPart,
                         v.pieceCount != null ? `${v.pieceCount} قطع` : null,
-                        v.edgeSpace != null ? `طرف: ${v.edgeSpace}` : null,
                       ].filter(Boolean);
 
-                      const hasRolls =
-                        Array.isArray(v.rolls) && v.rolls.length > 0;
-                      const rollsSum = hasRolls
-                        ? Math.round(
-                            v.rolls.reduce((s, r) => s + (Number(r) || 0), 0) *
-                              1000,
-                          ) / 1000
-                        : 0;
+                      const vRolls = Array.isArray(v.rolls)
+                        ? v.rolls.filter((r) => Number(r) > 0)
+                        : [];
 
                       return (
-                        <View
+                        <Pressable
                           key={v.id}
                           style={[
                             styles.variantItem,
                             idx > 0 && styles.variantItemDivider,
                           ]}
+                          onPress={() =>
+                            setActivityTarget({
+                              materialId: item.id,
+                              materialName: item.name,
+                              variantId: v.id,
+                              variantColor: v.color,
+                            })
+                          }
                         >
-                          <Pressable
-                            style={styles.variantMainRow}
-                            onPress={() => {
-                              setMoveQty("");
-                              setActiveMoveKey(isOpen ? null : rowKey);
-                            }}
-                          >
-                            {/* Far Right: 34x34 Framed Photo + Color Name (+ Reservation link) */}
+                          <View style={styles.variantMainRow}>
                             <View style={styles.variantRightGroup}>
                               <View style={styles.variantThumb}>
                                 {thumb ? (
@@ -333,61 +301,37 @@ export default function MaterialsTab() {
                                   style={styles.variantColor}
                                   numberOfLines={1}
                                 >
+                                  {v.colorNum != null
+                                    ? `#${v.colorNum} — `
+                                    : ""}
                                   {v.color}
                                 </Text>
 
                                 {metaParts.length > 0 ? (
                                   <Text
-                                    style={styles.variantPriceText}
+                                    style={styles.variantMetaText}
                                     numberOfLines={1}
                                   >
                                     {metaParts.join(" • ")}
                                   </Text>
                                 ) : null}
 
-                                {hasRolls ? (
+                                {reservedOrders > 0 || cutQty > 0 ? (
                                   <Text
-                                    style={styles.variantPriceText}
-                                    numberOfLines={2}
+                                    style={styles.reservedLinkText}
+                                    numberOfLines={1}
                                   >
-                                    الأثواب:{" "}
-                                    {v.rolls
-                                      .map((r) => `${r} ${item.unit}`)
-                                      .join("، ")}{" "}
-                                    • المجموع: {rollsSum} {item.unit}
+                                    {reservedOrders > 0
+                                      ? `محجوز: ${reservedQty} ${item.unit}`
+                                      : ""}
+                                    {cutQty > 0
+                                      ? `${reservedOrders > 0 ? " • " : ""}مقصوص: ${cutQty} ${item.unit}`
+                                      : ""}
                                   </Text>
-                                ) : null}
-
-                                {reservedOrders > 0 ||
-                                (v.cutTotalQty ?? 0) > 0 ? (
-                                  <Pressable
-                                    hitSlop={4}
-                                    onPress={() =>
-                                      setActivityTarget({
-                                        materialId: item.id,
-                                        materialName: item.name,
-                                        variantId: v.id,
-                                        variantColor: v.color,
-                                      })
-                                    }
-                                  >
-                                    <Text
-                                      style={styles.reservedLinkText}
-                                      numberOfLines={2}
-                                    >
-                                      {reservedOrders > 0
-                                        ? `محجوز: ${reservedOrders} طلب (${v.reservedTotalQty ?? 0} ${item.unit})`
-                                        : ""}
-                                      {(v.cutTotalQty ?? 0) > 0
-                                        ? `${reservedOrders > 0 ? " • " : ""}مقصوص: ${v.cutTotalQty} ${item.unit}`
-                                        : ""}
-                                    </Text>
-                                  </Pressable>
                                 ) : null}
                               </View>
                             </View>
 
-                            {/* Far Left: "120 متر" + "18$ / متر" horizontally */}
                             <View style={styles.variantLeftGroup}>
                               <Text
                                 style={styles.variantQtyText}
@@ -405,66 +349,38 @@ export default function MaterialsTab() {
                                 </Text>
                               ) : null}
                             </View>
-                          </Pressable>
+                          </View>
 
-                          {isOpen ? (
-                            <View style={styles.moveRow}>
-                              <TextInput
-                                style={styles.moveInput}
-                                placeholder={`الكمية (${item.unit})`}
-                                placeholderTextColor="#9A9088"
-                                value={moveQty}
-                                onChangeText={setMoveQty}
-                                keyboardType="decimal-pad"
-                              />
-                              <Pressable
-                                style={styles.moveInBtn}
-                                disabled={
-                                  !Number(moveQty) || recordMovement.isPending
-                                }
-                                onPress={() =>
-                                  recordMovement.mutate({
-                                    materialId: item.id,
-                                    variantId: v.id,
-                                    type: "IN",
-                                    quantity: Number(moveQty),
-                                  })
-                                }
-                              >
-                                <Text style={styles.moveBtnText}>+ إدخال</Text>
-                              </Pressable>
-                              <Pressable
-                                style={styles.moveOutBtn}
-                                disabled={
-                                  !Number(moveQty) || recordMovement.isPending
-                                }
-                                onPress={() =>
-                                  recordMovement.mutate({
-                                    materialId: item.id,
-                                    variantId: v.id,
-                                    type: "OUT",
-                                    quantity: Number(moveQty),
-                                  })
-                                }
-                              >
-                                <Text style={styles.moveBtnText}>- إخراج</Text>
-                              </Pressable>
+                          {vRolls.length > 0 ? (
+                            <View style={styles.rollsChipsRow}>
+                              {vRolls.map((r, rIdx) => (
+                                <View
+                                  key={`${v.id}-r-${rIdx}`}
+                                  style={styles.rollChip}
+                                >
+                                  <Text style={styles.rollChipText}>
+                                    رول {rIdx + 1}: {r} {item.unit}
+                                  </Text>
+                                </View>
+                              ))}
                             </View>
                           ) : null}
-                        </View>
+                        </Pressable>
                       );
                     })}
                   </View>
                 ) : (
                   <View style={styles.variantsBox}>
-                    <View style={styles.variantItem}>
-                      <Pressable
-                        style={styles.variantMainRow}
-                        onPress={() => {
-                          setMoveQty("");
-                          setActiveMoveKey(legacyOpen ? null : legacyKey);
-                        }}
-                      >
+                    <Pressable
+                      style={styles.variantItem}
+                      onPress={() =>
+                        setActivityTarget({
+                          materialId: item.id,
+                          materialName: item.name,
+                        })
+                      }
+                    >
+                      <View style={styles.variantMainRow}>
                         <Text
                           style={[
                             styles.variantColor,
@@ -485,55 +401,12 @@ export default function MaterialsTab() {
                             </Text>
                           ) : null}
                         </View>
-                      </Pressable>
-
-                      {legacyOpen ? (
-                        <View style={styles.moveRow}>
-                          <TextInput
-                            style={styles.moveInput}
-                            placeholder={`الكمية (${item.unit})`}
-                            placeholderTextColor="#9A9088"
-                            value={moveQty}
-                            onChangeText={setMoveQty}
-                            keyboardType="decimal-pad"
-                          />
-                          <Pressable
-                            style={styles.moveInBtn}
-                            disabled={
-                              !Number(moveQty) || recordMovement.isPending
-                            }
-                            onPress={() =>
-                              recordMovement.mutate({
-                                materialId: item.id,
-                                type: "IN",
-                                quantity: Number(moveQty),
-                              })
-                            }
-                          >
-                            <Text style={styles.moveBtnText}>+ إدخال</Text>
-                          </Pressable>
-                          <Pressable
-                            style={styles.moveOutBtn}
-                            disabled={
-                              !Number(moveQty) || recordMovement.isPending
-                            }
-                            onPress={() =>
-                              recordMovement.mutate({
-                                materialId: item.id,
-                                type: "OUT",
-                                quantity: Number(moveQty),
-                              })
-                            }
-                          >
-                            <Text style={styles.moveBtnText}>- إخراج</Text>
-                          </Pressable>
-                        </View>
-                      ) : null}
-                    </View>
+                      </View>
+                    </Pressable>
                   </View>
                 )}
 
-                {/* Card Footer: Right = History/Delete, Left = "< تعديل الكميات والأسعار" */}
+                {/* Card Footer */}
                 <View style={styles.cardFooter}>
                   <View style={styles.footerRightGroup}>
                     <Pressable
@@ -546,7 +419,7 @@ export default function MaterialsTab() {
                       }
                     >
                       <Ionicons name="time-outline" size={13} color="#1D4ED8" />
-                      <Text style={styles.historyPillText}>
+                      <Text style={styles.historyPillText} numberOfLines={1}>
                         {totalReserved > 0 || totalCut > 0
                           ? `محجوز (${totalReserved} ${item.unit})${
                               totalCut > 0
@@ -598,6 +471,49 @@ export default function MaterialsTab() {
         variantColor={activityTarget?.variantColor ?? null}
         onClose={() => setActivityTarget(null)}
       />
+
+      {/* Anchored 3-Dots Dropdown Popover */}
+      <Modal
+        visible={menuOpen}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setMenuOpen(false)}
+      >
+        <Pressable
+          style={styles.menuBackdrop}
+          onPress={() => setMenuOpen(false)}
+        >
+          <View style={[styles.menuPopover, { top: menuTop, right: 16 }]}>
+            <Pressable
+              style={({ pressed }) => [
+                styles.menuItem,
+                pressed && styles.menuItemPressed,
+              ]}
+              onPress={() => {
+                setMenuOpen(false);
+                router.push("/material-form" as any);
+              }}
+            >
+              <Text style={styles.menuItemText}>إضافة مادة</Text>
+            </Pressable>
+
+            <View style={styles.menuDivider} />
+
+            <Pressable
+              style={({ pressed }) => [
+                styles.menuItem,
+                pressed && styles.menuItemPressed,
+              ]}
+              onPress={() => {
+                setMenuOpen(false);
+                router.push("/accessory-prep-form" as any);
+              }}
+            >
+              <Text style={styles.menuItemText}>تجهيز الاكسسوار</Text>
+            </Pressable>
+          </View>
+        </Pressable>
+      </Modal>
     </View>
   );
 }

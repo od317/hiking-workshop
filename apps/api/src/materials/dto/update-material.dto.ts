@@ -11,7 +11,10 @@ import {
   MinLength,
   ValidateNested,
 } from 'class-validator';
-import { MaterialVariantInputDto } from './create-material.dto';
+import {
+  AssemblyComponentInputDto,
+  MaterialVariantInputDto,
+} from './create-material.dto';
 
 export class UpdateMaterialDto {
   @IsOptional()
@@ -65,4 +68,10 @@ export class UpdateMaterialDto {
   @ValidateNested({ each: true })
   @Type(() => MaterialVariantInputDto)
   variants?: MaterialVariantInputDto[];
+
+  @IsOptional()
+  @IsArray()
+  @ValidateNested({ each: true })
+  @Type(() => AssemblyComponentInputDto)
+  components?: AssemblyComponentInputDto[] | null;
 }
