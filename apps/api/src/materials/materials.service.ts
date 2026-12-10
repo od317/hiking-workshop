@@ -22,7 +22,7 @@ import {
   AccessoryPrepStatus,
   CreateAccessoryPrepDto,
 } from './dto/create-accessory-prep.dto';
-
+import { CreateMaterialAdjustmentDto } from './dto/create-adjustment.dto';
 const LINE_ACTIVITY_COUNTS = {
   cuttingRecords: true,
   holds: true,
@@ -352,6 +352,50 @@ export class MaterialsService {
       Math.round(rolls.reduce((acc, r) => acc + Number(r || 0), 0) * 1000) /
       1000
     );
+  }
+
+  private isWeightUnit(unit: string) {
+    const u = unit.trim().toLowerCase();
+    return u === 'كغ' || u === 'كيلو' || u === 'kg';
+  }
+
+  private isMeterUnit(unit: string) {
+    const u = unit.trim().toLowerCase();
+    return u === 'متر' || u === 'م' || u === 'm';
+  }
+
+  private deriveVariantSnapshot(
+    variant: {
+      rolls: Prisma.JsonValue | null;
+      rollsCount: Prisma.Decimal | null;
+      meters: Prisma.Decimal | null;
+      weight: Prisma.Decimal | null;
+    },
+    unit: string,
+    currentStock: number,
+  ) {
+    const rollsArr = Array.isArray(variant.rolls)
+      ? (variant.rolls as number[]).filter((r) => Number(r) > 0)
+      : [];
+
+    const rollsCount =
+      variant.rollsCount != null ? Number(variant.rollsCount) : rollsArr.length;
+
+    const weight =
+      variant.weight != null
+        ? Number(variant.weight)
+        : this.isWeightUnit(unit)
+          ? currentStock
+          : null;
+
+    const meters =
+      variant.meters != null
+        ? Number(variant.meters)
+        : this.isMeterUnit(unit)
+          ? currentStock
+          : null;
+
+    return { rollsCount, meters, weight };
   }
 
   private async recalculateOrderAccessories(
@@ -881,6 +925,35 @@ export class MaterialsService {
 
     const allVariantIds = materials.flatMap((m) => m.variants.map((v) => v.id));
 
+    // Right after computing allVariantIds in findAll():
+    const firstAdjByVariant = new Map<
+      string,
+      {
+        rollsCountBefore: Prisma.Decimal | null;
+        metersBefore: Prisma.Decimal | null;
+        weightBefore: Prisma.Decimal | null;
+      }
+    >();
+
+    if (allVariantIds.length > 0) {
+      const adjs = await this.prisma.materialAdjustment.findMany({
+        where: { variantId: { in: allVariantIds } },
+        select: {
+          variantId: true,
+          rollsCountBefore: true,
+          metersBefore: true,
+          weightBefore: true,
+        },
+        orderBy: { createdAt: 'asc' },
+      });
+
+      for (const a of adjs) {
+        if (!firstAdjByVariant.has(a.variantId)) {
+          firstAdjByVariant.set(a.variantId, a);
+        }
+      }
+    }
+
     const activeBreakdowns = await this.prisma.orderMaterialBreakdown.findMany({
       where: {
         orderMaterial: {
@@ -1056,14 +1129,40 @@ export class MaterialsService {
       ...m,
       attachment: this.withAttachmentUrl(m.attachment),
       currentStock: stockMap.get(m.id) ?? 0,
-      variants: m.variants.map((v) => ({
-        ...v,
-        attachment: this.withAttachmentUrl(v.attachment),
-        currentStock: varStockMap.get(v.id) ?? 0,
-        reservedOrderCount: varOrdersMap.get(v.id)?.size ?? 0,
-        reservedTotalQty: varReservedMap.get(v.id) ?? 0,
-        cutTotalQty: varCutMap.get(v.id) ?? 0,
-      })),
+      variants: m.variants.map((v) => {
+        const currentStock = varStockMap.get(v.id) ?? 0;
+        const currentSnap = this.deriveVariantSnapshot(v, m.unit, currentStock);
+        const firstAdj = firstAdjByVariant.get(v.id);
+
+        const originalRollsCount = firstAdj
+          ? Number(firstAdj.rollsCountBefore ?? currentSnap.rollsCount)
+          : currentSnap.rollsCount;
+        const originalMeters = firstAdj
+          ? firstAdj.metersBefore != null
+            ? Number(firstAdj.metersBefore)
+            : null
+          : currentSnap.meters;
+        const originalWeight = firstAdj
+          ? firstAdj.weightBefore != null
+            ? Number(firstAdj.weightBefore)
+            : null
+          : currentSnap.weight;
+
+        return {
+          ...v,
+          attachment: this.withAttachmentUrl(v.attachment),
+          currentStock,
+          reservedOrderCount: varOrdersMap.get(v.id)?.size ?? 0,
+          reservedTotalQty: varReservedMap.get(v.id) ?? 0,
+          cutTotalQty: varCutMap.get(v.id) ?? 0,
+          originalRollsCount,
+          originalMeters,
+          originalWeight,
+          currentRollsCount: currentSnap.rollsCount,
+          currentMeters: currentSnap.meters,
+          currentWeight: currentSnap.weight,
+        };
+      }),
     }));
   }
 
@@ -1328,6 +1427,145 @@ export class MaterialsService {
     });
   }
 
+  async createAdjustment(
+    materialId: string,
+    variantId: string,
+    dto: CreateMaterialAdjustmentDto,
+    userId: string,
+  ) {
+    const hasChange =
+      dto.rollsDelta !== undefined ||
+      dto.rollsCountAfter !== undefined ||
+      dto.metersAfter !== undefined ||
+      dto.weightAfter !== undefined;
+
+    if (!hasChange) {
+      throw new BadRequestException(
+        'يرجى إدخال قيمة واحدة على الأقل للتسوية (رولات، أمتار، أو وزن)',
+      );
+    }
+
+    const round3 = (n: number) => Math.round(n * 1000) / 1000;
+
+    return this.prisma.$transaction(async (tx) => {
+      const material = await tx.material.findFirst({
+        where: { id: materialId, deletedAt: null },
+        select: { id: true, name: true, unit: true },
+      });
+      if (!material) throw new NotFoundException('Material not found');
+
+      const variant = await tx.materialVariant.findFirst({
+        where: { id: variantId, materialId, deletedAt: null },
+      });
+      if (!variant) throw new NotFoundException('Material color not found');
+
+      const stockAgg = await tx.stockMovement.aggregate({
+        where: { variantId },
+        _sum: { quantity: true },
+      });
+      const currentStock = round3(Number(stockAgg._sum.quantity ?? 0));
+
+      const before = this.deriveVariantSnapshot(
+        variant,
+        material.unit,
+        currentStock,
+      );
+
+      let rollsCountAfter = before.rollsCount;
+      let rollsDelta: number | null = null;
+
+      if (dto.rollsDelta !== undefined) {
+        rollsDelta = round3(dto.rollsDelta);
+        rollsCountAfter = Math.max(0, round3(before.rollsCount + rollsDelta));
+      } else if (dto.rollsCountAfter !== undefined) {
+        rollsCountAfter = Math.max(0, round3(dto.rollsCountAfter));
+        rollsDelta = round3(rollsCountAfter - before.rollsCount);
+      }
+
+      const metersAfter =
+        dto.metersAfter !== undefined
+          ? Math.max(0, round3(dto.metersAfter))
+          : before.meters;
+
+      const weightAfter =
+        dto.weightAfter !== undefined
+          ? Math.max(0, round3(dto.weightAfter))
+          : before.weight;
+
+      await tx.materialVariant.update({
+        where: { id: variantId },
+        data: {
+          rollsCount: new Prisma.Decimal(rollsCountAfter),
+          ...(metersAfter != null
+            ? { meters: new Prisma.Decimal(metersAfter) }
+            : {}),
+          ...(weightAfter != null
+            ? { weight: new Prisma.Decimal(weightAfter) }
+            : {}),
+        },
+      });
+
+      // Keep StockMovement in sync when the unit matches weight or meters
+      let stockDelta = 0;
+      if (
+        this.isWeightUnit(material.unit) &&
+        weightAfter != null &&
+        dto.weightAfter !== undefined
+      ) {
+        stockDelta = round3(weightAfter - currentStock);
+      } else if (
+        this.isMeterUnit(material.unit) &&
+        metersAfter != null &&
+        dto.metersAfter !== undefined
+      ) {
+        stockDelta = round3(metersAfter - currentStock);
+      }
+
+      if (Math.abs(stockDelta) >= 0.001) {
+        await tx.stockMovement.create({
+          data: {
+            materialId,
+            variantId,
+            type: StockMovementType.ADJUST,
+            quantity: new Prisma.Decimal(stockDelta),
+            note: dto.note?.trim()
+              ? `تسوية: ${dto.note.trim()}`
+              : 'تسوية يدوية للمخزون',
+            createdById: userId,
+          },
+        });
+      }
+
+      const adjustment = await tx.materialAdjustment.create({
+        data: {
+          materialId,
+          variantId,
+          rollsDelta:
+            rollsDelta != null ? new Prisma.Decimal(rollsDelta) : null,
+          rollsDeltaLabel: dto.rollsDeltaLabel?.trim() || null,
+          rollsCountBefore: new Prisma.Decimal(before.rollsCount),
+          rollsCountAfter: new Prisma.Decimal(rollsCountAfter),
+          metersBefore:
+            before.meters != null ? new Prisma.Decimal(before.meters) : null,
+          metersAfter:
+            metersAfter != null ? new Prisma.Decimal(metersAfter) : null,
+          weightBefore:
+            before.weight != null ? new Prisma.Decimal(before.weight) : null,
+          weightAfter:
+            weightAfter != null ? new Prisma.Decimal(weightAfter) : null,
+          note: dto.note?.trim() || null,
+          createdById: userId,
+        },
+        include: {
+          variant: { select: { id: true, color: true } },
+          createdBy: { select: { fullName: true } },
+        },
+      });
+
+      return adjustment;
+    });
+  }
+
   // ─────────────────────────────────────────────────────────────
   // Order-material CRUD
   // ─────────────────────────────────────────────────────────────
@@ -1506,7 +1744,14 @@ export class MaterialsService {
     const targetVariant = variantId
       ? await this.prisma.materialVariant.findFirst({
           where: { id: variantId, materialId, deletedAt: null },
-          select: { id: true, color: true },
+          select: {
+            id: true,
+            color: true,
+            rolls: true,
+            rollsCount: true,
+            meters: true,
+            weight: true,
+          },
         })
       : null;
 
@@ -1577,6 +1822,68 @@ export class MaterialsService {
         take: 60,
       }),
     ]);
+
+    const [adjustments, variantStockAgg] = await Promise.all([
+      this.prisma.materialAdjustment.findMany({
+        where: {
+          materialId,
+          ...(targetVariant ? { variantId: targetVariant.id } : {}),
+        },
+        include: {
+          variant: { select: { id: true, color: true } },
+          createdBy: { select: { fullName: true } },
+        },
+        orderBy: { createdAt: 'desc' },
+        take: 60,
+      }),
+      targetVariant
+        ? this.prisma.stockMovement.aggregate({
+            where: { variantId: targetVariant.id },
+            _sum: { quantity: true },
+          })
+        : Promise.resolve({ _sum: { quantity: 0 } }),
+    ]);
+
+    let reconciliation: {
+      original: {
+        rollsCount: number;
+        meters: number | null;
+        weight: number | null;
+      };
+      current: {
+        rollsCount: number;
+        meters: number | null;
+        weight: number | null;
+      };
+    } | null = null;
+
+    if (targetVariant) {
+      const currentStock =
+        Math.round(Number(variantStockAgg._sum.quantity ?? 0) * 1000) / 1000;
+      const current = this.deriveVariantSnapshot(
+        targetVariant,
+        material.unit,
+        currentStock,
+      );
+      // Earliest adjustment's "before" snapshot is the original value
+      const firstAdj =
+        adjustments.length > 0 ? adjustments[adjustments.length - 1] : null;
+      const original = firstAdj
+        ? {
+            rollsCount: Number(firstAdj.rollsCountBefore ?? current.rollsCount),
+            meters:
+              firstAdj.metersBefore != null
+                ? Number(firstAdj.metersBefore)
+                : null,
+            weight:
+              firstAdj.weightBefore != null
+                ? Number(firstAdj.weightBefore)
+                : null,
+          }
+        : current;
+
+      reconciliation = { original, current };
+    }
 
     const orderIds = [
       ...new Set(breakdowns.map((b) => b.orderMaterial.orderId)),
@@ -1729,6 +2036,24 @@ export class MaterialsService {
         variant: m.variant,
         order: m.order,
         createdByName: m.createdBy.fullName,
+      })),
+      reconciliation,
+      adjustments: adjustments.map((a) => ({
+        id: a.id,
+        variant: a.variant,
+        rollsDelta: a.rollsDelta != null ? Number(a.rollsDelta) : null,
+        rollsDeltaLabel: a.rollsDeltaLabel ?? null,
+        rollsCountBefore:
+          a.rollsCountBefore != null ? Number(a.rollsCountBefore) : null,
+        rollsCountAfter:
+          a.rollsCountAfter != null ? Number(a.rollsCountAfter) : null,
+        metersBefore: a.metersBefore != null ? Number(a.metersBefore) : null,
+        metersAfter: a.metersAfter != null ? Number(a.metersAfter) : null,
+        weightBefore: a.weightBefore != null ? Number(a.weightBefore) : null,
+        weightAfter: a.weightAfter != null ? Number(a.weightAfter) : null,
+        note: a.note ?? null,
+        createdByName: a.createdBy.fullName,
+        createdAt: a.createdAt,
       })),
     };
   }

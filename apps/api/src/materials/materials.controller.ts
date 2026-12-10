@@ -20,6 +20,7 @@ import { UpdateOrderMaterialDto } from './dto/update-order-material.dto';
 import { UpdateBreakdownLinkDto } from './dto/update-breakdown-link.dto';
 import { UpdateColorImageDto } from './dto/update-color-image.dto';
 import { CreateAccessoryPrepDto } from './dto/create-accessory-prep.dto';
+import { CreateMaterialAdjustmentDto } from './dto/create-adjustment.dto';
 
 @Controller()
 export class MaterialsController {
@@ -135,5 +136,15 @@ export class MaterialsController {
     @Req() req: { user: { id: string } },
   ) {
     return this.materials.createAccessoryPrep(dto, req.user.id);
+  }
+
+  @Post('materials/:id/variants/:variantId/adjustments')
+  createAdjustment(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Param('variantId', ParseUUIDPipe) variantId: string,
+    @Body() dto: CreateMaterialAdjustmentDto,
+    @Req() req: { user: { id: string } },
+  ) {
+    return this.materials.createAdjustment(id, variantId, dto, req.user.id);
   }
 }

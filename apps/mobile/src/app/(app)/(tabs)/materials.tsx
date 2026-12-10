@@ -84,6 +84,7 @@ export default function MaterialsTab() {
     materialName: string;
     variantId?: string | null;
     variantColor?: string | null;
+    initialTab?: "reservations" | "movements" | "adjustments";
   } | null>(null);
 
   const [filterKey, setFilterKey] = useState<FilterKey>("ALL");
@@ -259,10 +260,6 @@ export default function MaterialsTab() {
                         v.pieceCount != null ? `${v.pieceCount} قطع` : null,
                       ].filter(Boolean);
 
-                      const vRolls = Array.isArray(v.rolls)
-                        ? v.rolls.filter((r) => Number(r) > 0)
-                        : [];
-
                       return (
                         <Pressable
                           key={v.id}
@@ -348,21 +345,78 @@ export default function MaterialsTab() {
                                   {v.unitCostMinor}$ / {item.unit}
                                 </Text>
                               ) : null}
+
+                              {item.kind === "FABRIC" ? (
+                                <Pressable
+                                  style={{
+                                    marginTop: 4,
+                                    paddingHorizontal: 8,
+                                    paddingVertical: 3,
+                                    borderRadius: 6,
+                                    backgroundColor: "#EFF6FF",
+                                    borderWidth: 1,
+                                    borderColor: "#BFDBFE",
+                                  }}
+                                  onPress={() =>
+                                    setActivityTarget({
+                                      materialId: item.id,
+                                      materialName: item.name,
+                                      variantId: v.id,
+                                      variantColor: v.color,
+                                      initialTab: "adjustments",
+                                    })
+                                  }
+                                >
+                                  <Text
+                                    style={{
+                                      fontSize: 10.5,
+                                      fontWeight: "700",
+                                      color: "#1D4ED8",
+                                    }}
+                                  >
+                                    تسوية
+                                  </Text>
+                                </Pressable>
+                              ) : null}
                             </View>
                           </View>
-
-                          {vRolls.length > 0 ? (
+                          {item.kind === "FABRIC" &&
+                          ((v.originalRollsCount ?? 0) > 0 ||
+                            (v.currentRollsCount ?? 0) > 0 ||
+                            v.originalWeight != null ||
+                            v.currentWeight != null ||
+                            v.originalMeters != null ||
+                            v.currentMeters != null) ? (
                             <View style={styles.rollsChipsRow}>
-                              {vRolls.map((r, rIdx) => (
-                                <View
-                                  key={`${v.id}-r-${rIdx}`}
-                                  style={styles.rollChip}
-                                >
+                              {(v.originalRollsCount ?? 0) > 0 ||
+                              (v.currentRollsCount ?? 0) > 0 ? (
+                                <View style={styles.rollChip}>
                                   <Text style={styles.rollChipText}>
-                                    رول {rIdx + 1}: {r} {item.unit}
+                                    الرولات: {v.currentRollsCount ?? 0} (أصلي:{" "}
+                                    {v.originalRollsCount ?? 0})
                                   </Text>
                                 </View>
-                              ))}
+                              ) : null}
+
+                              {v.originalWeight != null ||
+                              v.currentWeight != null ? (
+                                <View style={styles.rollChip}>
+                                  <Text style={styles.rollChipText}>
+                                    الوزن: {v.currentWeight ?? "—"} كغ (أصلي:{" "}
+                                    {v.originalWeight ?? "—"})
+                                  </Text>
+                                </View>
+                              ) : null}
+
+                              {v.originalMeters != null ||
+                              v.currentMeters != null ? (
+                                <View style={styles.rollChip}>
+                                  <Text style={styles.rollChipText}>
+                                    الأمتار: {v.currentMeters ?? "—"} م (أصلي:{" "}
+                                    {v.originalMeters ?? "—"})
+                                  </Text>
+                                </View>
+                              ) : null}
                             </View>
                           ) : null}
                         </Pressable>
@@ -469,6 +523,7 @@ export default function MaterialsTab() {
         materialName={activityTarget?.materialName ?? ""}
         variantId={activityTarget?.variantId ?? null}
         variantColor={activityTarget?.variantColor ?? null}
+        initialTab={activityTarget?.initialTab ?? "reservations"}
         onClose={() => setActivityTarget(null)}
       />
 

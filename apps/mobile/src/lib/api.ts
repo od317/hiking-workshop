@@ -1,3 +1,25 @@
+export interface MaterialReconciliationSnapshot {
+  rollsCount: number;
+  meters: number | null;
+  weight: number | null;
+}
+
+export interface MaterialAdjustmentRow {
+  id: string;
+  variant: { id: string; color: string };
+  rollsDelta: number | null;
+  rollsDeltaLabel: string | null;
+  rollsCountBefore: number | null;
+  rollsCountAfter: number | null;
+  metersBefore: number | null;
+  metersAfter: number | null;
+  weightBefore: number | null;
+  weightAfter: number | null;
+  note: string | null;
+  createdByName: string;
+  createdAt: string;
+}
+
 export type OrderStepType =
   | "PATTERN"
   | "SAMPLE"
@@ -377,6 +399,12 @@ export interface MaterialVariant {
   reservedOrderCount?: number;
   reservedTotalQty?: number;
   cutTotalQty?: number;
+  originalRollsCount?: number | null;
+  originalMeters?: number | null;
+  originalWeight?: number | null;
+  currentRollsCount?: number | null;
+  currentMeters?: number | null;
+  currentWeight?: number | null;
 }
 
 export interface MaterialReservation {
@@ -415,4 +443,9 @@ export interface MaterialActivity {
   };
   reservations: MaterialReservation[];
   movements: MaterialMovementItem[];
+  reconciliation?: {
+    original: MaterialReconciliationSnapshot;
+    current: MaterialReconciliationSnapshot;
+  } | null;
+  adjustments?: MaterialAdjustmentRow[];
 }
