@@ -177,9 +177,11 @@ export interface FulfillmentLine {
   orderedQty: number;
   workshopOutputQty: number;
   ironedQty: number;
+  packagedQty?: number;
   fittedQty: number;
-  availableForIroningQty: number;
-  availableForFittingQty: number;
+  availableForIroningQty?: number;
+  availableForPackagingQty?: number;
+  availableForFittingQty?: number;
   readyForQcQty: number;
   qcPassedQty: number;
   qcRejectedQty: number;

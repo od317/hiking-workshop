@@ -19,20 +19,7 @@ import { styles as panelStyles } from "@/styles/step-panel.styles";
 import { colors } from "@/styles/theme";
 
 type StageType = "IRONING" | "ACCESSORY_FITTING";
-
-const STAGE_CONFIG: Record<
-  StageType,
-  { endpoint: string; readyLabel: string }
-> = {
-  IRONING: {
-    endpoint: "ironing",
-    readyLabel: "المستلم للكوي:",
-  },
-  ACCESSORY_FITTING: {
-    endpoint: "accessory-fitting",
-    readyLabel: "المستلم للتركيب:",
-  },
-};
+type IroningSubTab = "IRONING" | "PACKAGING";
 
 interface LineDraft {
   qty: string;
@@ -57,17 +44,34 @@ export function FinishingStepPanel({
   stage: StageType;
 }) {
   const id = order.id;
-  const cfg = STAGE_CONFIG[stage];
   const qc = useQueryClient();
 
+  const [subTab, setSubTab] = useState<IroningSubTab>("IRONING");
   const [drafts, setDrafts] = useState<Record<string, LineDraft>>({});
 
-  const getDraft = (lineId: string): LineDraft => drafts[lineId] ?? EMPTY_DRAFT;
+  const activeStage = stage === "IRONING" ? subTab : "ACCESSORY_FITTING";
+  const endpoint =
+    activeStage === "IRONING"
+      ? "ironing"
+      : activeStage === "PACKAGING"
+        ? "packaging"
+        : "accessory-fitting";
+  const readyLabel =
+    activeStage === "IRONING"
+      ? "المستلم للكوي:"
+      : activeStage === "PACKAGING"
+        ? "المستلم للامبلاج:"
+        : "المستلم للتركيب:";
+
+  const draftKey = (lineId: string) => `${activeStage}:${lineId}`;
+  const getDraft = (lineId: string): LineDraft =>
+    drafts[draftKey(lineId)] ?? EMPTY_DRAFT;
 
   const updateDraft = (lineId: string, patch: Partial<LineDraft>) => {
+    const k = draftKey(lineId);
     setDrafts((prev) => ({
       ...prev,
-      [lineId]: { ...(prev[lineId] ?? EMPTY_DRAFT), ...patch },
+      [k]: { ...(prev[k] ?? EMPTY_DRAFT), ...patch },
     }));
   };
 
@@ -78,7 +82,7 @@ export function FinishingStepPanel({
 
   const record = useMutation({
     mutationFn: (vars: { lineId: string; quantity: number }) =>
-      apiFetch(`/orders/${id}/${cfg.endpoint}`, {
+      apiFetch(`/orders/${id}/${endpoint}`, {
         method: "POST",
         body: {
           orderLineId: vars.lineId,
@@ -86,7 +90,7 @@ export function FinishingStepPanel({
         },
       }),
     onSuccess: (_data, vars) => {
-      setDrafts((prev) => ({ ...prev, [vars.lineId]: EMPTY_DRAFT }));
+      setDrafts((prev) => ({ ...prev, [draftKey(vars.lineId)]: EMPTY_DRAFT }));
       qc.invalidateQueries({ queryKey: ["fulfillment", id] });
       qc.invalidateQueries({ queryKey: ["order", id] });
       qc.invalidateQueries({ queryKey: ["orders", "today"] });
@@ -126,14 +130,21 @@ export function FinishingStepPanel({
     data.steps.find((s) => s.type === stage)?.status === "SKIPPED";
 
   const doneOf = (l: FulfillmentLine) =>
-    stage === "IRONING" ? l.ironedQty : l.fittedQty;
+    activeStage === "IRONING"
+      ? l.ironedQty
+      : activeStage === "PACKAGING"
+        ? (l.packagedQty ?? 0)
+        : l.fittedQty;
 
   const availableOf = (l: FulfillmentLine) =>
-    stage === "IRONING"
+    activeStage === "IRONING"
       ? (l.availableForIroningQty ??
         Math.max(0, (l.workshopOutputQty ?? 0) - l.ironedQty))
-      : (l.availableForFittingQty ??
-        Math.max(0, (l.workshopOutputQty ?? 0) - l.fittedQty));
+      : activeStage === "PACKAGING"
+        ? (l.availableForPackagingQty ??
+          Math.max(0, (l.workshopOutputQty ?? 0) - (l.packagedQty ?? 0)))
+        : (l.availableForFittingQty ??
+          Math.max(0, (l.workshopOutputQty ?? 0) - l.fittedQty));
 
   const orderedTotal = data.lines.reduce((s, l) => s + l.orderedQty, 0);
   const receivedTotal = data.lines.reduce(
@@ -142,7 +153,12 @@ export function FinishingStepPanel({
   );
   const doneTotal = data.lines.reduce((s, l) => s + doneOf(l), 0);
 
-  // Only show lines that currently have pieces available to work on
+  const ironedTotal = data.lines.reduce((s, l) => s + l.ironedQty, 0);
+  const packagedTotal = data.lines.reduce(
+    (s, l) => s + (l.packagedQty ?? 0),
+    0,
+  );
+
   const workableLines = data.lines.filter((line) => availableOf(line) > 0);
 
   return (
@@ -159,10 +175,51 @@ export function FinishingStepPanel({
         </Text>
       ) : (
         <>
+          {/* 2-TAB SWITCHER FOR كوي | امبلاج */}
+          {stage === "IRONING" ? (
+            <View style={{ flexDirection: "row-reverse", gap: 8 }}>
+              {(
+                [
+                  { key: "IRONING", label: `كوي (${ironedTotal})` },
+                  { key: "PACKAGING", label: `امبلاج (${packagedTotal})` },
+                ] as const
+              ).map((tab) => {
+                const active = subTab === tab.key;
+                return (
+                  <Pressable
+                    key={tab.key}
+                    style={[
+                      styles.cancelBtn,
+                      {
+                        flex: 1,
+                        minHeight: 36,
+                        paddingVertical: 7,
+                        backgroundColor: active
+                          ? colors.primary
+                          : colors.surface,
+                        borderColor: active ? colors.primary : colors.rowStroke,
+                      },
+                    ]}
+                    onPress={() => setSubTab(tab.key)}
+                  >
+                    <Text
+                      style={[
+                        styles.cancelText,
+                        active && { color: colors.onPrimary },
+                      ]}
+                    >
+                      {tab.label}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+          ) : null}
+
           {/* SUMMARY CARD */}
           <View style={styles.summaryCard}>
             <View style={styles.summaryTotalWrap}>
-              <Text style={styles.summaryText}>{cfg.readyLabel}</Text>
+              <Text style={styles.summaryText}>{readyLabel}</Text>
               <Text style={styles.summaryValue}>
                 {receivedTotal} / {orderedTotal} قطعة
               </Text>
@@ -205,7 +262,7 @@ export function FinishingStepPanel({
                 qtyNum > 0 && !exceedsAvailable && !record.isPending;
 
               return (
-                <View key={line.id} style={styles.card}>
+                <View key={`${activeStage}-${line.id}`} style={styles.card}>
                   <View style={styles.lineMetaRow}>
                     <View style={styles.subRow}>
                       <View
@@ -305,7 +362,7 @@ export function FinishingStepPanel({
                       onPress={() =>
                         setDrafts((prev) => ({
                           ...prev,
-                          [line.id]: EMPTY_DRAFT,
+                          [draftKey(line.id)]: EMPTY_DRAFT,
                         }))
                       }
                     >

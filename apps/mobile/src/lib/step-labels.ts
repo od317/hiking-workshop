@@ -6,7 +6,7 @@ export const STEP_LABELS: Record<OrderStepType, string> = {
   CLOTH: "القماش",
   CUTTING: "القص",
   WORKSHOP: "الخياطة والتجميع",
-  IRONING: "الكوي",
+  IRONING: "كوي و امبلاج",
   ACCESSORY_FITTING: "تركيب الإكسسوارات",
   FINAL_CHECK: "الفحص النهائي",
   DELIVERY: "التسليم والمرتجع",

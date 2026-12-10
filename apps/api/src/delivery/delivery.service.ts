@@ -24,11 +24,19 @@ export class DeliveryService {
   /** Records pieces through كوي (IRONING) or تركيب إكسسوارات (ACCESSORY_FITTING). */
   async recordStage(
     orderId: string,
-    stage: 'IRONING' | 'ACCESSORY_FITTING',
+    stage: 'IRONING' | 'PACKAGING' | 'ACCESSORY_FITTING',
     dto: RecordStageDto,
     userId: string,
   ) {
-    const stageLabel = stage === 'IRONING' ? 'الكوي' : 'تركيب الإكسسوارات';
+    const stageLabel =
+      stage === 'IRONING'
+        ? 'الكوي'
+        : stage === 'PACKAGING'
+          ? 'الامبلاج'
+          : 'تركيب الإكسسوارات';
+
+    const stepType: OrderStepType =
+      stage === 'PACKAGING' ? OrderStepType.IRONING : stage;
 
     const order = await this.prisma.order.findFirst({
       where: { id: orderId, deletedAt: null },
@@ -36,7 +44,7 @@ export class DeliveryService {
     });
     if (!order) throw new NotFoundException('الطلب غير موجود');
 
-    const step = order.steps.find((s) => s.type === stage);
+    const step = order.steps.find((s) => s.type === stepType);
     if (step?.status === OrderStepStatus.SKIPPED) {
       throw new BadRequestException(
         `لا يمكن التسجيل في مرحلة ${stageLabel} لأنها محددة كمرحلة متخطاة لهذا الطلب`,
@@ -44,7 +52,7 @@ export class DeliveryService {
     }
 
     const unmet = findUnmetDependencies(
-      stage,
+      stepType,
       OrderStepStatus.IN_PROGRESS,
       order.steps,
     );
@@ -87,9 +95,11 @@ export class DeliveryService {
         createdById: userId,
       };
       const record =
-        stage === OrderStepType.IRONING
+        stage === 'IRONING'
           ? await tx.ironingRecord.create({ data })
-          : await tx.accessoryFittingRecord.create({ data });
+          : stage === 'PACKAGING'
+            ? await tx.packagingRecord.create({ data })
+            : await tx.accessoryFittingRecord.create({ data });
 
       if (step && step.status === OrderStepStatus.NOT_STARTED) {
         await tx.orderStep.update({
@@ -129,27 +139,27 @@ export class DeliveryService {
 
   private async getStageQty(
     tx: Prisma.TransactionClient | PrismaService,
-    stage: 'IRONING' | 'ACCESSORY_FITTING',
+    stage: 'IRONING' | 'PACKAGING' | 'ACCESSORY_FITTING',
     orderLineId: string,
   ): Promise<number> {
     const agg =
-      stage === OrderStepType.IRONING
+      stage === 'IRONING'
         ? await tx.ironingRecord.aggregate({
             where: { orderLineId },
             _sum: { quantity: true },
           })
-        : await tx.accessoryFittingRecord.aggregate({
-            where: { orderLineId },
-            _sum: { quantity: true },
-          });
+        : stage === 'PACKAGING'
+          ? await tx.packagingRecord.aggregate({
+              where: { orderLineId },
+              _sum: { quantity: true },
+            })
+          : await tx.accessoryFittingRecord.aggregate({
+              where: { orderLineId },
+              _sum: { quantity: true },
+            });
     return agg._sum.quantity ?? 0;
   }
 
-  /**
-   * Pieces ready for the final check = the minimum across the stages that
-   * apply to this order (a SKIPPED stage doesn't apply). If both are skipped,
-   * pieces go straight from the workshop to QC.
-   */
   private async getReadyForQcQty(
     tx: Prisma.TransactionClient | PrismaService,
     orderLineId: string,
@@ -160,9 +170,12 @@ export class DeliveryService {
 
     const quantities: number[] = [];
     if (applies(OrderStepType.IRONING)) {
-      quantities.push(
-        await this.getStageQty(tx, OrderStepType.IRONING, orderLineId),
-      );
+      const [ironed, packaged] = await Promise.all([
+        this.getStageQty(tx, 'IRONING', orderLineId),
+        this.getStageQty(tx, 'PACKAGING', orderLineId),
+      ]);
+      // Independent priority: either كوي or امبلاج unlocks QC (use Math.min if both are required)
+      quantities.push(Math.max(ironed, packaged));
     }
     if (applies(OrderStepType.ACCESSORY_FITTING)) {
       quantities.push(
@@ -442,37 +455,51 @@ export class DeliveryService {
       };
     }
 
-    const [ironingSums, fittingSums, qcSums, deliveredSums, returnSums] =
-      await Promise.all([
-        this.prisma.ironingRecord.groupBy({
-          by: ['orderLineId'],
-          where: { orderLineId: { in: lineIds } },
-          _sum: { quantity: true },
-        }),
-        this.prisma.accessoryFittingRecord.groupBy({
-          by: ['orderLineId'],
-          where: { orderLineId: { in: lineIds } },
-          _sum: { quantity: true },
-        }),
-        this.prisma.qualityCheck.groupBy({
-          by: ['orderLineId'],
-          where: { orderLineId: { in: lineIds } },
-          _sum: { passedQty: true, rejectedQty: true },
-        }),
-        this.prisma.deliveryItem.groupBy({
-          by: ['orderLineId'],
-          where: { orderLineId: { in: lineIds } },
-          _sum: { quantity: true },
-        }),
-        this.prisma.returnItem.groupBy({
-          by: ['orderLineId'],
-          where: { orderLineId: { in: lineIds } },
-          _sum: { quantity: true },
-        }),
-      ]);
+    const [
+      ironingSums,
+      packagingSums,
+      fittingSums,
+      qcSums,
+      deliveredSums,
+      returnSums,
+    ] = await Promise.all([
+      this.prisma.ironingRecord.groupBy({
+        by: ['orderLineId'],
+        where: { orderLineId: { in: lineIds } },
+        _sum: { quantity: true },
+      }),
+      this.prisma.packagingRecord.groupBy({
+        by: ['orderLineId'],
+        where: { orderLineId: { in: lineIds } },
+        _sum: { quantity: true },
+      }),
+      this.prisma.accessoryFittingRecord.groupBy({
+        by: ['orderLineId'],
+        where: { orderLineId: { in: lineIds } },
+        _sum: { quantity: true },
+      }),
+      this.prisma.qualityCheck.groupBy({
+        by: ['orderLineId'],
+        where: { orderLineId: { in: lineIds } },
+        _sum: { passedQty: true, rejectedQty: true },
+      }),
+      this.prisma.deliveryItem.groupBy({
+        by: ['orderLineId'],
+        where: { orderLineId: { in: lineIds } },
+        _sum: { quantity: true },
+      }),
+      this.prisma.returnItem.groupBy({
+        by: ['orderLineId'],
+        where: { orderLineId: { in: lineIds } },
+        _sum: { quantity: true },
+      }),
+    ]);
 
     const ironMap = new Map(
       ironingSums.map((r) => [r.orderLineId, r._sum.quantity ?? 0]),
+    );
+    const packMap = new Map(
+      packagingSums.map((r) => [r.orderLineId, r._sum.quantity ?? 0]),
     );
     const fitMap = new Map(
       fittingSums.map((r) => [r.orderLineId, r._sum.quantity ?? 0]),
@@ -509,6 +536,7 @@ export class DeliveryService {
         const deliveredQty = delMap.get(l.id) ?? 0;
         const workshopOutputQty = workshopOutputMap.get(l.id) ?? 0;
         const ironedQty = ironMap.get(l.id) ?? 0;
+        const packagedQty = packMap.get(l.id) ?? 0;
         const fittedQty = fitMap.get(l.id) ?? 0;
 
         return {
@@ -518,8 +546,13 @@ export class DeliveryService {
           orderedQty: l.orderedQty,
           workshopOutputQty,
           ironedQty,
+          packagedQty,
           fittedQty,
           availableForIroningQty: Math.max(0, workshopOutputQty - ironedQty),
+          availableForPackagingQty: Math.max(
+            0,
+            workshopOutputQty - packagedQty,
+          ),
           availableForFittingQty: Math.max(0, workshopOutputQty - fittedQty),
           readyForQcQty: Math.max(
             0,

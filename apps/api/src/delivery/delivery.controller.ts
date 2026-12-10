@@ -32,6 +32,15 @@ export class DeliveryController {
     );
   }
 
+  @Post('packaging')
+  recordPackaging(
+    @Param('orderId', ParseUUIDPipe) orderId: string,
+    @Body() dto: RecordStageDto,
+    @Req() req: { user: { id: string } },
+  ) {
+    return this.delivery.recordStage(orderId, 'PACKAGING', dto, req.user.id);
+  }
+
   @Post('accessory-fitting')
   recordAccessoryFitting(
     @Param('orderId', ParseUUIDPipe) orderId: string,

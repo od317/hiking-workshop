@@ -65,6 +65,7 @@ model User {
   customerPaymentsCreated CustomerPayment[] @relation("CustomerPaymentCreatedBy")
   expensesCreated         Expense[]         @relation("ExpenseCreatedBy")
   workshopTransfersCreated WorkshopTransfer[] @relation("WorkshopTransferCreatedBy")
+  packagingRecordsCreated PackagingRecord[] @relation("PackagingCreatedBy")
 }
 
 model Setting {
@@ -429,6 +430,7 @@ model OrderLine {
   deliveryItems    DeliveryItem[]
   returnItems      ReturnItem[]
   workshopTransfers WorkshopTransfer[]
+  packagingRecords PackagingRecord[]
   @@unique([orderId, color, size])
   @@index([orderId])
 }
@@ -442,6 +444,20 @@ model CuttingRecord {
   note        String?
   createdById String    @db.Uuid
   createdBy   User      @relation("CuttingCreatedBy", fields: [createdById], references: [id])
+  createdAt   DateTime  @default(now())
+
+  @@index([orderLineId])
+}
+
+
+model PackagingRecord {
+  id          String    @id @default(uuid()) @db.Uuid
+  orderLineId String    @db.Uuid
+  orderLine   OrderLine @relation(fields: [orderLineId], references: [id])
+  quantity    Int
+  note        String?
+  createdById String    @db.Uuid
+  createdBy   User      @relation("PackagingCreatedBy", fields: [createdById], references: [id])
   createdAt   DateTime  @default(now())
 
   @@index([orderLineId])
