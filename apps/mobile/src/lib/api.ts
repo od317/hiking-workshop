@@ -235,6 +235,42 @@ export interface OrderFinance {
 
 export type AttachmentEntityType =
   "ORDER" | "PATTERN" | "SAMPLE" | "MATERIAL" | "ORDER_MATERIAL" | "ORDER_STEP";
+export type WorkshopSection = "SEWING" | "BUTTONHOLES";
+export type WorkshopTransferTarget = "SEWING" | "BUTTONHOLES" | "NEXT_STEP";
+
+export interface WorkshopSectionStats {
+  availableToSend: number;
+  atWorkshop: number;
+  ready: number;
+  sent: number;
+  received: number;
+}
+
+export interface WorkshopSummaryLine {
+  id: string;
+  color: string;
+  size: string;
+  orderedQty: number;
+  sewing: WorkshopSectionStats;
+  buttonholes: WorkshopSectionStats;
+  sentToNextStep: number;
+}
+
+export interface WorkshopSummary {
+  orderId: string;
+  lines: WorkshopSummaryLine[];
+  batches: Array<WorkshopBatch & { section: WorkshopSection }>;
+  transfers: Array<{
+    id: string;
+    orderLineId: string;
+    fromSection: WorkshopSection;
+    toTarget: WorkshopTransferTarget;
+    quantity: number;
+    note?: string | null;
+    createdAt: string;
+    orderLine: { id: string; color: string; size: string };
+  }>;
+}
 
 export interface AssemblyComponent {
   materialId: string;

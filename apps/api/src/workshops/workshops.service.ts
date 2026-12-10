@@ -3,17 +3,24 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
+import { ReceiveBatchDto, ReceiveDestination } from './dto/receive-batch.dto';
+import { CreateWorkshopTransferDto } from './dto/create-transfer.dto';
 import {
   OrderStepStatus,
   OrderStepType,
+  Prisma,
   WorkshopLedgerEntryType,
 } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { findUnmetDependencies } from '../orders/order-step-rules';
 import { CreateWorkshopDto } from './dto/create-workshop.dto';
 import { CreateBatchDto } from './dto/create-batch.dto';
-import { ReceiveBatchDto } from './dto/receive-batch.dto';
 import { CreateWorkshopPaymentDto } from './dto/create-payment.dto';
+import {
+  WorkshopSection,
+  WorkshopTransferTarget,
+  WorkshopTransferPool,
+} from '@prisma/client';
 
 @Injectable()
 export class WorkshopsService {
@@ -29,6 +36,71 @@ export class WorkshopsService {
         createdById: userId,
       },
     });
+  }
+
+  private async getLineSectionStats(
+    tx: Prisma.TransactionClient | PrismaService,
+    orderLineId: string,
+    section: WorkshopSection,
+  ) {
+    const [cutAgg, inAgg, sentAgg, receivedAgg, outAvailableAgg, outReadyAgg] =
+      await Promise.all([
+        section === WorkshopSection.SEWING
+          ? tx.cuttingRecord.aggregate({
+              where: { orderLineId },
+              _sum: { quantity: true },
+            })
+          : Promise.resolve({ _sum: { quantity: 0 } }),
+        tx.workshopTransfer.aggregate({
+          where: {
+            orderLineId,
+            toTarget: section as unknown as WorkshopTransferTarget,
+          },
+          _sum: { quantity: true },
+        }),
+        tx.workshopBatch.aggregate({
+          where: { orderLineId, section },
+          _sum: { sentQty: true },
+        }),
+        tx.workshopBatchReceipt.aggregate({
+          where: { batch: { orderLineId, section } },
+          _sum: { quantity: true },
+        }),
+        tx.workshopTransfer.aggregate({
+          where: {
+            orderLineId,
+            fromSection: section,
+            fromPool: WorkshopTransferPool.AVAILABLE,
+          },
+          _sum: { quantity: true },
+        }),
+        tx.workshopTransfer.aggregate({
+          where: {
+            orderLineId,
+            fromSection: section,
+            fromPool: WorkshopTransferPool.READY,
+          },
+          _sum: { quantity: true },
+        }),
+      ]);
+
+    const cutQty = cutAgg._sum.quantity ?? 0;
+    const transferredIn = inAgg._sum.quantity ?? 0;
+    const sent = sentAgg._sum.sentQty ?? 0;
+    const received = receivedAgg._sum.quantity ?? 0;
+    const outAvailable = outAvailableAgg._sum.quantity ?? 0;
+    const outReady = outReadyAgg._sum.quantity ?? 0;
+
+    return {
+      availableToSend: Math.max(
+        0,
+        cutQty + transferredIn - sent - outAvailable,
+      ),
+      atWorkshop: Math.max(0, sent - received),
+      ready: Math.max(0, received - outReady),
+      sent,
+      received,
+    };
   }
 
   async findAll(search?: string) {
@@ -130,24 +202,16 @@ export class WorkshopsService {
       if (!line) throw new NotFoundException('Order line not found on order');
       if (!workshop) throw new NotFoundException('Workshop not found');
 
-      const [cutAgg, sentAgg] = await Promise.all([
-        tx.cuttingRecord.aggregate({
-          where: { orderLineId: dto.orderLineId },
-          _sum: { quantity: true },
-        }),
-        tx.workshopBatch.aggregate({
-          where: { orderLineId: dto.orderLineId },
-          _sum: { sentQty: true },
-        }),
-      ]);
+      const section = dto.section ?? WorkshopSection.SEWING;
+      const stats = await this.getLineSectionStats(
+        tx,
+        dto.orderLineId,
+        section,
+      );
 
-      const totalCut = cutAgg._sum.quantity ?? 0;
-      const alreadySent = sentAgg._sum.sentQty ?? 0;
-      const availableToSend = totalCut - alreadySent;
-
-      if (dto.sentQty > availableToSend) {
+      if (dto.sentQty > stats.availableToSend) {
         throw new BadRequestException(
-          `Cannot send ${dto.sentQty} pieces. Only ${availableToSend} cut pieces available to send.`,
+          `لا يمكن إرسال ${dto.sentQty} قطعة. المتوفر للإرسال في هذا القسم هو ${stats.availableToSend} قطعة فقط.`,
         );
       }
 
@@ -156,6 +220,7 @@ export class WorkshopsService {
           orderId,
           orderLineId: dto.orderLineId,
           workshopId: dto.workshopId,
+          section,
           sentQty: dto.sentQty,
           ratePerPieceMinor: dto.ratePerPieceMinor,
           note: dto.note?.trim(),
@@ -256,10 +321,40 @@ export class WorkshopsService {
         });
       }
 
+      const dest = dto.destination ?? ReceiveDestination.READY;
+      let transfer: Awaited<
+        ReturnType<typeof tx.workshopTransfer.create>
+      > | null = null;
+
+      if (dest !== ReceiveDestination.READY) {
+        if (dest === (batch.section as unknown as ReceiveDestination)) {
+          throw new BadRequestException('لا يمكن التحويل إلى نفس القسم');
+        }
+        const defaultNote =
+          dest === ReceiveDestination.BUTTONHOLES
+            ? 'غير جاهز — يحتاج عراوي'
+            : dest === ReceiveDestination.SEWING
+              ? 'غير جاهز — يحتاج خياطة وتجميع'
+              : 'إرسال للمرحلة التالية';
+
+        transfer = await tx.workshopTransfer.create({
+          data: {
+            orderId: batch.orderId,
+            orderLineId: batch.orderLineId,
+            fromSection: batch.section,
+            toTarget: dest as unknown as WorkshopTransferTarget,
+            quantity: dto.quantity,
+            note: dto.note?.trim() || defaultNote,
+            createdById: userId,
+          },
+        });
+      }
+
       const newReceived = alreadyReceived + dto.quantity;
       return {
         receipt,
         ledgerEntry,
+        transfer,
         batchSummary: {
           batchId: batch.id,
           sentQty: batch.sentQty,
@@ -268,6 +363,117 @@ export class WorkshopsService {
         },
       };
     });
+  }
+
+  async createTransfer(
+    orderId: string,
+    dto: CreateWorkshopTransferDto,
+    userId: string,
+  ) {
+    const fromPool = dto.fromPool ?? WorkshopTransferPool.READY;
+
+    if (dto.fromSection === (dto.toTarget as unknown as WorkshopSection)) {
+      throw new BadRequestException('لا يمكن النقل إلى نفس القسم');
+    }
+    if (
+      fromPool === WorkshopTransferPool.AVAILABLE &&
+      dto.toTarget === WorkshopTransferTarget.NEXT_STEP
+    ) {
+      throw new BadRequestException(
+        'لا يمكن إرسال قطع للمرحلة التالية قبل إنجازها في المشغل',
+      );
+    }
+
+    return this.prisma.$transaction(async (tx) => {
+      const line = await tx.orderLine.findFirst({
+        where: { id: dto.orderLineId, orderId },
+        select: { id: true },
+      });
+      if (!line) throw new NotFoundException('Order line not found on order');
+
+      const stats = await this.getLineSectionStats(
+        tx,
+        dto.orderLineId,
+        dto.fromSection,
+      );
+
+      const maxQty =
+        fromPool === WorkshopTransferPool.AVAILABLE
+          ? stats.availableToSend
+          : stats.ready;
+
+      if (dto.quantity > maxQty) {
+        throw new BadRequestException(
+          `لا يمكن نقل ${dto.quantity} قطعة. المتاح حالياً هو ${maxQty} قطعة فقط.`,
+        );
+      }
+
+      return tx.workshopTransfer.create({
+        data: {
+          orderId,
+          orderLineId: dto.orderLineId,
+          fromSection: dto.fromSection,
+          fromPool,
+          toTarget: dto.toTarget,
+          quantity: dto.quantity,
+          note: dto.note?.trim() || null,
+          createdById: userId,
+        },
+      });
+    });
+  }
+
+  async getOrderWorkshopSummary(orderId: string) {
+    const order = await this.prisma.order.findFirst({
+      where: { id: orderId, deletedAt: null },
+      include: {
+        lines: { orderBy: [{ color: 'asc' }, { size: 'asc' }] },
+      },
+    });
+    if (!order) throw new NotFoundException('Order not found');
+
+    const [batches, transfers] = await Promise.all([
+      this.listOrderBatches(orderId),
+      this.prisma.workshopTransfer.findMany({
+        where: { orderId },
+        include: {
+          orderLine: { select: { id: true, color: true, size: true } },
+        },
+        orderBy: { createdAt: 'desc' },
+      }),
+    ]);
+
+    const lines = await Promise.all(
+      order.lines.map(async (l) => {
+        const [sewing, buttonholes, nextStepAgg] = await Promise.all([
+          this.getLineSectionStats(this.prisma, l.id, WorkshopSection.SEWING),
+          this.getLineSectionStats(
+            this.prisma,
+            l.id,
+            WorkshopSection.BUTTONHOLES,
+          ),
+          this.prisma.workshopTransfer.aggregate({
+            where: {
+              orderLineId: l.id,
+              toTarget: WorkshopTransferTarget.NEXT_STEP,
+            },
+            _sum: { quantity: true },
+          }),
+        ]);
+
+        return {
+          id: l.id,
+          color: l.color,
+          size: l.size,
+          orderedQty: l.orderedQty,
+          sewing,
+          buttonholes,
+          sentToNextStep: nextStepAgg._sum.quantity ?? 0,
+        };
+      }),
+    );
+
+    return { orderId, lines, batches, transfers };
   }
 
   async recordPayment(

@@ -1,4 +1,12 @@
-import { IsInt, IsOptional, IsString, IsUUID, Min } from 'class-validator';
+import {
+  IsEnum,
+  IsInt,
+  IsOptional,
+  IsString,
+  IsUUID,
+  Min,
+} from 'class-validator';
+import { WorkshopSection } from '@prisma/client';
 
 export class CreateBatchDto {
   @IsUUID('4')
@@ -18,4 +26,8 @@ export class CreateBatchDto {
   @IsOptional()
   @IsString()
   note?: string;
+
+  @IsOptional()
+  @IsEnum(WorkshopSection)
+  section?: WorkshopSection;
 }

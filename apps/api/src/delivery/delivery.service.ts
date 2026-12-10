@@ -8,6 +8,7 @@ import {
   OrderStepStatus,
   OrderStepType,
   ReturnDisposition,
+  WorkshopTransferTarget,
 } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { findUnmetDependencies } from '../orders/order-step-rules';
@@ -110,9 +111,12 @@ export class DeliveryService {
     tx: Prisma.TransactionClient | PrismaService,
     orderLineId: string,
   ): Promise<number> {
-    const [receivedAgg, repairAgg] = await Promise.all([
-      tx.workshopBatchReceipt.aggregate({
-        where: { batch: { orderLineId } },
+    const [releasedAgg, repairAgg] = await Promise.all([
+      tx.workshopTransfer.aggregate({
+        where: {
+          orderLineId,
+          toTarget: WorkshopTransferTarget.NEXT_STEP,
+        },
         _sum: { quantity: true },
       }),
       tx.returnItem.aggregate({
@@ -120,7 +124,7 @@ export class DeliveryService {
         _sum: { quantity: true },
       }),
     ]);
-    return (receivedAgg._sum.quantity ?? 0) + (repairAgg._sum.quantity ?? 0);
+    return (releasedAgg._sum.quantity ?? 0) + (repairAgg._sum.quantity ?? 0);
   }
 
   private async getStageQty(

@@ -13,6 +13,7 @@ import { CreateWorkshopDto } from './dto/create-workshop.dto';
 import { CreateBatchDto } from './dto/create-batch.dto';
 import { ReceiveBatchDto } from './dto/receive-batch.dto';
 import { CreateWorkshopPaymentDto } from './dto/create-payment.dto';
+import { CreateWorkshopTransferDto } from './dto/create-transfer.dto';
 
 @Controller()
 export class WorkshopsController {
@@ -63,5 +64,19 @@ export class WorkshopsController {
     @Req() req: { user: { id: string } },
   ) {
     return this.workshops.recordPayment(id, dto, req.user.id);
+  }
+
+  @Get('orders/:orderId/workshop-summary')
+  getOrderSummary(@Param('orderId', ParseUUIDPipe) orderId: string) {
+    return this.workshops.getOrderWorkshopSummary(orderId);
+  }
+
+  @Post('orders/:orderId/workshop-transfers')
+  createTransfer(
+    @Param('orderId', ParseUUIDPipe) orderId: string,
+    @Body() dto: CreateWorkshopTransferDto,
+    @Req() req: { user: { id: string } },
+  ) {
+    return this.workshops.createTransfer(orderId, dto, req.user.id);
   }
 }

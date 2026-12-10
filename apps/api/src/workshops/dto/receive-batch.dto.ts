@@ -1,4 +1,11 @@
-import { IsInt, IsOptional, IsString, Min } from 'class-validator';
+import { IsEnum, IsInt, IsOptional, IsString, Min } from 'class-validator';
+
+export enum ReceiveDestination {
+  READY = 'READY',
+  SEWING = 'SEWING',
+  BUTTONHOLES = 'BUTTONHOLES',
+  NEXT_STEP = 'NEXT_STEP',
+}
 
 export class ReceiveBatchDto {
   @IsInt()
@@ -8,4 +15,8 @@ export class ReceiveBatchDto {
   @IsOptional()
   @IsString()
   note?: string;
+
+  @IsOptional()
+  @IsEnum(ReceiveDestination)
+  destination?: ReceiveDestination;
 }

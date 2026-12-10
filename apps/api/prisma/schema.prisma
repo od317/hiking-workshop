@@ -8,6 +8,22 @@ generator client {
   provider = "prisma-client-js"
 }
 
+enum WorkshopSection {
+  SEWING
+  BUTTONHOLES
+}
+
+enum WorkshopTransferPool {
+  AVAILABLE
+  READY
+}
+
+enum WorkshopTransferTarget {
+  SEWING
+  BUTTONHOLES
+  NEXT_STEP
+}
+
 datasource db {
   provider = "postgresql"
   url      = env("DATABASE_URL")
@@ -48,6 +64,7 @@ model User {
   invoicesCreated         Invoice[]         @relation("InvoiceCreatedBy")
   customerPaymentsCreated CustomerPayment[] @relation("CustomerPaymentCreatedBy")
   expensesCreated         Expense[]         @relation("ExpenseCreatedBy")
+  workshopTransfersCreated WorkshopTransfer[] @relation("WorkshopTransferCreatedBy")
 }
 
 model Setting {
@@ -176,7 +193,7 @@ model Order {
   invoices       Invoice[]
   expenses       Expense[]
   colors         OrderColor[]
-
+  workshopTransfers WorkshopTransfer[]
   @@index([sourceOrderId])
 }
 
@@ -411,6 +428,7 @@ model OrderLine {
   qualityChecks    QualityCheck[]
   deliveryItems    DeliveryItem[]
   returnItems      ReturnItem[]
+  workshopTransfers WorkshopTransfer[]
   @@unique([orderId, color, size])
   @@index([orderId])
 }
@@ -484,8 +502,9 @@ model WorkshopBatch {
   orderLine         OrderLine              @relation(fields: [orderLineId], references: [id])
   workshopId        String                 @db.Uuid
   workshop          Workshop               @relation(fields: [workshopId], references: [id])
+  section           WorkshopSection        @default(SEWING)
   sentQty           Int
-  ratePerPieceMinor Int                    // minor currency units per received piece
+  ratePerPieceMinor Int
   note              String?
   receipts          WorkshopBatchReceipt[]
   ledgerEntries     WorkshopLedgerEntry[]
@@ -498,6 +517,7 @@ model WorkshopBatch {
   @@index([orderId])
   @@index([orderLineId])
   @@index([workshopId])
+  @@index([orderId, section])
 }
 
 model WorkshopBatchReceipt {
@@ -529,6 +549,26 @@ model WorkshopLedgerEntry {
 
   @@index([workshopId])
   @@index([batchId])
+}
+
+model WorkshopTransfer {
+  id          String                 @id @default(uuid()) @db.Uuid
+  orderId     String                 @db.Uuid
+  order       Order                  @relation(fields: [orderId], references: [id])
+  orderLineId String                 @db.Uuid
+  orderLine   OrderLine              @relation(fields: [orderLineId], references: [id])
+  fromSection WorkshopSection
+  fromPool    WorkshopTransferPool   @default(READY)
+  toTarget    WorkshopTransferTarget
+  quantity    Int
+  note        String?
+  createdById String                 @db.Uuid
+  createdBy   User                   @relation("WorkshopTransferCreatedBy", fields: [createdById], references: [id])
+  createdAt   DateTime               @default(now())
+
+  @@index([orderId])
+  @@index([orderLineId])
+  @@index([orderLineId, toTarget])
 }
 
 enum ReturnDisposition {
