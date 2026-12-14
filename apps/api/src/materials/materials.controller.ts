@@ -21,6 +21,9 @@ import { UpdateBreakdownLinkDto } from './dto/update-breakdown-link.dto';
 import { UpdateColorImageDto } from './dto/update-color-image.dto';
 import { CreateAccessoryPrepDto } from './dto/create-accessory-prep.dto';
 import { CreateMaterialAdjustmentDto } from './dto/create-adjustment.dto';
+import { RecordAccessoryReadyDto } from './dto/record-accessory-ready.dto';
+import { CreateAccessoryPrepBatchDto } from './dto/create-accessory-prep-batch.dto';
+import { ReceiveAccessoryPrepBatchDto } from './dto/receive-accessory-prep-batch.dto';
 
 @Controller()
 export class MaterialsController {
@@ -146,5 +149,37 @@ export class MaterialsController {
     @Req() req: { user: { id: string } },
   ) {
     return this.materials.createAdjustment(id, variantId, dto, req.user.id);
+  }
+
+  @Get('orders/:orderId/accessory-prep')
+  getOrderAccessoryPrep(@Param('orderId', ParseUUIDPipe) orderId: string) {
+    return this.materials.getOrderAccessoryPrep(orderId);
+  }
+
+  @Post('orders/:orderId/accessory-prep/ready')
+  recordAccessoryReady(
+    @Param('orderId', ParseUUIDPipe) orderId: string,
+    @Body() dto: RecordAccessoryReadyDto,
+    @Req() req: { user: { id: string } },
+  ) {
+    return this.materials.recordAccessoryReady(orderId, dto, req.user.id);
+  }
+
+  @Post('orders/:orderId/accessory-prep/batches')
+  createAccessoryPrepBatch(
+    @Param('orderId', ParseUUIDPipe) orderId: string,
+    @Body() dto: CreateAccessoryPrepBatchDto,
+    @Req() req: { user: { id: string } },
+  ) {
+    return this.materials.createAccessoryPrepBatch(orderId, dto, req.user.id);
+  }
+
+  @Post('accessory-prep-batches/:batchId/receive')
+  receiveAccessoryPrepBatch(
+    @Param('batchId', ParseUUIDPipe) batchId: string,
+    @Body() dto: ReceiveAccessoryPrepBatchDto,
+    @Req() req: { user: { id: string } },
+  ) {
+    return this.materials.receiveAccessoryPrepBatch(batchId, dto, req.user.id);
   }
 }

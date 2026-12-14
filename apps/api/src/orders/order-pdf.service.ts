@@ -2,6 +2,7 @@ import * as fs from 'node:fs/promises';
 import * as path from 'node:path';
 import { Injectable, NotFoundException } from '@nestjs/common';
 import {
+  AccessoryPrepSourcePool,
   HoldStatus,
   OrderStepStatus,
   OrderStepType,
@@ -229,35 +230,69 @@ export class OrderPdfService {
       </div>`;
     }
 
-    const materials = await this.prisma.orderMaterial.findMany({
-      where: { orderId },
-      include: {
-        material: {
-          select: {
-            id: true,
-            name: true,
-            unit: true,
-            variants: {
-              where: { deletedAt: null },
-              select: {
-                id: true,
-                color: true,
-                rolls: true,
-                rollsCount: true,
+    const [materials, prepRecords, prepBatches] = await Promise.all([
+      this.prisma.orderMaterial.findMany({
+        where: { orderId, deletedAt: null },
+        include: {
+          material: {
+            select: {
+              id: true,
+              name: true,
+              unit: true,
+              variants: {
+                where: { deletedAt: null },
+                select: {
+                  id: true,
+                  color: true,
+                  rolls: true,
+                  rollsCount: true,
+                },
               },
             },
           },
+          customAttachment: { select: { key: true } },
+          breakdowns: {
+            include: { attachment: { select: { key: true } } },
+          },
         },
-        customAttachment: { select: { key: true } },
-        breakdowns: {
-          include: { attachment: { select: { key: true } } },
+        orderBy: { createdAt: 'asc' },
+      }),
+      this.prisma.accessoryPrepRecord.findMany({
+        where: { orderId, orderMaterial: { deletedAt: null } },
+        include: {
+          orderMaterial: {
+            select: {
+              customName: true,
+              unit: true,
+              material: { select: { name: true } },
+            },
+          },
         },
-      },
-      orderBy: { createdAt: 'asc' },
-    });
+        orderBy: { createdAt: 'desc' },
+      }),
+      this.prisma.accessoryPrepBatch.findMany({
+        where: { orderId, orderMaterial: { deletedAt: null } },
+        include: {
+          workshop: { select: { name: true } },
+          orderMaterial: {
+            select: {
+              customName: true,
+              unit: true,
+              material: { select: { name: true } },
+            },
+          },
+          receipts: {
+            select: { readyQty: true, needsFixQty: true },
+          },
+        },
+        orderBy: { createdAt: 'desc' },
+      }),
+    ]);
 
     const fabrics = materials.filter((m) => m.kind === 'FABRIC');
-    const allAccessories = materials.filter((m) => m.kind === 'ACCESSORY');
+    const allAccessories = materials.filter(
+      (m) => m.kind === 'ACCESSORY' || m.kind === 'ACCESSORY_ASSEMBLY',
+    );
 
     const orderFabricColors = new Set(
       fabrics
@@ -282,6 +317,191 @@ export class OrderPdfService {
         return { ...a, breakdowns: relatedBreakdowns };
       })
       .filter((a) => a.breakdowns.length > 0);
+
+    const round3 = (n: number) => Math.round(n * 1000) / 1000;
+    const prepKey = (
+      orderMaterialId: string,
+      accessoryColor: string,
+      clothColor?: string | null,
+    ) =>
+      `${orderMaterialId}\0${accessoryColor.trim().toLowerCase()}\0${(clothColor ?? '').trim().toLowerCase()}`;
+
+    const piecesByClothColor = new Map<string, number>();
+    for (const f of fabrics) {
+      for (const b of f.breakdowns) {
+        const key = b.color.trim().toLowerCase();
+        piecesByClothColor.set(
+          key,
+          (piecesByClothColor.get(key) ?? 0) + Number(b.quantity || 0),
+        );
+      }
+    }
+
+    type PdfPrepSeed = {
+      key: string;
+      accessoryName: string;
+      unit: string;
+      accessoryColor: string;
+      clothColor: string | null;
+      neededQty: number;
+    };
+
+    const prepSeedMap = new Map<string, PdfPrepSeed>();
+    for (const om of allAccessories) {
+      const accessoryName = om.material?.name ?? om.customName ?? 'إكسسوار';
+
+      if (om.breakdowns.length === 0) {
+        const accColor = om.customColor?.trim() || 'افتراضي';
+        const k = prepKey(om.id, accColor, '');
+        prepSeedMap.set(k, {
+          key: k,
+          accessoryName,
+          unit: om.unit,
+          accessoryColor: accColor,
+          clothColor: null,
+          neededQty: round3(Number(om.quantity || 0)),
+        });
+        continue;
+      }
+
+      for (const b of om.breakdowns) {
+        const accColor = b.color.trim();
+        const perPiece = b.qtyPerPiece != null ? Number(b.qtyPerPiece) : null;
+        const linkedClothColors = b.clothColors?.length
+          ? b.clothColors
+          : b.clothColor
+            ? [b.clothColor]
+            : [];
+
+        if (linkedClothColors.length > 0) {
+          for (const cc of linkedClothColors) {
+            const cleanCloth = cc.trim();
+            if (!cleanCloth) continue;
+            const k = prepKey(om.id, accColor, cleanCloth);
+            const clothPieces =
+              piecesByClothColor.get(cleanCloth.toLowerCase()) ?? 0;
+            const needed =
+              perPiece != null
+                ? round3(clothPieces * perPiece)
+                : round3(Number(b.quantity || 0) / linkedClothColors.length);
+
+            const prev = prepSeedMap.get(k);
+            if (prev) {
+              prev.neededQty = round3(prev.neededQty + needed);
+            } else {
+              prepSeedMap.set(k, {
+                key: k,
+                accessoryName,
+                unit: om.unit,
+                accessoryColor: accColor,
+                clothColor: cleanCloth,
+                neededQty: needed,
+              });
+            }
+          }
+        } else {
+          const k = prepKey(om.id, accColor, '');
+          const needed = round3(Number(b.quantity || 0));
+          const prev = prepSeedMap.get(k);
+          if (prev) {
+            prev.neededQty = round3(prev.neededQty + needed);
+          } else {
+            prepSeedMap.set(k, {
+              key: k,
+              accessoryName,
+              unit: om.unit,
+              accessoryColor: accColor,
+              clothColor: null,
+              neededQty: needed,
+            });
+          }
+        }
+      }
+    }
+
+    const prepRecordsByKey = new Map<string, typeof prepRecords>();
+    for (const r of prepRecords) {
+      const k = prepKey(r.orderMaterialId, r.accessoryColor, r.clothColor);
+      const list = prepRecordsByKey.get(k) ?? [];
+      list.push(r);
+      prepRecordsByKey.set(k, list);
+    }
+
+    const prepBatchesByKey = new Map<string, typeof prepBatches>();
+    for (const b of prepBatches) {
+      const k = prepKey(b.orderMaterialId, b.accessoryColor, b.clothColor);
+      const list = prepBatchesByKey.get(k) ?? [];
+      list.push(b);
+      prepBatchesByKey.set(k, list);
+    }
+
+    const prepItems = [...prepSeedMap.values()].map((seed) => {
+      const itemRecords = prepRecordsByKey.get(seed.key) ?? [];
+      const itemBatches = prepBatchesByKey.get(seed.key) ?? [];
+
+      let directFromNotSent = 0;
+      let directFromNeedsFix = 0;
+      for (const r of itemRecords) {
+        const q = Number(r.quantity || 0);
+        if (r.sourcePool === AccessoryPrepSourcePool.NEEDS_FIX) {
+          directFromNeedsFix += q;
+        } else {
+          directFromNotSent += q;
+        }
+      }
+
+      let sentFromNotSent = 0;
+      let sentFromNeedsFix = 0;
+      let recReady = 0;
+      let recNeedsFix = 0;
+      for (const b of itemBatches) {
+        const sQty = Number(b.sentQty || 0);
+        if (b.sourcePool === AccessoryPrepSourcePool.NEEDS_FIX) {
+          sentFromNeedsFix += sQty;
+        } else {
+          sentFromNotSent += sQty;
+        }
+        for (const r of b.receipts) {
+          recReady += Number(r.readyQty || 0);
+          recNeedsFix += Number(r.needsFixQty || 0);
+        }
+      }
+
+      const readyQty = round3(
+        directFromNotSent + directFromNeedsFix + recReady,
+      );
+      const inPrepQty = Math.max(
+        0,
+        round3(sentFromNotSent + sentFromNeedsFix - (recReady + recNeedsFix)),
+      );
+      const needsFixQty = Math.max(
+        0,
+        round3(recNeedsFix - sentFromNeedsFix - directFromNeedsFix),
+      );
+      const notSentQty = Math.max(
+        0,
+        round3(seed.neededQty - directFromNotSent - sentFromNotSent),
+      );
+
+      return {
+        ...seed,
+        notSentQty,
+        inPrepQty,
+        readyQty,
+        needsFixQty,
+      };
+    });
+
+    const hasAccessoryPrepActivity =
+      prepRecords.length > 0 || prepBatches.length > 0;
+
+    const prepTotals = {
+      neededQty: round3(prepItems.reduce((s, i) => s + i.neededQty, 0)),
+      notSentQty: round3(prepItems.reduce((s, i) => s + i.notSentQty, 0)),
+      inPrepQty: round3(prepItems.reduce((s, i) => s + i.inPrepQty, 0)),
+      readyQty: round3(prepItems.reduce((s, i) => s + i.readyQty, 0)),
+      needsFixQty: round3(prepItems.reduce((s, i) => s + i.needsFixQty, 0)),
+    };
 
     const getVariantRollsLeft = (
       matVariants:
@@ -523,7 +743,9 @@ export class OrderPdfService {
             done: taskDone,
             remaining: 1 - taskDone,
             total: 1,
-            extra: `${accessories.length} أصناف إكسسوار`,
+            extra: hasAccessoryPrepActivity
+              ? `${accessories.length} أصناف إكسسوار · جاهز ${prepTotals.readyQty}/${prepTotals.neededQty}`
+              : `${accessories.length} أصناف إكسسوار`,
           };
         case OrderStepType.CUTTING:
           return {
@@ -769,7 +991,7 @@ export class OrderPdfService {
                 .join('')
             : `<p class="empty">لم يتم إضافة أقمشة لهذا الطلب.</p>`;
         } else if (step.type === OrderStepType.ACCESSORIES) {
-          body = accessories.length
+          const accessoriesListHtml = accessories.length
             ? accessories
                 .map((a) => {
                   const totalBd = a.breakdowns.reduce(
@@ -838,6 +1060,160 @@ export class OrderPdfService {
                   ? 'لم يتم إضافة أقمشة لهذا الطلب بعد — لا يمكن عرض الإكسسوارات المرتبطة.'
                   : 'لا توجد إكسسوارات مرتبطة بألوان أقمشة هذا الطلب.'
               }</p>`;
+
+          let prepHtml = '';
+          if (hasAccessoryPrepActivity) {
+            const prepStatusTable =
+              prepItems.length > 0
+                ? `<div class="sub-heading">تجهيز الإكسسوارات</div>
+                   <div class="progress-stats" style="margin-bottom:5px;">
+                     <span class="stat-chip stat-extra">لم يُرسل: <b>${prepTotals.notSentQty}</b></span>
+                     <span class="stat-chip stat-rem">قيد التجهيز: <b>${prepTotals.inPrepQty}</b></span>
+                     <span class="stat-chip stat-done">جاهز: <b>${prepTotals.readyQty}</b></span>
+                     ${prepTotals.needsFixQty > 0 ? `<span class="stat-chip stat-bad">يحتاج تعديل: <b>${prepTotals.needsFixQty}</b></span>` : ''}
+                   </div>
+                   <table>
+                     <thead>
+                       <tr>
+                         <th>الإكسسوار</th>
+                         <th>اللون / القماش</th>
+                         <th class="num">مطلوب</th>
+                         <th class="num">لم يُرسل</th>
+                         <th class="num">قيد التجهيز</th>
+                         <th class="num">جاهز</th>
+                         <th class="num">تعديل</th>
+                       </tr>
+                     </thead>
+                     <tbody>
+                       ${prepItems
+                         .map(
+                           (it) => `<tr>
+                             <td class="wrap-cell">${esc(it.accessoryName)}</td>
+                             <td class="wrap-cell">${esc(it.accessoryColor)}${it.clothColor ? ` <span class="note-inline">(${esc(it.clothColor)})</span>` : ''}</td>
+                             <td class="num">${fmtNum(it.neededQty)}</td>
+                             <td class="num">${fmtNum(it.notSentQty)}</td>
+                             <td class="num ${it.inPrepQty > 0 ? 'num-wn' : ''}">${fmtNum(it.inPrepQty)}</td>
+                             <td class="num num-ok">${fmtNum(it.readyQty)}</td>
+                             <td class="num ${it.needsFixQty > 0 ? 'num-bad' : ''}">${fmtNum(it.needsFixQty)}</td>
+                           </tr>`,
+                         )
+                         .join('')}
+                     </tbody>
+                     <tfoot>
+                       <tr>
+                         <td colspan="2">الإجمالي</td>
+                         <td class="num">${fmtNum(prepTotals.neededQty)}</td>
+                         <td class="num">${fmtNum(prepTotals.notSentQty)}</td>
+                         <td class="num">${fmtNum(prepTotals.inPrepQty)}</td>
+                         <td class="num">${fmtNum(prepTotals.readyQty)}</td>
+                         <td class="num">${fmtNum(prepTotals.needsFixQty)}</td>
+                       </tr>
+                     </tfoot>
+                   </table>`
+                : '';
+
+            const prepBatchesTable =
+              prepBatches.length > 0
+                ? `<div class="sub-heading">دفعات التجهيز لدى المشاغل (${prepBatches.length})</div>
+                   <table>
+                     <thead>
+                       <tr>
+                         <th>المشغل</th>
+                         <th>الإكسسوار / اللون</th>
+                         <th>العملية</th>
+                         <th class="num">مرسل</th>
+                         <th class="num">جاهز</th>
+                         <th class="num">تعديل</th>
+                         <th class="num">متبقي</th>
+                         <th class="num">الأجر</th>
+                       </tr>
+                     </thead>
+                     <tbody>
+                       ${prepBatches
+                         .map((b) => {
+                           const sent = round3(Number(b.sentQty || 0));
+                           const ready = round3(
+                             b.receipts.reduce(
+                               (s, r) => s + Number(r.readyQty || 0),
+                               0,
+                             ),
+                           );
+                           const fix = round3(
+                             b.receipts.reduce(
+                               (s, r) => s + Number(r.needsFixQty || 0),
+                               0,
+                             ),
+                           );
+                           const rem = Math.max(0, round3(sent - ready - fix));
+                           const accName =
+                             b.orderMaterial.material?.name ??
+                             b.orderMaterial.customName ??
+                             'إكسسوار';
+                           const colorLabel = b.clothColor
+                             ? `${b.accessoryColor} (${b.clothColor})`
+                             : b.accessoryColor;
+
+                           return `<tr>
+                             <td class="wrap-cell wrap-med">
+                               <b>${esc(b.workshop.name)}</b>
+                               ${b.note?.trim() ? `<div class="cell-sub">${esc(b.note.trim())}</div>` : ''}
+                             </td>
+                             <td class="wrap-cell">${esc(accName)} · ${esc(colorLabel)}</td>
+                             <td class="wrap-cell">${esc(b.processName)}</td>
+                             <td class="num">${fmtNum(sent)}</td>
+                             <td class="num num-ok">${fmtNum(ready)}</td>
+                             <td class="num ${fix > 0 ? 'num-bad' : ''}">${fmtNum(fix)}</td>
+                             <td class="num ${rem > 0 ? 'num-wn' : ''}">${fmtNum(rem)}</td>
+                             <td class="num">${b.ratePerPieceMinor > 0 ? `${b.ratePerPieceMinor} ل.س` : '—'}</td>
+                           </tr>`;
+                         })
+                         .join('')}
+                     </tbody>
+                   </table>`
+                : '';
+
+            const prepDirectTable =
+              prepRecords.length > 0
+                ? `<div class="sub-heading">سجل الجاهز المباشر (${prepRecords.length})</div>
+                   <table>
+                     <thead>
+                       <tr>
+                         <th>التاريخ</th>
+                         <th>الإكسسوار / اللون</th>
+                         <th>العملية</th>
+                         <th class="num">الكمية</th>
+                         <th>ملاحظة</th>
+                       </tr>
+                     </thead>
+                     <tbody>
+                       ${prepRecords
+                         .map((r) => {
+                           const accName =
+                             r.orderMaterial.material?.name ??
+                             r.orderMaterial.customName ??
+                             'إكسسوار';
+                           const colorLabel = r.clothColor
+                             ? `${r.accessoryColor} (${r.clothColor})`
+                             : r.accessoryColor;
+                           return `<tr>
+                             <td class="wrap-cell">${fmtDate(r.createdAt)}</td>
+                             <td class="wrap-cell">${esc(accName)} · ${esc(colorLabel)}</td>
+                             <td class="wrap-cell">${esc(r.processName)}</td>
+                             <td class="num num-ok">${fmtNum(r.quantity)} ${esc(r.orderMaterial.unit)}</td>
+                             <td class="wrap-cell wrap-med">${esc(r.note || '—')}</td>
+                           </tr>`;
+                         })
+                         .join('')}
+                     </tbody>
+                   </table>`
+                : '';
+
+            prepHtml = `${prepStatusTable}${prepBatchesTable}${prepDirectTable}`;
+          } else if (allAccessories.length > 0) {
+            prepHtml = `<p class="empty" style="margin-top:6px;">لم يتم تسجيل عمليات تجهيز إكسسوار بعد.</p>`;
+          }
+
+          body = `${accessoriesListHtml}${prepHtml}`;
         } else if (step.type === OrderStepType.CUTTING) {
           body =
             totalCut > 0
@@ -1297,6 +1673,7 @@ export class OrderPdfService {
     .stat-rem { background: #FFF1E3; border-color: #F6D2AE; color: #9A4A00; }
     .stat-total { background: #EEF4FF; border-color: #C7D8FA; color: #1D4ED8; }
     .stat-extra { background: #FFF; border-color: #D8E1EE; color: #4F6178; }
+    .stat-bad { background: #F8E4E4; border-color: #E5B4B4; color: #9F1D25; }
     .progress-bar-wrap {
       display: flex;
       align-items: center;

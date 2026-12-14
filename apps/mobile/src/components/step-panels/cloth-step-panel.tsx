@@ -446,8 +446,6 @@ export function ClothStepPanel({ order }: { order: OrderDetail }) {
                 {card.height != null || card.width != null
                   ? ` (${card.height ?? "—"} × ${card.width ?? "—"})`
                   : ""}
-                {card.pieceCount != null ? ` • ${card.pieceCount} قطع` : ""}
-                {card.edgeSpace != null ? ` • طرف ${card.edgeSpace}` : ""}
               </Text>
               <View style={styles.swatch} />
 

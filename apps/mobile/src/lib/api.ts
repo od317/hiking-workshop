@@ -449,3 +449,73 @@ export interface MaterialActivity {
   } | null;
   adjustments?: MaterialAdjustmentRow[];
 }
+
+export type AccessoryPrepSourcePool = "NOT_SENT" | "NEEDS_FIX";
+
+export interface AccessoryPrepRecordItem {
+  id: string;
+  quantity: number;
+  processName: string;
+  sourcePool: AccessoryPrepSourcePool;
+  note: string | null;
+  createdByName: string;
+  createdAt: string;
+}
+
+export interface AccessoryPrepReceiptItem {
+  id: string;
+  readyQty: number;
+  needsFixQty: number;
+  note: string | null;
+  createdByName: string;
+  createdAt: string;
+}
+
+export interface AccessoryPrepBatchItem {
+  id: string;
+  orderMaterialId: string;
+  accessoryColor: string;
+  clothColor: string | null;
+  workshop: { id: string; name: string };
+  processName: string;
+  sourcePool: AccessoryPrepSourcePool;
+  sentQty: number;
+  receivedReadyQty: number;
+  receivedNeedsFixQty: number;
+  receivedTotalQty: number;
+  remainingQty: number;
+  ratePerPieceMinor: number;
+  note: string | null;
+  createdByName: string;
+  createdAt: string;
+  receipts: AccessoryPrepReceiptItem[];
+}
+
+export interface OrderAccessoryPrepItem {
+  key: string;
+  orderMaterialId: string;
+  accessoryName: string;
+  unit: string;
+  accessoryColor: string;
+  clothColor: string | null;
+  neededQty: number;
+  qtyPerPiece: number | null;
+  attachment: Attachment | null;
+  notSentQty: number;
+  inPrepQty: number;
+  readyQty: number;
+  needsFixQty: number;
+  records: AccessoryPrepRecordItem[];
+  batches: AccessoryPrepBatchItem[];
+}
+
+export interface OrderAccessoryPrepSummary {
+  totals: {
+    neededQty: number;
+    notSentQty: number;
+    inPrepQty: number;
+    readyQty: number;
+    needsFixQty: number;
+  };
+  items: OrderAccessoryPrepItem[];
+}

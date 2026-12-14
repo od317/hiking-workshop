@@ -3,13 +3,6 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import {
-  MaterialKind,
-  OrderStepStatus,
-  OrderStepType,
-  Prisma,
-  StockMovementType,
-} from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { CreateMaterialDto } from './dto/create-material.dto';
 import { UpdateMaterialDto } from './dto/update-material.dto';
@@ -24,7 +17,18 @@ import {
 } from './dto/create-accessory-prep.dto';
 import { syncStepCompletion } from '../orders/order-step-auto-complete';
 import { CreateMaterialAdjustmentDto } from './dto/create-adjustment.dto';
-
+import {
+  AccessoryPrepSourcePool,
+  MaterialKind,
+  OrderStepStatus,
+  OrderStepType,
+  Prisma,
+  StockMovementType,
+  WorkshopLedgerEntryType,
+} from '@prisma/client';
+import { RecordAccessoryReadyDto } from './dto/record-accessory-ready.dto';
+import { CreateAccessoryPrepBatchDto } from './dto/create-accessory-prep-batch.dto';
+import { ReceiveAccessoryPrepBatchDto } from './dto/receive-accessory-prep-batch.dto';
 
 @Injectable()
 export class MaterialsService {
@@ -380,6 +384,546 @@ export class MaterialsService {
         stockUsedQty:
           explicitUsed != null ? new Prisma.Decimal(explicitUsed) : null,
       };
+    });
+  }
+
+  // ─────────────────────────────────────────────────────────────
+  // Order-level Accessory Preparation (تجهيز الإكسسوار)
+  // ─────────────────────────────────────────────────────────────
+
+  private prepKey(
+    orderMaterialId: string,
+    accessoryColor: string,
+    clothColor?: string | null,
+  ) {
+    return `${orderMaterialId}\0${accessoryColor.trim().toLowerCase()}\0${(clothColor ?? '').trim().toLowerCase()}`;
+  }
+
+  async getOrderAccessoryPrep(orderId: string) {
+    const round3 = (n: number) => Math.round(n * 1000) / 1000;
+
+    const [fabrics, accessories, records, batches] = await Promise.all([
+      this.prisma.orderMaterial.findMany({
+        where: { orderId, kind: MaterialKind.FABRIC, deletedAt: null },
+        include: { breakdowns: { select: { color: true, quantity: true } } },
+      }),
+      this.prisma.orderMaterial.findMany({
+        where: {
+          orderId,
+          kind: {
+            in: [MaterialKind.ACCESSORY, MaterialKind.ACCESSORY_ASSEMBLY],
+          },
+          deletedAt: null,
+        },
+        include: {
+          material: { select: { name: true, unit: true } },
+          breakdowns: {
+            include: { attachment: true },
+          },
+        },
+        orderBy: { createdAt: 'asc' },
+      }),
+      this.prisma.accessoryPrepRecord.findMany({
+        where: { orderId, orderMaterial: { deletedAt: null } },
+        include: { createdBy: { select: { fullName: true } } },
+        orderBy: { createdAt: 'desc' },
+      }),
+      this.prisma.accessoryPrepBatch.findMany({
+        where: { orderId, orderMaterial: { deletedAt: null } },
+        include: {
+          workshop: { select: { id: true, name: true } },
+          createdBy: { select: { fullName: true } },
+          receipts: {
+            include: { createdBy: { select: { fullName: true } } },
+            orderBy: { createdAt: 'desc' },
+          },
+        },
+        orderBy: { createdAt: 'desc' },
+      }),
+    ]);
+
+    const piecesByClothColor = new Map<string, number>();
+    for (const f of fabrics) {
+      for (const b of f.breakdowns) {
+        const key = b.color.trim().toLowerCase();
+        piecesByClothColor.set(
+          key,
+          (piecesByClothColor.get(key) ?? 0) + Number(b.quantity),
+        );
+      }
+    }
+
+    type PrepItemSeed = {
+      key: string;
+      orderMaterialId: string;
+      accessoryName: string;
+      unit: string;
+      accessoryColor: string;
+      clothColor: string | null;
+      neededQty: number;
+      qtyPerPiece: number | null;
+      attachment: ReturnType<MaterialsService['withAttachmentUrl']>;
+    };
+
+    const itemMap = new Map<string, PrepItemSeed>();
+
+    for (const om of accessories) {
+      const accessoryName = om.material?.name ?? om.customName ?? 'إكسسوار';
+
+      if (om.breakdowns.length === 0) {
+        const accColor = om.customColor?.trim() || 'افتراضي';
+        const key = this.prepKey(om.id, accColor, '');
+        itemMap.set(key, {
+          key,
+          orderMaterialId: om.id,
+          accessoryName,
+          unit: om.unit,
+          accessoryColor: accColor,
+          clothColor: null,
+          neededQty: round3(Number(om.quantity)),
+          qtyPerPiece: null,
+          attachment: null,
+        });
+        continue;
+      }
+
+      for (const b of om.breakdowns) {
+        const accColor = b.color.trim();
+        const perPiece = b.qtyPerPiece != null ? Number(b.qtyPerPiece) : null;
+        const linkedClothColors = b.clothColors?.length
+          ? b.clothColors
+          : b.clothColor
+            ? [b.clothColor]
+            : [];
+
+        if (linkedClothColors.length > 0) {
+          for (const cc of linkedClothColors) {
+            const cleanCloth = cc.trim();
+            if (!cleanCloth) continue;
+            const key = this.prepKey(om.id, accColor, cleanCloth);
+            const clothPieces =
+              piecesByClothColor.get(cleanCloth.toLowerCase()) ?? 0;
+            const neededForColor =
+              perPiece != null
+                ? round3(clothPieces * perPiece)
+                : round3(Number(b.quantity) / linkedClothColors.length);
+
+            const existing = itemMap.get(key);
+            if (existing) {
+              existing.neededQty = round3(existing.neededQty + neededForColor);
+            } else {
+              itemMap.set(key, {
+                key,
+                orderMaterialId: om.id,
+                accessoryName,
+                unit: om.unit,
+                accessoryColor: accColor,
+                clothColor: cleanCloth,
+                neededQty: neededForColor,
+                qtyPerPiece: perPiece,
+                attachment: this.withAttachmentUrl(b.attachment),
+              });
+            }
+          }
+        } else {
+          const key = this.prepKey(om.id, accColor, '');
+          const existing = itemMap.get(key);
+          const needed = round3(Number(b.quantity));
+          if (existing) {
+            existing.neededQty = round3(existing.neededQty + needed);
+          } else {
+            itemMap.set(key, {
+              key,
+              orderMaterialId: om.id,
+              accessoryName,
+              unit: om.unit,
+              accessoryColor: accColor,
+              clothColor: null,
+              neededQty: needed,
+              qtyPerPiece: perPiece,
+              attachment: this.withAttachmentUrl(b.attachment),
+            });
+          }
+        }
+      }
+    }
+
+    const recordsByKey = new Map<string, typeof records>();
+    for (const r of records) {
+      const k = this.prepKey(r.orderMaterialId, r.accessoryColor, r.clothColor);
+      const list = recordsByKey.get(k) ?? [];
+      list.push(r);
+      recordsByKey.set(k, list);
+    }
+
+    const batchesByKey = new Map<string, typeof batches>();
+    for (const b of batches) {
+      const k = this.prepKey(b.orderMaterialId, b.accessoryColor, b.clothColor);
+      const list = batchesByKey.get(k) ?? [];
+      list.push(b);
+      batchesByKey.set(k, list);
+    }
+
+    const items = [...itemMap.values()].map((seed) => {
+      const itemRecords = recordsByKey.get(seed.key) ?? [];
+      const itemBatches = batchesByKey.get(seed.key) ?? [];
+
+      let directReadyFromNotSent = 0;
+      let directReadyFromNeedsFix = 0;
+      for (const r of itemRecords) {
+        const q = Number(r.quantity);
+        if (r.sourcePool === AccessoryPrepSourcePool.NEEDS_FIX) {
+          directReadyFromNeedsFix += q;
+        } else {
+          directReadyFromNotSent += q;
+        }
+      }
+
+      let sentFromNotSent = 0;
+      let sentFromNeedsFix = 0;
+      let receivedReady = 0;
+      let receivedNeedsFix = 0;
+
+      const formattedBatches = itemBatches.map((b) => {
+        const sentQty = round3(Number(b.sentQty));
+        if (b.sourcePool === AccessoryPrepSourcePool.NEEDS_FIX) {
+          sentFromNeedsFix += sentQty;
+        } else {
+          sentFromNotSent += sentQty;
+        }
+
+        const batchReady = round3(
+          b.receipts.reduce((s, r) => s + Number(r.readyQty), 0),
+        );
+        const batchNeedsFix = round3(
+          b.receipts.reduce((s, r) => s + Number(r.needsFixQty), 0),
+        );
+        const receivedTotal = round3(batchReady + batchNeedsFix);
+        receivedReady += batchReady;
+        receivedNeedsFix += batchNeedsFix;
+
+        return {
+          id: b.id,
+          orderMaterialId: b.orderMaterialId,
+          accessoryColor: b.accessoryColor,
+          clothColor: b.clothColor || null,
+          workshop: b.workshop,
+          processName: b.processName,
+          sourcePool: b.sourcePool,
+          sentQty,
+          receivedReadyQty: batchReady,
+          receivedNeedsFixQty: batchNeedsFix,
+          receivedTotalQty: receivedTotal,
+          remainingQty: Math.max(0, round3(sentQty - receivedTotal)),
+          ratePerPieceMinor: b.ratePerPieceMinor,
+          note: b.note,
+          createdByName: b.createdBy.fullName,
+          createdAt: b.createdAt,
+          receipts: b.receipts.map((r) => ({
+            id: r.id,
+            readyQty: round3(Number(r.readyQty)),
+            needsFixQty: round3(Number(r.needsFixQty)),
+            note: r.note,
+            createdByName: r.createdBy.fullName,
+            createdAt: r.createdAt,
+          })),
+        };
+      });
+
+      const totalSent = sentFromNotSent + sentFromNeedsFix;
+      const totalReceived = receivedReady + receivedNeedsFix;
+
+      const readyQty = round3(
+        directReadyFromNotSent + directReadyFromNeedsFix + receivedReady,
+      );
+      const inPrepQty = Math.max(0, round3(totalSent - totalReceived));
+      const needsFixQty = Math.max(
+        0,
+        round3(receivedNeedsFix - sentFromNeedsFix - directReadyFromNeedsFix),
+      );
+      const notSentQty = Math.max(
+        0,
+        round3(seed.neededQty - directReadyFromNotSent - sentFromNotSent),
+      );
+
+      return {
+        ...seed,
+        notSentQty,
+        inPrepQty,
+        readyQty,
+        needsFixQty,
+        records: itemRecords.map((r) => ({
+          id: r.id,
+          quantity: round3(Number(r.quantity)),
+          processName: r.processName,
+          sourcePool: r.sourcePool,
+          note: r.note,
+          createdByName: r.createdBy.fullName,
+          createdAt: r.createdAt,
+        })),
+        batches: formattedBatches,
+      };
+    });
+
+    return {
+      totals: {
+        neededQty: round3(items.reduce((s, i) => s + i.neededQty, 0)),
+        notSentQty: round3(items.reduce((s, i) => s + i.notSentQty, 0)),
+        inPrepQty: round3(items.reduce((s, i) => s + i.inPrepQty, 0)),
+        readyQty: round3(items.reduce((s, i) => s + i.readyQty, 0)),
+        needsFixQty: round3(items.reduce((s, i) => s + i.needsFixQty, 0)),
+      },
+      items,
+    };
+  }
+
+  private async getCurrentNeedsFixQty(
+    tx: Prisma.TransactionClient,
+    orderId: string,
+    orderMaterialId: string,
+    accessoryColor: string,
+    clothColor: string,
+  ) {
+    const [batches, directFixRecords] = await Promise.all([
+      tx.accessoryPrepBatch.findMany({
+        where: { orderId, orderMaterialId },
+        include: { receipts: { select: { needsFixQty: true } } },
+      }),
+      tx.accessoryPrepRecord.findMany({
+        where: {
+          orderId,
+          orderMaterialId,
+          sourcePool: AccessoryPrepSourcePool.NEEDS_FIX,
+        },
+        select: { accessoryColor: true, clothColor: true, quantity: true },
+      }),
+    ]);
+
+    const targetKey = this.prepKey(orderMaterialId, accessoryColor, clothColor);
+
+    let receivedNeedsFix = 0;
+    let resentFromNeedsFix = 0;
+    for (const b of batches) {
+      if (
+        this.prepKey(b.orderMaterialId, b.accessoryColor, b.clothColor) !==
+        targetKey
+      ) {
+        continue;
+      }
+      if (b.sourcePool === AccessoryPrepSourcePool.NEEDS_FIX) {
+        resentFromNeedsFix += Number(b.sentQty);
+      }
+      for (const r of b.receipts) {
+        receivedNeedsFix += Number(r.needsFixQty);
+      }
+    }
+
+    let directFixed = 0;
+    for (const r of directFixRecords) {
+      if (
+        this.prepKey(orderMaterialId, r.accessoryColor, r.clothColor) ===
+        targetKey
+      ) {
+        directFixed += Number(r.quantity);
+      }
+    }
+
+    return Math.max(
+      0,
+      Math.round((receivedNeedsFix - resentFromNeedsFix - directFixed) * 1000) /
+        1000,
+    );
+  }
+
+  async recordAccessoryReady(
+    orderId: string,
+    dto: RecordAccessoryReadyDto,
+    userId: string,
+  ) {
+    const cleanAccColor = dto.accessoryColor.trim();
+    const cleanClothColor = dto.clothColor?.trim() ?? '';
+    const sourcePool = dto.sourcePool ?? AccessoryPrepSourcePool.NOT_SENT;
+
+    return this.prisma.$transaction(async (tx) => {
+      const om = await tx.orderMaterial.findFirst({
+        where: { id: dto.orderMaterialId, orderId, deletedAt: null },
+        select: { id: true },
+      });
+      if (!om) throw new NotFoundException('الإكسسوار غير موجود في هذا الطلب');
+
+      if (sourcePool === AccessoryPrepSourcePool.NEEDS_FIX) {
+        const availableFix = await this.getCurrentNeedsFixQty(
+          tx,
+          orderId,
+          dto.orderMaterialId,
+          cleanAccColor,
+          cleanClothColor,
+        );
+        if (dto.quantity > availableFix) {
+          throw new BadRequestException(
+            `الكمية التي تحتاج تعديل حالياً هي ${availableFix} فقط`,
+          );
+        }
+      }
+
+      return tx.accessoryPrepRecord.create({
+        data: {
+          orderId,
+          orderMaterialId: dto.orderMaterialId,
+          accessoryColor: cleanAccColor,
+          clothColor: cleanClothColor,
+          sourcePool,
+          quantity: new Prisma.Decimal(dto.quantity),
+          processName: dto.processName.trim(),
+          note: dto.note?.trim() || null,
+          createdById: userId,
+        },
+      });
+    });
+  }
+
+  async createAccessoryPrepBatch(
+    orderId: string,
+    dto: CreateAccessoryPrepBatchDto,
+    userId: string,
+  ) {
+    const cleanAccColor = dto.accessoryColor.trim();
+    const cleanClothColor = dto.clothColor?.trim() ?? '';
+    const sourcePool = dto.sourcePool ?? AccessoryPrepSourcePool.NOT_SENT;
+
+    return this.prisma.$transaction(async (tx) => {
+      const [om, workshop] = await Promise.all([
+        tx.orderMaterial.findFirst({
+          where: { id: dto.orderMaterialId, orderId, deletedAt: null },
+          select: { id: true },
+        }),
+        tx.workshop.findFirst({
+          where: { id: dto.workshopId, deletedAt: null },
+          select: { id: true },
+        }),
+      ]);
+
+      if (!om) throw new NotFoundException('الإكسسوار غير موجود في هذا الطلب');
+      if (!workshop) throw new NotFoundException('المشغل غير موجود');
+
+      if (sourcePool === AccessoryPrepSourcePool.NEEDS_FIX) {
+        const availableFix = await this.getCurrentNeedsFixQty(
+          tx,
+          orderId,
+          dto.orderMaterialId,
+          cleanAccColor,
+          cleanClothColor,
+        );
+        if (dto.sentQty > availableFix) {
+          throw new BadRequestException(
+            `الكمية التي تحتاج تعديل حالياً هي ${availableFix} فقط`,
+          );
+        }
+      }
+
+      return tx.accessoryPrepBatch.create({
+        data: {
+          orderId,
+          orderMaterialId: dto.orderMaterialId,
+          accessoryColor: cleanAccColor,
+          clothColor: cleanClothColor,
+          workshopId: dto.workshopId,
+          processName: dto.processName.trim(),
+          sourcePool,
+          sentQty: new Prisma.Decimal(dto.sentQty),
+          ratePerPieceMinor: dto.ratePerPieceMinor ?? 0,
+          note: dto.note?.trim() || null,
+          createdById: userId,
+        },
+        include: {
+          workshop: { select: { id: true, name: true } },
+        },
+      });
+    });
+  }
+
+  async receiveAccessoryPrepBatch(
+    batchId: string,
+    dto: ReceiveAccessoryPrepBatchDto,
+    userId: string,
+  ) {
+    const round3 = (n: number) => Math.round(n * 1000) / 1000;
+    const readyQty = round3(Number(dto.readyQty ?? 0));
+    const needsFixQty = round3(Number(dto.needsFixQty ?? 0));
+    const totalIncoming = round3(readyQty + needsFixQty);
+
+    if (totalIncoming <= 0) {
+      throw new BadRequestException(
+        'يرجى إدخال العدد الجاهز أو العدد الذي يحتاج تعديل',
+      );
+    }
+
+    return this.prisma.$transaction(async (tx) => {
+      const batch = await tx.accessoryPrepBatch.findUnique({
+        where: { id: batchId },
+        include: {
+          receipts: { select: { readyQty: true, needsFixQty: true } },
+          orderMaterial: {
+            select: { customName: true, material: { select: { name: true } } },
+          },
+        },
+      });
+
+      if (!batch) throw new NotFoundException('دفعة التجهيز غير موجودة');
+
+      const alreadyReceived = round3(
+        batch.receipts.reduce(
+          (s, r) => s + Number(r.readyQty) + Number(r.needsFixQty),
+          0,
+        ),
+      );
+      const remaining = Math.max(
+        0,
+        round3(Number(batch.sentQty) - alreadyReceived),
+      );
+
+      if (totalIncoming > remaining) {
+        throw new BadRequestException(
+          `المتبقي للاستلام من هذه الدفعة هو ${remaining} فقط`,
+        );
+      }
+
+      const receipt = await tx.accessoryPrepReceipt.create({
+        data: {
+          batchId,
+          readyQty: new Prisma.Decimal(readyQty),
+          needsFixQty: new Prisma.Decimal(needsFixQty),
+          note: dto.note?.trim() || null,
+          createdById: userId,
+        },
+      });
+
+      // Charge workshop ledger for ready pieces when a per-piece rate is set
+      if (readyQty > 0 && batch.ratePerPieceMinor > 0) {
+        const chargeMinor = Math.round(readyQty * batch.ratePerPieceMinor);
+        const accName =
+          batch.orderMaterial.material?.name ??
+          batch.orderMaterial.customName ??
+          'إكسسوار';
+        const colorLabel = batch.clothColor
+          ? `${batch.accessoryColor} (قماش ${batch.clothColor})`
+          : batch.accessoryColor;
+
+        if (chargeMinor > 0) {
+          await tx.workshopLedgerEntry.create({
+            data: {
+              workshopId: batch.workshopId,
+              type: WorkshopLedgerEntryType.CHARGE,
+              amountMinor: chargeMinor,
+              accessoryPrepBatchId: batch.id,
+              note: `تجهيز إكسسوار (${batch.processName}) — ${accName} ${colorLabel} × ${readyQty}`,
+              createdById: userId,
+            },
+          });
+        }
+      }
+
+      return receipt;
     });
   }
 
@@ -1747,7 +2291,10 @@ export class MaterialsService {
         dto.materialId &&
         materialRecord &&
         dto.deductFromStock !== false &&
-        !(dto.kind === MaterialKind.FABRIC && !this.isMeterUnit(materialRecord.unit))
+        !(
+          dto.kind === MaterialKind.FABRIC &&
+          !this.isMeterUnit(materialRecord.unit)
+        )
       ) {
         const desiredByVariant = this.buildDesiredVariantUsageMap(
           finalItem.breakdowns,
