@@ -1,4 +1,11 @@
-import { IsInt, IsOptional, IsString, IsUUID, Min } from 'class-validator';
+import {
+  IsBoolean,
+  IsInt,
+  IsOptional,
+  IsString,
+  IsUUID,
+  Min,
+} from 'class-validator';
 
 export class RecordQualityCheckDto {
   @IsUUID('4')
@@ -16,4 +23,8 @@ export class RecordQualityCheckDto {
   @IsOptional()
   @IsString()
   note?: string;
+
+  @IsOptional()
+  @IsBoolean()
+  autoCompletePrevious?: boolean;
 }

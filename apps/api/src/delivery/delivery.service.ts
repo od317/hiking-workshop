@@ -16,6 +16,10 @@ import { RecordStageDto } from './dto/record-stage.dto';
 import { RecordQualityCheckDto } from './dto/record-qc.dto';
 import { CreateDeliveryDto } from './dto/create-delivery.dto';
 import { CreateReturnDto } from './dto/create-return.dto';
+import {
+  ensurePreviousStepsFilled,
+  syncStepCompletion,
+} from '../orders/order-step-auto-complete';
 
 @Injectable()
 export class DeliveryService {
@@ -68,8 +72,19 @@ export class DeliveryService {
       });
       if (!line) throw new NotFoundException('بند الطلب غير موجود');
 
-      const sourceQty = await this.getWorkshopOutputQty(tx, dto.orderLineId);
       const doneQty = await this.getStageQty(tx, stage, dto.orderLineId);
+      if (dto.autoCompletePrevious) {
+        await ensurePreviousStepsFilled(tx, {
+          orderId,
+          orderLineId: dto.orderLineId,
+          targetStep:
+            stage === 'ACCESSORY_FITTING' ? 'ACCESSORY_FITTING' : 'IRONING',
+          requiredTotal: doneQty + dto.quantity,
+          userId,
+          steps: order.steps,
+        });
+      }
+      const sourceQty = await this.getWorkshopOutputQty(tx, dto.orderLineId);
       const available = Math.max(0, sourceQty - doneQty);
 
       if (dto.quantity > available) {
@@ -100,6 +115,12 @@ export class DeliveryService {
           : stage === 'PACKAGING'
             ? await tx.packagingRecord.create({ data })
             : await tx.accessoryFittingRecord.create({ data });
+
+      await syncStepCompletion(
+        tx,
+        orderId,
+        stage === 'ACCESSORY_FITTING' ? 'ACCESSORY_FITTING' : 'IRONING',
+      );
 
       if (step && step.status === OrderStepStatus.NOT_STARTED) {
         await tx.orderStep.update({
@@ -227,16 +248,27 @@ export class DeliveryService {
       });
       if (!line) throw new NotFoundException('Order line not found on order');
 
-      const [readyQty, qcAgg] = await Promise.all([
-        this.getReadyForQcQty(tx, dto.orderLineId, order.steps),
-        tx.qualityCheck.aggregate({
-          where: { orderLineId: dto.orderLineId },
-          _sum: { passedQty: true, rejectedQty: true },
-        }),
-      ]);
-
+      const qcAgg = await tx.qualityCheck.aggregate({
+        where: { orderLineId: dto.orderLineId },
+        _sum: { passedQty: true, rejectedQty: true },
+      });
       const alreadyChecked =
         (qcAgg._sum.passedQty ?? 0) + (qcAgg._sum.rejectedQty ?? 0);
+      if (dto.autoCompletePrevious) {
+        await ensurePreviousStepsFilled(tx, {
+          orderId,
+          orderLineId: dto.orderLineId,
+          targetStep: 'FINAL_CHECK',
+          requiredTotal: alreadyChecked + totalChecked,
+          userId,
+          steps: order.steps,
+        });
+      }
+      const readyQty = await this.getReadyForQcQty(
+        tx,
+        dto.orderLineId,
+        order.steps,
+      );
       const available = readyQty - alreadyChecked;
 
       if (totalChecked > available) {
@@ -256,6 +288,8 @@ export class DeliveryService {
           createdById: userId,
         },
       });
+
+      await syncStepCompletion(tx, orderId, 'FINAL_CHECK');
 
       const step = order.steps.find(
         (s) => s.type === OrderStepType.FINAL_CHECK,
@@ -308,19 +342,30 @@ export class DeliveryService {
 
     return this.prisma.$transaction(async (tx) => {
       for (const item of dto.items) {
-        const [passedAgg, deliveredAgg] = await Promise.all([
-          tx.qualityCheck.aggregate({
-            where: { orderLineId: item.orderLineId },
-            _sum: { passedQty: true },
-          }),
-          tx.deliveryItem.aggregate({
-            where: { orderLineId: item.orderLineId },
-            _sum: { quantity: true },
-          }),
-        ]);
+        const deliveredAgg = await tx.deliveryItem.aggregate({
+          where: { orderLineId: item.orderLineId },
+          _sum: { quantity: true },
+        });
+        const alreadyDelivered = deliveredAgg._sum.quantity ?? 0;
+
+        if (dto.autoCompletePrevious) {
+          await ensurePreviousStepsFilled(tx, {
+            orderId,
+            orderLineId: item.orderLineId,
+            targetStep: 'DELIVERY',
+            requiredTotal: alreadyDelivered + item.quantity,
+            userId,
+            steps: order.steps,
+          });
+        }
+
+        const passedAgg = await tx.qualityCheck.aggregate({
+          where: { orderLineId: item.orderLineId },
+          _sum: { passedQty: true },
+        });
 
         const available =
-          (passedAgg._sum.passedQty ?? 0) - (deliveredAgg._sum.quantity ?? 0);
+          (passedAgg._sum.passedQty ?? 0) - alreadyDelivered;
         if (item.quantity > available) {
           throw new BadRequestException(
             available === 0
@@ -348,6 +393,8 @@ export class DeliveryService {
           },
         },
       });
+
+      await syncStepCompletion(tx, orderId, 'DELIVERY');
 
       const step = order.steps.find((s) => s.type === OrderStepType.DELIVERY);
       if (step && step.status === OrderStepStatus.NOT_STARTED) {

@@ -15,6 +15,7 @@ import { UpsertOrderLinesDto } from './dto/upsert-lines.dto';
 import { RecordCuttingDto } from './dto/record-cutting.dto';
 import { CreateHoldDto } from './dto/create-hold.dto';
 import { ResolveHoldDto } from './dto/resolve-hold.dto';
+import { syncStepCompletion } from '../orders/order-step-auto-complete';
 
 const ACTIVITY_COUNTS = {
   cuttingRecords: true,
@@ -254,6 +255,8 @@ export class ProductionService {
           },
         });
       }
+
+      await syncStepCompletion(tx, orderId, 'CUTTING');
 
       const cuttingStep = order.steps.find(
         (s) => s.type === OrderStepType.CUTTING,

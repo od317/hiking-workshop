@@ -313,14 +313,27 @@ export function ClothStepPanel({ order }: { order: OrderDetail }) {
           materialVariantId: b.materialVariantId ?? null,
         }));
 
-      // Recompute variantUsages from remaining rows so stock is refunded
+      // Recompute variantUsages from remaining rows so stock is refunded,
+      // but only when the warehouse fabric's unit is meters. Non-meter
+      // fabrics (e.g. كغ) record per-piece consumption in meters without
+      // deducting from warehouse stock, so there is nothing to refund.
+      const unitLower = (card.unit ?? "").trim().toLowerCase();
+      const stockIsInMeters =
+        unitLower === "متر" ||
+        unitLower === "م" ||
+        unitLower === "m" ||
+        unitLower === "meter" ||
+        unitLower === "meters";
+
       const usageMap = new Map<string, number>();
-      for (const b of remaining) {
-        if (b.materialVariantId && b.stockUsedQty && b.stockUsedQty > 0) {
-          usageMap.set(
-            b.materialVariantId,
-            round3((usageMap.get(b.materialVariantId) ?? 0) + b.stockUsedQty),
-          );
+      if (stockIsInMeters) {
+        for (const b of remaining) {
+          if (b.materialVariantId && b.stockUsedQty && b.stockUsedQty > 0) {
+            usageMap.set(
+              b.materialVariantId,
+              round3((usageMap.get(b.materialVariantId) ?? 0) + b.stockUsedQty),
+            );
+          }
         }
       }
       const variantUsages = [...usageMap.entries()].map(
@@ -339,9 +352,14 @@ export function ClothStepPanel({ order }: { order: OrderDetail }) {
     },
     onSettled: () => {
       qc.invalidateQueries({ queryKey: ["production", orderId] });
+      qc.invalidateQueries({ queryKey: ["workshop-summary", orderId] });
+      qc.invalidateQueries({ queryKey: ["order-batches", orderId] });
       qc.invalidateQueries({ queryKey: ["fulfillment", orderId] });
       qc.invalidateQueries({ queryKey: ["order", orderId] });
       qc.invalidateQueries({ queryKey: ["order-materials", orderId] });
+      qc.invalidateQueries({ queryKey: ["workshops"] });
+      qc.invalidateQueries({ queryKey: ["materials"] });
+      qc.invalidateQueries({ queryKey: ["orders", "today"] });
     },
     onError: (err) =>
       Alert.alert(
@@ -354,18 +372,20 @@ export function ClothStepPanel({ order }: { order: OrderDetail }) {
     const hasActivity = card.rows.some(
       (r) => r.prepared > 0 || r.delivered > 0,
     );
-    if (hasActivity) {
-      Alert.alert("لا يمكن الحذف", "تم قص قطع من هذا اللون");
-      return;
-    }
-    Alert.alert("حذف اللون", `حذف مقاسات اللون ${card.color}؟`, [
-      { text: "إلغاء", style: "cancel" },
-      {
-        text: "حذف",
-        style: "destructive",
-        onPress: () => removeColor.mutate(card),
-      },
-    ]);
+    Alert.alert(
+      "حذف اللون",
+      hasActivity
+        ? `سيتم حذف اللون ${card.color} وجميع سجلاته من كل المراحل (القص، المشاغل، الكوي، الفحص، والتسليم). هل أنت متأكد؟`
+        : `حذف مقاسات اللون ${card.color}؟`,
+      [
+        { text: "إلغاء", style: "cancel" },
+        {
+          text: "حذف",
+          style: "destructive",
+          onPress: () => removeColor.mutate(card),
+        },
+      ],
+    );
   };
 
   const cards = buildCards(
@@ -608,7 +628,7 @@ export function ClothStepPanel({ order }: { order: OrderDetail }) {
               <Pressable style={styles.editBtn} onPress={edit}>
                 <Text style={styles.editBtnText}>تعديل</Text>
               </Pressable>
-              {card.rows.length > 0 ? (
+              {card.fabric ? (
                 <Pressable
                   style={[
                     styles.deleteBtn,

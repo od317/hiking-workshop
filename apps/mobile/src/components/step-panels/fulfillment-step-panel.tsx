@@ -59,12 +59,18 @@ export function FulfillmentStepPanel({
     setQty("");
     setRejectedQty("");
     qc.invalidateQueries({ queryKey: ["fulfillment", id] });
+    qc.invalidateQueries({ queryKey: ["workshop-summary", id] });
+    qc.invalidateQueries({ queryKey: ["production", id] });
     qc.invalidateQueries({ queryKey: ["order", id] });
     qc.invalidateQueries({ queryKey: ["orders", "today"] });
   };
 
   const runAction = useMutation({
-    mutationFn: async (vars: { lineId: string; mode: ActionMode }) => {
+    mutationFn: async (vars: {
+      lineId: string;
+      mode: ActionMode;
+      autoCompletePrevious?: boolean;
+    }) => {
       const n = Number(qty) || 0;
       if (vars.mode === "QC") {
         return apiFetch(`/orders/${id}/quality-checks`, {
@@ -73,13 +79,21 @@ export function FulfillmentStepPanel({
             orderLineId: vars.lineId,
             passedQty: n,
             rejectedQty: Number(rejectedQty) || 0,
+            ...(vars.autoCompletePrevious
+              ? { autoCompletePrevious: true }
+              : {}),
           },
         });
       }
       if (vars.mode === "DELIVER") {
         return apiFetch(`/orders/${id}/deliveries`, {
           method: "POST",
-          body: { items: [{ orderLineId: vars.lineId, quantity: n }] },
+          body: {
+            items: [{ orderLineId: vars.lineId, quantity: n }],
+            ...(vars.autoCompletePrevious
+              ? { autoCompletePrevious: true }
+              : {}),
+          },
         });
       }
       return apiFetch(`/orders/${id}/returns`, {
@@ -138,31 +152,21 @@ export function FulfillmentStepPanel({
 
   let blockerMessage: string | null = null;
   if (isCheck && totalReadyForQc === 0 && totalChecked === 0) {
-    if (
-      ironingApplies &&
-      totalIroned === 0 &&
-      fittingApplies &&
-      totalFitted === 0
-    ) {
-      blockerMessage =
-        "لا توجد قطع جاهزة للفحص بعد — سجّل القطع في مرحلة الكوي وتركيب الإكسسوارات أولاً.";
-    } else if (ironingApplies && totalIroned === 0) {
-      blockerMessage =
-        "لا توجد قطع جاهزة للفحص بعد — سجّل القطع في مرحلة الكوي أولاً (أو تخطَّ مرحلة الكوي إن لم تكن مطلوبة).";
-    } else if (fittingApplies && totalFitted === 0) {
-      blockerMessage =
-        "لا توجد قطع جاهزة للفحص بعد — سجّل القطع في مرحلة تركيب الإكسسوارات أولاً (أو تخطَّ المرحلة).";
-    }
+    blockerMessage =
+      "لا توجد قطع جاهزة للفحص من المراحل السابقة بعد — يمكنك إدخال العدد هنا وسيتم إكمال المراحل السابقة تلقائياً.";
   } else if (!isCheck && totalPassed === 0) {
     blockerMessage =
-      "لا توجد قطع جاهزة للتسليم بعد — أكمل الفحص النهائي أولاً لتصبح القطع الناجحة جاهزة للتسليم.";
+      "لا توجد قطع ناجحة من الفحص النهائي بعد — يمكنك التسليم هنا وسيتم إكمال المراحل السابقة تلقائياً.";
   }
 
   // Only include lines the user can actually act on in this stage
+  // Only include lines the user can still act on in this stage
   const workableLines = data.lines.filter((l) =>
     isCheck
-      ? l.readyForQcQty > 0
-      : l.readyToDeliverQty > 0 || returnableOf(l) > 0,
+      ? l.qcPassedQty + l.qcRejectedQty < l.orderedQty || l.readyForQcQty > 0
+      : l.deliveredQty < l.orderedQty ||
+        l.readyToDeliverQty > 0 ||
+        returnableOf(l) > 0,
   );
 
   // Group workable lines by color while preserving server order
@@ -208,7 +212,7 @@ export function FulfillmentStepPanel({
           const deliveredSum = lines.reduce((s, l) => s + l.deliveredQty, 0);
           const activeLine = lines.find((l) => l.id === active?.lineId);
 
-          const maxForActive =
+          const readyForActive =
             active && activeLine
               ? active.mode === "QC"
                 ? activeLine.readyForQcQty
@@ -217,11 +221,31 @@ export function FulfillmentStepPanel({
                   : returnableOf(activeLine)
               : 0;
 
+          const maxForActive =
+            active && activeLine
+              ? active.mode === "QC"
+                ? Math.max(
+                    activeLine.readyForQcQty,
+                    activeLine.orderedQty -
+                      (activeLine.qcPassedQty + activeLine.qcRejectedQty),
+                  )
+                : active.mode === "DELIVER"
+                  ? Math.max(
+                      activeLine.readyToDeliverQty,
+                      activeLine.orderedQty - activeLine.deliveredQty,
+                    )
+                  : returnableOf(activeLine)
+              : 0;
+
           const enteredTotal =
             active?.mode === "QC"
               ? (Number(qty) || 0) + (Number(rejectedQty) || 0)
               : Number(qty) || 0;
 
+          const willAutoFill =
+            Boolean(active) &&
+            active?.mode !== "RETURN" &&
+            enteredTotal > readyForActive;
           const exceedsMax = Boolean(active) && enteredTotal > maxForActive;
           const canSubmit =
             Boolean(active) &&
@@ -254,7 +278,7 @@ export function FulfillmentStepPanel({
                   const checkedCount = l.qcPassedQty + l.qcRejectedQty;
                   const initialMode: ActionMode = isCheck
                     ? "QC"
-                    : l.readyToDeliverQty > 0
+                    : l.deliveredQty < l.orderedQty || l.readyToDeliverQty > 0
                       ? "DELIVER"
                       : "RETURN";
 
@@ -336,7 +360,8 @@ export function FulfillmentStepPanel({
                           [
                             "DELIVER",
                             "تسليم",
-                            activeLine.readyToDeliverQty > 0,
+                            activeLine.deliveredQty < activeLine.orderedQty ||
+                              activeLine.readyToDeliverQty > 0,
                           ],
                           ["RETURN", "مرتجع", returnableOf(activeLine) > 0],
                         ] as const
@@ -427,6 +452,13 @@ export function FulfillmentStepPanel({
                     </Text>
                   ) : null}
 
+                  {!exceedsMax && willAutoFill ? (
+                    <Text style={styles.warningText}>
+                      سيتم إكمال المراحل السابقة تلقائياً لـ{" "}
+                      {enteredTotal - readyForActive} قطعة
+                    </Text>
+                  ) : null}
+
                   <View style={styles.actionsRow}>
                     <Pressable
                       style={[styles.saveBtn, !canSubmit && { opacity: 0.5 }]}
@@ -435,6 +467,7 @@ export function FulfillmentStepPanel({
                         runAction.mutate({
                           lineId: active.lineId,
                           mode: active.mode,
+                          autoCompletePrevious: willAutoFill,
                         })
                       }
                     >

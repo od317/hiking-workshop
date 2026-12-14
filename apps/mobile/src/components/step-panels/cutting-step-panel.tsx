@@ -47,7 +47,10 @@ export function CuttingStepPanel({ order }: { order: OrderDetail }) {
 
   const invalidate = () => {
     qc.invalidateQueries({ queryKey: ["production", id] });
+    qc.invalidateQueries({ queryKey: ["workshop-summary", id] });
+    qc.invalidateQueries({ queryKey: ["fulfillment", id] });
     qc.invalidateQueries({ queryKey: ["order", id] });
+    qc.invalidateQueries({ queryKey: ["orders", "today"] });
   };
 
   const recordCutting = useMutation({

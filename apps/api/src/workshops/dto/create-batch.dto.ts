@@ -1,4 +1,5 @@
 import {
+  IsBoolean,
   IsEnum,
   IsInt,
   IsOptional,
@@ -30,4 +31,8 @@ export class CreateBatchDto {
   @IsOptional()
   @IsEnum(WorkshopSection)
   section?: WorkshopSection;
+
+  @IsOptional()
+  @IsBoolean()
+  autoCompletePrevious?: boolean;
 }

@@ -1,4 +1,11 @@
-import { IsInt, IsOptional, IsString, IsUUID, Min } from 'class-validator';
+import {
+  IsBoolean,
+  IsInt,
+  IsOptional,
+  IsString,
+  IsUUID,
+  Min,
+} from 'class-validator';
 
 export class RecordStageDto {
   @IsUUID('4')
@@ -11,4 +18,8 @@ export class RecordStageDto {
   @IsOptional()
   @IsString()
   note?: string;
+
+  @IsOptional()
+  @IsBoolean()
+  autoCompletePrevious?: boolean;
 }

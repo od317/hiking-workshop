@@ -71,11 +71,7 @@ export function WorkshopStepPanel({ order }: { order: OrderDetail }) {
     Record<string, string>
   >({});
 
-  const [expandedCards, setExpandedCards] = useState<Record<string, boolean>>(
-    {},
-  );
-  const toggleCard = (key: string) =>
-    setExpandedCards((prev) => ({ ...prev, [key]: !prev[key] }));
+
 
   const {
     data: summary,
@@ -142,6 +138,7 @@ export function WorkshopStepPanel({ order }: { order: OrderDetail }) {
       sentQty: number;
       ratePerPieceMinor: number;
       note?: string;
+      autoCompletePrevious?: boolean;
     }) =>
       apiFetch(`/orders/${id}/workshop-batches`, {
         method: "POST",
@@ -152,6 +149,7 @@ export function WorkshopStepPanel({ order }: { order: OrderDetail }) {
           sentQty: vars.sentQty,
           ratePerPieceMinor: vars.ratePerPieceMinor,
           note: vars.note,
+          ...(vars.autoCompletePrevious ? { autoCompletePrevious: true } : {}),
         },
       }),
     onSuccess: (_data, vars) => {
@@ -264,6 +262,13 @@ export function WorkshopStepPanel({ order }: { order: OrderDetail }) {
   const getStats = (line: WorkshopSummary["lines"][number]) =>
     isSewing ? line.sewing : line.buttonholes;
 
+  const maxSendableOf = (line: WorkshopSummary["lines"][number]) => {
+    const st = getStats(line);
+    if (!isSewing) return st.availableToSend;
+    const remainingOrdered = Math.max(0, line.orderedQty - st.sent);
+    return Math.max(st.availableToSend, remainingOrdered);
+  };
+
   const sewingActiveCount = summary.lines.reduce(
     (s, l) =>
       s + l.sewing.availableToSend + l.sewing.atWorkshop + l.sewing.ready,
@@ -292,9 +297,7 @@ export function WorkshopStepPanel({ order }: { order: OrderDetail }) {
   const sectionBatches = summary.batches.filter(
     (b) => (b.section ?? "SEWING") === section,
   );
-  const sendableLines = summary.lines.filter(
-    (l) => getStats(l).availableToSend > 0,
-  );
+  const sendableLines = summary.lines.filter((l) => maxSendableOf(l) > 0);
   const readyLines = summary.lines.filter((l) => getStats(l).ready > 0);
 
   return (
@@ -450,6 +453,18 @@ export function WorkshopStepPanel({ order }: { order: OrderDetail }) {
         </>
       ) : null}
 
+      {isSewing &&
+      availTotal === 0 &&
+      sewingActiveCount === 0 &&
+      summary.lines.length > 0 ? (
+        <View style={styles.summaryCard}>
+          <Text style={styles.summaryText}>
+            لم يتم تسجيل القص بعد — يمكنك تسليم دفعة للمشغل هنا وسيتم إكمال
+            مرحلة القص تلقائياً حسب العدد المدخل.
+          </Text>
+        </View>
+      ) : null}
+
       {/* SEND BATCH CARDS */}
       {summary.lines.length === 0 ? (
         <Text style={styles.empty}>
@@ -466,9 +481,9 @@ export function WorkshopStepPanel({ order }: { order: OrderDetail }) {
       ) : (
         sendableLines.map((line) => {
           const available = getStats(line).availableToSend;
+          const maxCanSend = maxSendableOf(line);
           const draft = getDraft(line.id);
           const cardKey = `send:${section}:${line.id}`;
-          const isExpanded = Boolean(expandedCards[cardKey]);
 
           const matchedWorkshop =
             workshops.find((w) => w.id === draft.workshopId) ??
@@ -479,20 +494,18 @@ export function WorkshopStepPanel({ order }: { order: OrderDetail }) {
             );
 
           const qtyNum = Number(draft.sentQty) || 0;
+          const willAutoFill = isSewing && qtyNum > available;
           const canMoveBeforeSend =
             qtyNum > 0 && qtyNum <= available && !transferPieces.isPending;
           const canSend =
             Boolean(matchedWorkshop) &&
             qtyNum > 0 &&
-            qtyNum <= available &&
+            qtyNum <= maxCanSend &&
             !sendBatch.isPending;
 
           return (
             <View key={cardKey} style={styles.card}>
-              <Pressable
-                style={styles.cardHeader}
-                onPress={() => toggleCard(cardKey)}
-              >
+              <View style={styles.cardHeader}>
                 <View style={styles.headerTextCol}>
                   <Text style={styles.cardTitle}>
                     تسليم دفعة ({sectionLabel})
@@ -510,35 +523,20 @@ export function WorkshopStepPanel({ order }: { order: OrderDetail }) {
                   </View>
                 </View>
 
-                <View
-                  style={{
-                    flexDirection: "row-reverse",
-                    alignItems: "center",
-                    gap: 6,
-                  }}
-                >
-                  <View style={styles.availPill}>
-                    <Text style={styles.availPillText}>العدد {available}</Text>
-                  </View>
-                  <Ionicons
-                    name={isExpanded ? "chevron-up" : "chevron-down"}
-                    size={16}
-                    color={colors.textSecondary}
-                  />
+                <View style={styles.availPill}>
+                  <Text style={styles.availPillText}>العدد {maxCanSend}</Text>
                 </View>
-              </Pressable>
+              </View>
 
-              {isExpanded ? (
-                <>
-                  <View style={styles.divider} />
+              <View style={styles.divider} />
 
-                  <View style={styles.formBox}>
+              <View style={styles.formBox}>
                     <View style={styles.fieldRow}>
                       <View style={styles.field}>
                         <Text style={styles.label}>العدد</Text>
                         <TextInput
                           style={[styles.input, { textAlign: "center" }]}
-                          placeholder={`حتى ${available}`}
+                          placeholder={`حتى ${maxCanSend}`}
                           placeholderTextColor={colors.textMuted}
                           value={draft.sentQty}
                           onChangeText={(v) =>
@@ -547,6 +545,12 @@ export function WorkshopStepPanel({ order }: { order: OrderDetail }) {
                           keyboardType="number-pad"
                           textAlign="center"
                         />
+                        {willAutoFill ? (
+                          <Text style={styles.meta}>
+                            سيتم إكمال مرحلة القص تلقائياً لـ{" "}
+                            {qtyNum - available} قطعة
+                          </Text>
+                        ) : null}
                       </View>
 
                       <View style={styles.field}>
@@ -686,6 +690,7 @@ export function WorkshopStepPanel({ order }: { order: OrderDetail }) {
                           sentQty: qtyNum,
                           ratePerPieceMinor: Number(draft.ratePerPiece) || 0,
                           note: draft.note.trim() || undefined,
+                          autoCompletePrevious: willAutoFill,
                         });
                       }}
                     >
@@ -699,8 +704,6 @@ export function WorkshopStepPanel({ order }: { order: OrderDetail }) {
                       </Text>
                     </Pressable>
                   </View>
-                </>
-              ) : null}
             </View>
           );
         })
@@ -714,8 +717,6 @@ export function WorkshopStepPanel({ order }: { order: OrderDetail }) {
       ) : null}
 
       {sectionBatches.map((b) => {
-        const batchKey = `batch:${b.id}`;
-        const isExpanded = Boolean(expandedCards[batchKey]);
         const isReceiving = receivingBatchId === b.id;
         const done = b.remainingQty === 0;
         const st = done ? colors.status.completed : colors.status.inProgress;
@@ -738,10 +739,7 @@ export function WorkshopStepPanel({ order }: { order: OrderDetail }) {
 
         return (
           <View key={b.id} style={styles.card}>
-            <Pressable
-              style={styles.cardHeader}
-              onPress={() => toggleCard(batchKey)}
-            >
+            <View style={styles.cardHeader}>
               <View style={styles.headerTextCol}>
                 <Text style={styles.cardTitle}>{b.workshop.name}</Text>
                 <View style={styles.subRow}>
@@ -759,35 +757,18 @@ export function WorkshopStepPanel({ order }: { order: OrderDetail }) {
               </View>
 
               <View
-                style={{
-                  flexDirection: "row-reverse",
-                  alignItems: "center",
-                  gap: 6,
-                }}
+                style={[
+                  panelStyles.statusPill,
+                  { backgroundColor: st.bg, borderColor: st.border },
+                ]}
               >
-                <View
-                  style={[
-                    panelStyles.statusPill,
-                    { backgroundColor: st.bg, borderColor: st.border },
-                  ]}
-                >
-                  <Text
-                    style={[panelStyles.statusPillText, { color: st.text }]}
-                  >
-                    {done ? "مكتملة" : `قيد ${sectionLabel}`}
-                  </Text>
-                </View>
-                <Ionicons
-                  name={isExpanded ? "chevron-up" : "chevron-down"}
-                  size={16}
-                  color={colors.textSecondary}
-                />
+                <Text style={[panelStyles.statusPillText, { color: st.text }]}>
+                  {done ? "مكتملة" : `قيد ${sectionLabel}`}
+                </Text>
               </View>
-            </Pressable>
+            </View>
 
-            {isExpanded ? (
-              <>
-                <View style={styles.divider} />
+            <View style={styles.divider} />
 
                 <View style={styles.batchStats}>
                   <View style={styles.batchStatCell}>
@@ -948,8 +929,6 @@ export function WorkshopStepPanel({ order }: { order: OrderDetail }) {
                     ))}
                   </View>
                 ) : null}
-              </>
-            ) : null}
           </View>
         );
       })}

@@ -81,17 +81,24 @@ export function FinishingStepPanel({
   });
 
   const record = useMutation({
-    mutationFn: (vars: { lineId: string; quantity: number }) =>
+    mutationFn: (vars: {
+      lineId: string;
+      quantity: number;
+      autoCompletePrevious?: boolean;
+    }) =>
       apiFetch(`/orders/${id}/${endpoint}`, {
         method: "POST",
         body: {
           orderLineId: vars.lineId,
           quantity: vars.quantity,
+          ...(vars.autoCompletePrevious ? { autoCompletePrevious: true } : {}),
         },
       }),
     onSuccess: (_data, vars) => {
       setDrafts((prev) => ({ ...prev, [draftKey(vars.lineId)]: EMPTY_DRAFT }));
       qc.invalidateQueries({ queryKey: ["fulfillment", id] });
+      qc.invalidateQueries({ queryKey: ["workshop-summary", id] });
+      qc.invalidateQueries({ queryKey: ["production", id] });
       qc.invalidateQueries({ queryKey: ["order", id] });
       qc.invalidateQueries({ queryKey: ["orders", "today"] });
     },
@@ -159,7 +166,9 @@ export function FinishingStepPanel({
     0,
   );
 
-  const workableLines = data.lines.filter((line) => availableOf(line) > 0);
+  const workableLines = data.lines.filter(
+    (line) => doneOf(line) < line.orderedQty,
+  );
 
   return (
     <View style={panelStyles.panel}>
@@ -239,27 +248,27 @@ export function FinishingStepPanel({
                 color={colors.warning.icon}
               />
               <Text style={styles.warningText}>
-                لم يتم استلام أي قطع من الخياطة بعد — استلم القطع من مرحلة
-                الخياطة أولاً.
+                لم يتم استلام أي قطع من الخياطة بعد — يمكنك إدخال العدد هنا
+                وسيتم إكمال المراحل السابقة تلقائياً.
               </Text>
             </View>
-          ) : workableLines.length === 0 ? (
-            <Text style={styles.empty}>
-              {doneTotal >= orderedTotal && orderedTotal > 0
-                ? "تم إنجاز جميع القطع في هذه المرحلة"
-                : "تم إنجاز جميع القطع المستلمة حتى الآن — بانتظار استلام دفعات إضافية من الخياطة"}
-            </Text>
+          ) : null}
+
+          {workableLines.length === 0 ? (
+            <Text style={styles.empty}>تم إنجاز جميع القطع في هذه المرحلة</Text>
           ) : (
             workableLines.map((line) => {
               const doneQty = doneOf(line);
               const receivedQty = line.workshopOutputQty ?? 0;
               const availableQty = availableOf(line);
+              const remainingOrdered = Math.max(0, line.orderedQty - doneQty);
               const complete = doneQty >= line.orderedQty;
               const draft = getDraft(line.id);
               const qtyNum = Number(draft.qty);
-              const exceedsAvailable = qtyNum > availableQty;
+              const willAutoFill = qtyNum > availableQty;
+              const exceedsOrdered = qtyNum > remainingOrdered;
               const canSave =
-                qtyNum > 0 && !exceedsAvailable && !record.isPending;
+                qtyNum > 0 && !exceedsOrdered && !record.isPending;
 
               return (
                 <View key={`${activeStage}-${line.id}`} style={styles.card}>
@@ -279,7 +288,7 @@ export function FinishingStepPanel({
                     <View style={styles.pillsRow}>
                       <View style={styles.availPill}>
                         <Text style={styles.availPillText}>
-                          متاح {availableQty}
+                          متبقي {remainingOrdered}
                         </Text>
                       </View>
 
@@ -289,8 +298,8 @@ export function FinishingStepPanel({
                           complete && styles.progressPillDone,
                         ]}
                       >
-                        <Text style={[styles.progressText]}>
-                          {doneQty} / {receivedQty}
+                        <Text style={styles.progressText}>
+                          {doneQty} / {line.orderedQty}
                         </Text>
                       </View>
                     </View>
@@ -301,7 +310,7 @@ export function FinishingStepPanel({
                       <Text style={styles.label}>العدد</Text>
                       <TextInput
                         style={styles.input}
-                        placeholder={`حتى ${availableQty}`}
+                        placeholder={`حتى ${remainingOrdered}`}
                         placeholderTextColor={colors.textMuted}
                         value={draft.qty}
                         onChangeText={(v) =>
@@ -333,9 +342,15 @@ export function FinishingStepPanel({
                     ) : null}
                   </View>
 
-                  {exceedsAvailable ? (
+                  {exceedsOrdered ? (
                     <Text style={styles.hintError}>
-                      المتاح حالياً من الخياطة هو {availableQty} قطعة فقط
+                      العدد المتبقي من الطلب هو {remainingOrdered} قطعة فقط
+                    </Text>
+                  ) : willAutoFill ? (
+                    <Text style={styles.warningText}>
+                      سيتم إكمال المراحل السابقة تلقائياً لـ{" "}
+                      {qtyNum - availableQty} قطعة (المستلم من الخياطة:{" "}
+                      {receivedQty})
                     </Text>
                   ) : null}
 
@@ -344,7 +359,11 @@ export function FinishingStepPanel({
                       style={[styles.saveBtn, !canSave && { opacity: 0.5 }]}
                       disabled={!canSave}
                       onPress={() =>
-                        record.mutate({ lineId: line.id, quantity: qtyNum })
+                        record.mutate({
+                          lineId: line.id,
+                          quantity: qtyNum,
+                          autoCompletePrevious: willAutoFill,
+                        })
                       }
                     >
                       <Ionicons

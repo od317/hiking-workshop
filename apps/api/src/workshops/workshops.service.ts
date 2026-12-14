@@ -21,6 +21,7 @@ import {
   WorkshopTransferTarget,
   WorkshopTransferPool,
 } from '@prisma/client';
+import { syncStepCompletion } from '../orders/order-step-auto-complete';
 
 @Injectable()
 export class WorkshopsService {
@@ -203,11 +204,33 @@ export class WorkshopsService {
       if (!workshop) throw new NotFoundException('Workshop not found');
 
       const section = dto.section ?? WorkshopSection.SEWING;
-      const stats = await this.getLineSectionStats(
+      let stats = await this.getLineSectionStats(
         tx,
         dto.orderLineId,
         section,
       );
+
+      if (
+        dto.sentQty > stats.availableToSend &&
+        dto.autoCompletePrevious &&
+        section === WorkshopSection.SEWING
+      ) {
+        const deficit = dto.sentQty - stats.availableToSend;
+        await tx.cuttingRecord.create({
+          data: {
+            orderLineId: dto.orderLineId,
+            quantity: deficit,
+            note: 'إكمال تلقائي من مرحلة الخياطة',
+            createdById: userId,
+          },
+        });
+        await syncStepCompletion(tx, orderId, 'CUTTING');
+        stats = await this.getLineSectionStats(
+          tx,
+          dto.orderLineId,
+          section,
+        );
+      }
 
       if (dto.sentQty > stats.availableToSend) {
         throw new BadRequestException(
@@ -348,6 +371,10 @@ export class WorkshopsService {
             createdById: userId,
           },
         });
+
+        if (dest === ReceiveDestination.NEXT_STEP) {
+          await syncStepCompletion(tx, batch.orderId, 'WORKSHOP');
+        }
       }
 
       const newReceived = alreadyReceived + dto.quantity;
@@ -408,7 +435,7 @@ export class WorkshopsService {
         );
       }
 
-      return tx.workshopTransfer.create({
+      const transfer = await tx.workshopTransfer.create({
         data: {
           orderId,
           orderLineId: dto.orderLineId,
@@ -420,6 +447,12 @@ export class WorkshopsService {
           createdById: userId,
         },
       });
+
+      if (dto.toTarget === WorkshopTransferTarget.NEXT_STEP) {
+        await syncStepCompletion(tx, orderId, 'WORKSHOP');
+      }
+
+      return transfer;
     });
   }
 

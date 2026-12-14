@@ -651,6 +651,10 @@ export default function FabricFormScreen() {
       const cleanName = fabricName.trim();
       if (!cleanName) throw new Error("يرجى إدخال اسم القماش");
 
+      const stockUnit =
+        selectedWarehouseFabric?.unit ?? targetMaterial?.unit ?? "متر";
+      const deductMetersFromStock = isMeterUnit(stockUnit);
+
       const seenEntries = new Set<string>();
       const allBreakdowns: Array<{
         color: string;
@@ -719,7 +723,12 @@ export default function FabricFormScreen() {
           const rowStockUsed =
             perPieceBase > 0 ? round3(pieceQty * perPieceBase) : null;
 
-          if (d.materialVariantId && rowStockUsed && rowStockUsed > 0) {
+          if (
+            deductMetersFromStock &&
+            d.materialVariantId &&
+            rowStockUsed &&
+            rowStockUsed > 0
+          ) {
             usageByVariant.set(
               d.materialVariantId,
               round3(
@@ -806,14 +815,17 @@ export default function FabricFormScreen() {
 
           const mergedBreakdowns = [...preserved, ...allBreakdowns];
           const mergedUsage = new Map<string, number>();
-          for (const b of mergedBreakdowns) {
-            if (b.materialVariantId && b.stockUsedQty && b.stockUsedQty > 0) {
-              mergedUsage.set(
-                b.materialVariantId,
-                round3(
-                  (mergedUsage.get(b.materialVariantId) ?? 0) + b.stockUsedQty,
-                ),
-              );
+          if (deductMetersFromStock) {
+            for (const b of mergedBreakdowns) {
+              if (b.materialVariantId && b.stockUsedQty && b.stockUsedQty > 0) {
+                mergedUsage.set(
+                  b.materialVariantId,
+                  round3(
+                    (mergedUsage.get(b.materialVariantId) ?? 0) +
+                      b.stockUsedQty,
+                  ),
+                );
+              }
             }
           }
 
@@ -951,9 +963,9 @@ export default function FabricFormScreen() {
 
   const fabricUnit =
     selectedWarehouseFabric?.unit ?? targetMaterial?.unit ?? "متر";
-  const supportsCm = isMeterUnit(fabricUnit);
+  const stockIsInMeters = isMeterUnit(fabricUnit);
   const activeUnitLabel =
-    supportsCm && activeDraft.consumptionUnit === "cm" ? "سم" : fabricUnit;
+    activeDraft.consumptionUnit === "cm" ? "سم" : "متر";
 
   const activeVariant =
     selectedWarehouseFabric?.variants?.find(
@@ -970,9 +982,10 @@ export default function FabricFormScreen() {
   }, [isEdit, targetMaterial, activeDraft.materialVariantId]);
 
   const activeReservedBase = computeDraftReservedBase(activeDraft);
-  const effectiveAvailable = activeVariant
-    ? round3(activeVariant.currentStock + prevReservedForActiveVariant)
-    : null;
+  const effectiveAvailable =
+    activeVariant && stockIsInMeters
+      ? round3(activeVariant.currentStock + prevReservedForActiveVariant)
+      : null;
   const exceedsStock =
     effectiveAvailable !== null && activeReservedBase > effectiveAvailable;
 
@@ -1506,46 +1519,44 @@ export default function FabricFormScreen() {
                 keyboardType="decimal-pad"
               />
 
-              {supportsCm ? (
-                <View style={styles.unitToggleWrap}>
-                  <Pressable
+              <View style={styles.unitToggleWrap}>
+                <Pressable
+                  style={[
+                    styles.unitToggleBtn,
+                    activeDraft.consumptionUnit === "base" &&
+                      styles.unitToggleBtnActive,
+                  ]}
+                  onPress={() => switchDraftUnit("base")}
+                >
+                  <Text
                     style={[
-                      styles.unitToggleBtn,
+                      styles.unitToggleText,
                       activeDraft.consumptionUnit === "base" &&
-                        styles.unitToggleBtnActive,
+                        styles.unitToggleTextActive,
                     ]}
-                    onPress={() => switchDraftUnit("base")}
                   >
-                    <Text
-                      style={[
-                        styles.unitToggleText,
-                        activeDraft.consumptionUnit === "base" &&
-                          styles.unitToggleTextActive,
-                      ]}
-                    >
-                      متر
-                    </Text>
-                  </Pressable>
-                  <Pressable
+                    متر
+                  </Text>
+                </Pressable>
+                <Pressable
+                  style={[
+                    styles.unitToggleBtn,
+                    activeDraft.consumptionUnit === "cm" &&
+                      styles.unitToggleBtnActive,
+                  ]}
+                  onPress={() => switchDraftUnit("cm")}
+                >
+                  <Text
                     style={[
-                      styles.unitToggleBtn,
+                      styles.unitToggleText,
                       activeDraft.consumptionUnit === "cm" &&
-                        styles.unitToggleBtnActive,
+                        styles.unitToggleTextActive,
                     ]}
-                    onPress={() => switchDraftUnit("cm")}
                   >
-                    <Text
-                      style={[
-                        styles.unitToggleText,
-                        activeDraft.consumptionUnit === "cm" &&
-                          styles.unitToggleTextActive,
-                      ]}
-                    >
-                      سم
-                    </Text>
-                  </Pressable>
-                </View>
-              ) : null}
+                    سم
+                  </Text>
+                </Pressable>
+              </View>
 
               <Pressable
                 style={styles.applyAllBtn}
@@ -1645,8 +1656,8 @@ export default function FabricFormScreen() {
                   exceedsStock && styles.reserveSummaryWarnText,
                 ]}
               >
-                إجمالي القماش المحجوز للون {activeColorDisplay}:{" "}
-                {activeReservedBase} {fabricUnit}
+                إجمالي القماش المطلوب للون {activeColorDisplay}:{" "}
+                {activeReservedBase} متر
               </Text>
               {effectiveAvailable !== null ? (
                 <Text
@@ -1656,8 +1667,13 @@ export default function FabricFormScreen() {
                   ]}
                 >
                   {exceedsStock
-                    ? `يتجاوز الرصيد المتوفر في المستودع (${effectiveAvailable} ${fabricUnit})`
-                    : `المتوفر في المستودع: ${effectiveAvailable} ${fabricUnit} (المتبقي بعد الحجز: ${round3(effectiveAvailable - activeReservedBase)} ${fabricUnit})`}
+                    ? `يتجاوز الرصيد المتوفر في المستودع (${effectiveAvailable} متر)`
+                    : `المتوفر في المستودع: ${effectiveAvailable} متر (المتبقي بعد الحجز: ${round3(effectiveAvailable - activeReservedBase)} متر)`}
+                </Text>
+              ) : activeVariant && !stockIsInMeters ? (
+                <Text style={styles.addedColorsLabel}>
+                  المخزون مسجّل بوحدة ({fabricUnit}) — يتم حفظ الاستهلاك بالمتر
+                  دون خصم تلقائي من {fabricUnit}
                 </Text>
               ) : null}
             </View>

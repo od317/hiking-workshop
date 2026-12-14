@@ -22,17 +22,9 @@ import {
   AccessoryPrepStatus,
   CreateAccessoryPrepDto,
 } from './dto/create-accessory-prep.dto';
+import { syncStepCompletion } from '../orders/order-step-auto-complete';
 import { CreateMaterialAdjustmentDto } from './dto/create-adjustment.dto';
-const LINE_ACTIVITY_COUNTS = {
-  cuttingRecords: true,
-  holds: true,
-  workshopBatches: true,
-  ironingRecords: true,
-  accessoryFittingRecords: true,
-  qualityChecks: true,
-  deliveryItems: true,
-  returnItems: true,
-} as const;
+
 
 @Injectable()
 export class MaterialsService {
@@ -174,21 +166,102 @@ export class MaterialsService {
 
     const existingLines = await tx.orderLine.findMany({
       where: { orderId },
-      include: { _count: { select: LINE_ACTIVITY_COUNTS } },
+      select: { id: true, color: true, size: true },
     });
 
     const staleIds = existingLines
-      .filter((l) => {
-        const key = `${l.color.trim()}\0${l.size.trim()}`;
-        if (desired.has(key)) return false;
-        return Object.values(l._count).every((n) => n === 0);
-      })
+      .filter((l) => !desired.has(`${l.color.trim()}\0${l.size.trim()}`))
       .map((l) => l.id);
 
     if (staleIds.length > 0) {
+      const staleBatches = await tx.workshopBatch.findMany({
+        where: { orderLineId: { in: staleIds } },
+        select: { id: true },
+      });
+      const staleBatchIds = staleBatches.map((b) => b.id);
+
+      if (staleBatchIds.length > 0) {
+        await tx.workshopLedgerEntry.deleteMany({
+          where: { batchId: { in: staleBatchIds } },
+        });
+        await tx.workshopBatchReceipt.deleteMany({
+          where: { batchId: { in: staleBatchIds } },
+        });
+        await tx.workshopBatch.deleteMany({
+          where: { id: { in: staleBatchIds } },
+        });
+      }
+
+      await Promise.all([
+        tx.workshopTransfer.deleteMany({
+          where: { orderLineId: { in: staleIds } },
+        }),
+        tx.cuttingRecord.deleteMany({
+          where: { orderLineId: { in: staleIds } },
+        }),
+        tx.hold.deleteMany({
+          where: { orderLineId: { in: staleIds } },
+        }),
+        tx.ironingRecord.deleteMany({
+          where: { orderLineId: { in: staleIds } },
+        }),
+        tx.packagingRecord.deleteMany({
+          where: { orderLineId: { in: staleIds } },
+        }),
+        tx.accessoryFittingRecord.deleteMany({
+          where: { orderLineId: { in: staleIds } },
+        }),
+        tx.qualityCheck.deleteMany({
+          where: { orderLineId: { in: staleIds } },
+        }),
+        tx.deliveryItem.deleteMany({
+          where: { orderLineId: { in: staleIds } },
+        }),
+        tx.returnItem.deleteMany({
+          where: { orderLineId: { in: staleIds } },
+        }),
+      ]);
+
       await tx.orderLine.deleteMany({
         where: { id: { in: staleIds } },
       });
+    }
+
+    // If no fabric lines remain, reset downstream steps back to NOT_STARTED
+    if (desired.size === 0) {
+      await tx.orderStep.updateMany({
+        where: {
+          orderId,
+          type: {
+            in: [
+              OrderStepType.CUTTING,
+              OrderStepType.WORKSHOP,
+              OrderStepType.IRONING,
+              OrderStepType.ACCESSORY_FITTING,
+              OrderStepType.FINAL_CHECK,
+              OrderStepType.DELIVERY,
+            ],
+          },
+          status: { not: OrderStepStatus.SKIPPED },
+        },
+        data: {
+          status: OrderStepStatus.NOT_STARTED,
+          startedAt: null,
+          doneAt: null,
+          version: { increment: 1 },
+        },
+      });
+    } else {
+      for (const st of [
+        'CUTTING',
+        'WORKSHOP',
+        'IRONING',
+        'ACCESSORY_FITTING',
+        'FINAL_CHECK',
+        'DELIVERY',
+      ] as const) {
+        await syncStepCompletion(tx, orderId, st);
+      }
     }
   }
 
@@ -310,28 +383,46 @@ export class MaterialsService {
     });
   }
 
-  private async markStepStarted(
+  private async syncMaterialStepStatus(
     tx: Prisma.TransactionClient,
     orderId: string,
-    stepType: OrderStepType,
+    stepType: 'CLOTH' | 'ACCESSORIES',
   ) {
     const step = await tx.orderStep.findUnique({
-      where: { orderId_type: { orderId, type: stepType } },
+      where: {
+        orderId_type: { orderId, type: stepType as OrderStepType },
+      },
       select: { id: true, status: true, startedAt: true },
     });
-    if (!step) return;
-    if (
-      step.status === OrderStepStatus.DONE ||
-      step.status === OrderStepStatus.SKIPPED
-    ) {
-      return;
-    }
-    if (step.status !== OrderStepStatus.IN_PROGRESS || !step.startedAt) {
+    if (!step || step.status === OrderStepStatus.SKIPPED) return;
+
+    const count = await tx.orderMaterial.count({
+      where: {
+        orderId,
+        deletedAt: null,
+        kind:
+          stepType === 'CLOTH'
+            ? MaterialKind.FABRIC
+            : { in: [MaterialKind.ACCESSORY, MaterialKind.ACCESSORY_ASSEMBLY] },
+      },
+    });
+
+    if (count > 0 && step.status !== OrderStepStatus.DONE) {
       await tx.orderStep.update({
         where: { id: step.id },
         data: {
-          status: OrderStepStatus.IN_PROGRESS,
+          status: OrderStepStatus.DONE,
           startedAt: step.startedAt ?? new Date(),
+          doneAt: new Date(),
+          version: { increment: 1 },
+        },
+      });
+    } else if (count === 0 && step.status !== OrderStepStatus.NOT_STARTED) {
+      await tx.orderStep.update({
+        where: { id: step.id },
+        data: {
+          status: OrderStepStatus.NOT_STARTED,
+          doneAt: null,
           version: { increment: 1 },
         },
       });
@@ -1637,12 +1728,10 @@ export class MaterialsService {
         await this.syncOrderLinesFromFabrics(tx, orderId);
       }
 
-      await this.markStepStarted(
+      await this.syncMaterialStepStatus(
         tx,
         orderId,
-        dto.kind === MaterialKind.FABRIC
-          ? OrderStepType.CLOTH
-          : OrderStepType.ACCESSORIES,
+        dto.kind === MaterialKind.FABRIC ? 'CLOTH' : 'ACCESSORIES',
       );
 
       const finalItem = await tx.orderMaterial.findUniqueOrThrow({
@@ -1654,7 +1743,12 @@ export class MaterialsService {
         },
       });
 
-      if (dto.materialId && materialRecord && dto.deductFromStock !== false) {
+      if (
+        dto.materialId &&
+        materialRecord &&
+        dto.deductFromStock !== false &&
+        !(dto.kind === MaterialKind.FABRIC && !this.isMeterUnit(materialRecord.unit))
+      ) {
         const desiredByVariant = this.buildDesiredVariantUsageMap(
           finalItem.breakdowns,
           dto.variantUsages,
@@ -2133,12 +2227,10 @@ export class MaterialsService {
         await this.syncOrderLinesFromFabrics(tx, orderId);
       }
 
-      await this.markStepStarted(
+      await this.syncMaterialStepStatus(
         tx,
         orderId,
-        existing.kind === MaterialKind.FABRIC
-          ? OrderStepType.CLOTH
-          : OrderStepType.ACCESSORIES,
+        existing.kind === MaterialKind.FABRIC ? 'CLOTH' : 'ACCESSORIES',
       );
 
       if (
@@ -2147,14 +2239,20 @@ export class MaterialsService {
       ) {
         const material = await tx.material.findFirst({
           where: { id: effectiveMaterialId, deletedAt: null },
-          select: { name: true, unit: true },
+          select: { name: true, unit: true, kind: true },
         });
 
         if (material) {
-          const desiredByVariant = this.buildDesiredVariantUsageMap(
-            breakdowns ?? [],
-            dto.variantUsages,
-          );
+          const skipMeterToKgDeduct =
+            material.kind === MaterialKind.FABRIC &&
+            !this.isMeterUnit(material.unit);
+
+          const desiredByVariant = skipMeterToKgDeduct
+            ? new Map<string | null, number>()
+            : this.buildDesiredVariantUsageMap(
+                breakdowns ?? [],
+                dto.variantUsages,
+              );
 
           await this.reconcileOrderMaterialStock(tx, {
             orderId,
@@ -2268,6 +2366,12 @@ export class MaterialsService {
         await this.syncOrderLinesFromFabrics(tx, orderId);
       }
 
+      await this.syncMaterialStepStatus(
+        tx,
+        orderId,
+        existing.kind === MaterialKind.FABRIC ? 'CLOTH' : 'ACCESSORIES',
+      );
+
       if (existing.materialId) {
         const material = await tx.material.findFirst({
           where: { id: existing.materialId, deletedAt: null },
@@ -2319,7 +2423,7 @@ export class MaterialsService {
         },
       });
 
-      await this.markStepStarted(tx, orderId, OrderStepType.ACCESSORIES);
+      await this.syncMaterialStepStatus(tx, orderId, 'ACCESSORIES');
       await this.recalculateOrderAccessories(tx, orderId);
 
       return tx.orderMaterialBreakdown.findUniqueOrThrow({

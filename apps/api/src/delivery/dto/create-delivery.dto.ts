@@ -2,6 +2,7 @@ import { Type } from 'class-transformer';
 import {
   ArrayMinSize,
   IsArray,
+  IsBoolean,
   IsInt,
   IsOptional,
   IsString,
@@ -20,6 +21,10 @@ export class DeliveryItemInputDto {
 }
 
 export class CreateDeliveryDto {
+  @IsOptional()
+  @IsBoolean()
+  autoCompletePrevious?: boolean;
+
   @IsOptional()
   @IsString()
   note?: string;
