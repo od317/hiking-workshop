@@ -26,6 +26,10 @@ export class CreateOrderDto {
 
   @IsOptional()
   @IsString()
+  season?: string | null;
+
+  @IsOptional()
+  @IsString()
   note?: string;
 
   @IsOptional()

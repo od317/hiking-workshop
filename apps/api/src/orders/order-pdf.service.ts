@@ -39,10 +39,25 @@ const SAMPLE_STATUS_AR: Record<string, string> = {
 };
 
 const DISPOSITION_AR: Record<ReturnDisposition, string> = {
-  RESTOCK: 'إعادة للمخزون',
+  RESTOCK: 'مخزون',
   REPAIR: 'إصلاح',
   WRITE_OFF: 'تالف',
 };
+
+const SIZE_ORDER = [
+  'XXS',
+  'XS',
+  'S',
+  'M',
+  'L',
+  'XL',
+  'XXL',
+  '2XL',
+  'XXXL',
+  '3XL',
+  '4XL',
+  '5XL',
+];
 
 interface StepProgress {
   done: number;
@@ -51,6 +66,18 @@ interface StepProgress {
   unit?: string;
   extra?: string;
 }
+
+interface PairCard {
+  html: string;
+  fullWidth?: boolean;
+  /** Keep the pair unbroken only when both cards are short */
+  keepTogether?: boolean;
+}
+
+type LayoutBlock =
+  | { kind: 'compact'; html: string }
+  | { kind: 'half'; html: string; keepTogether?: boolean }
+  | { kind: 'full'; html: string };
 
 const pad = (n: number) => String(n).padStart(2, '0');
 
@@ -90,28 +117,289 @@ function statusPillClass(status: OrderStepStatus): string {
   }
 }
 
-function renderProgressStrip(progress: StepProgress): string {
+function sortSizes(sizes: string[]): string[] {
+  return [...sizes].sort((a, b) => {
+    const ua = a.trim().toUpperCase();
+    const ub = b.trim().toUpperCase();
+    const ia = SIZE_ORDER.indexOf(ua);
+    const ib = SIZE_ORDER.indexOf(ub);
+    if (ia !== -1 && ib !== -1) return ia - ib;
+    if (ia !== -1) return -1;
+    if (ib !== -1) return 1;
+    const na = Number(ua);
+    const nb = Number(ub);
+    if (Number.isFinite(na) && Number.isFinite(nb)) return na - nb;
+    return ua.localeCompare(ub);
+  });
+}
+
+function renderInlineProgress(progress: StepProgress): string {
   const pct =
     progress.total > 0
       ? Math.min(100, Math.round((progress.done / progress.total) * 100))
       : 0;
-  const unitSuffix = progress.unit ? ` ${esc(progress.unit)}` : '';
+  const isOk = progress.remaining === 0 && progress.total > 0;
+  const isTask = !progress.unit && progress.total === 1;
+
+  const summaryText = isTask
+    ? progress.extra || ''
+    : `${progress.done}/${progress.total} (متبقي ${progress.remaining})${progress.extra ? ` · ${progress.extra}` : ''}`;
 
   return `
-    <div class="step-progress">
-      <div class="progress-stats">
-        <span class="stat-chip stat-done">المكتمل: <b>${progress.done}</b>${unitSuffix}</span>
-        <span class="stat-chip stat-rem">المتبقي: <b>${progress.remaining}</b>${unitSuffix}</span>
-        <span class="stat-chip stat-total">الإجمالي: <b>${progress.total}</b>${unitSuffix}</span>
-        ${progress.extra ? `<span class="stat-chip stat-extra">${esc(progress.extra)}</span>` : ''}
-      </div>
-      <div class="progress-bar-wrap">
-        <div class="progress-bar-track">
-          <div class="progress-bar-fill ${progress.remaining === 0 && progress.total > 0 ? 'fill-ok' : ''}" style="width:${pct}%"></div>
-        </div>
-        <span class="progress-pct">${pct}%</span>
-      </div>
-    </div>`;
+    <span class="head-progress">
+      ${summaryText ? `<span class="hp-text">${esc(summaryText)}</span>` : ''}
+      <span class="hp-bar"><span class="hp-fill ${isOk ? 'fill-ok' : ''}" style="width:${pct}%"></span></span>
+      <span class="hp-pct ${isOk ? 'num-ok' : ''}">${pct}%</span>
+    </span>`;
+}
+
+/**
+ * Packs cards 2 side-by-side in a rigid 2-column CSS Grid row.
+ */
+function renderPairGrid(cards: PairCard[]): string {
+  const out: string[] = [];
+  let pending: PairCard[] = [];
+
+  const flush = () => {
+    if (pending.length === 0) return;
+    if (pending.length === 1) {
+      out.push(`<div class="single-row">${pending[0].html}</div>`);
+    } else {
+      const keep = pending[0].keepTogether && pending[1].keepTogether;
+      out.push(
+        `<div class="pair-grid${keep ? ' pair-keep' : ''}"><div class="pair-cell">${pending[0].html}</div><div class="pair-cell">${pending[1].html}</div></div>`,
+      );
+    }
+    pending = [];
+  };
+
+  for (const card of cards) {
+    if (card.fullWidth) {
+      flush();
+      out.push(`<div class="single-row">${card.html}</div>`);
+    } else {
+      pending.push(card);
+      if (pending.length === 2) flush();
+    }
+  }
+  flush();
+
+  return out.join('');
+}
+
+/**
+ * Packs step sections in order:
+ * - Consecutive unstarted/skipped steps -> up to 4-column mini-grid
+ * - Consecutive half-width steps -> 2-column side-by-side grid
+ * - Full-width steps -> full-width flowable sections
+ */
+function packSectionBlocks(blocks: LayoutBlock[]): string {
+  const out: string[] = [];
+  let compactBuf: string[] = [];
+  let halfBuf: Array<{ html: string; keepTogether?: boolean }> = [];
+
+  const flushCompact = () => {
+    if (compactBuf.length === 0) return;
+    const cols = Math.min(4, compactBuf.length);
+    out.push(
+      `<div class="compact-grid compact-cols-${cols}">${compactBuf.join('')}</div>`,
+    );
+    compactBuf = [];
+  };
+
+  const flushHalf = () => {
+    if (halfBuf.length === 0) return;
+    if (halfBuf.length === 1) {
+      out.push(`<div class="single-section">${halfBuf[0].html}</div>`);
+    } else {
+      const keep = halfBuf[0].keepTogether && halfBuf[1].keepTogether;
+      out.push(
+        `<div class="pair-grid pair-sections${keep ? ' pair-keep' : ''}"><div class="pair-cell">${halfBuf[0].html}</div><div class="pair-cell">${halfBuf[1].html}</div></div>`,
+      );
+    }
+    halfBuf = [];
+  };
+
+  for (const block of blocks) {
+    if (block.kind === 'compact') {
+      flushHalf();
+      compactBuf.push(block.html);
+    } else if (block.kind === 'half') {
+      flushCompact();
+      halfBuf.push({ html: block.html, keepTogether: block.keepTogether });
+      if (halfBuf.length === 2) flushHalf();
+    } else {
+      flushCompact();
+      flushHalf();
+      out.push(block.html);
+    }
+  }
+
+  flushCompact();
+  flushHalf();
+  return out.join('');
+}
+
+function colorRowClasses<T extends { color: string }>(rows: T[]): string[] {
+  let lastColor = '';
+  let groupIdx = -1;
+  return rows.map((r) => {
+    const key = r.color.trim().toLowerCase();
+    if (key !== lastColor) {
+      lastColor = key;
+      groupIdx += 1;
+    }
+    return groupIdx % 2 === 0 ? ' class="color-group-alt"' : '';
+  });
+}
+
+/**
+ * Renders a compact Color × Size matrix for production steps
+ * (Cutting, Ironing, Fitting, Final Check, Delivery) when distinct sizes <= 8.
+ */
+function renderProductionMatrix<
+  T extends { color: string; size: string; orderedQty: number },
+>(
+  rows: T[],
+  pick: (row: T) => { done: number; bad?: number; badTag?: string },
+): { html: string; colorCount: number; usedMatrix: boolean } {
+  const byColor = new Map<string, T[]>();
+  const sizeSet = new Set<string>();
+
+  for (const r of rows) {
+    const k = r.color.trim().toLowerCase();
+    const list = byColor.get(k) ?? [];
+    list.push(r);
+    byColor.set(k, list);
+    sizeSet.add((r.size ?? '').trim() || '—');
+  }
+
+  const sizes = sortSizes([...sizeSet]);
+  if (sizes.length === 0 || sizes.length > 8) {
+    return { html: '', colorCount: byColor.size, usedMatrix: false };
+  }
+
+  const colDone = new Map<string, number>();
+  const colOrd = new Map<string, number>();
+  for (const sz of sizes) {
+    colDone.set(sz, 0);
+    colOrd.set(sz, 0);
+  }
+
+  let grandDone = 0;
+  let grandOrd = 0;
+
+  const bodyRows = [...byColor.values()]
+    .map((group, groupIdx) => {
+      const rowClass = groupIdx % 2 === 0 ? ' class="color-group-alt"' : '';
+      const colorLabel = group[0].color;
+      const bySize = new Map<
+        string,
+        { done: number; ord: number; bad: number; badTag: string }
+      >();
+
+      let rowDone = 0;
+      let rowOrd = 0;
+      let rowBad = 0;
+      let rowBadTag = '';
+
+      for (const r of group) {
+        const sz = (r.size ?? '').trim() || '—';
+        const val = pick(r);
+        const cur = bySize.get(sz) ?? {
+          done: 0,
+          ord: 0,
+          bad: 0,
+          badTag: val.badTag ?? '-',
+        };
+        cur.done += val.done;
+        cur.ord += r.orderedQty;
+        cur.bad += val.bad ?? 0;
+        if (val.badTag) cur.badTag = val.badTag;
+        bySize.set(sz, cur);
+
+        rowDone += val.done;
+        rowOrd += r.orderedQty;
+        rowBad += val.bad ?? 0;
+        if (val.badTag) rowBadTag = val.badTag;
+
+        colDone.set(sz, (colDone.get(sz) ?? 0) + val.done);
+        colOrd.set(sz, (colOrd.get(sz) ?? 0) + r.orderedQty);
+      }
+
+      grandDone += rowDone;
+      grandOrd += rowOrd;
+
+      const cells = sizes
+        .map((sz) => {
+          const c = bySize.get(sz);
+          if (!c || c.ord === 0)
+            return '<td class="num"><span class="zero">·</span></td>';
+          const badHtml =
+            c.bad > 0
+              ? `<span class="bad-tag">${esc(c.badTag)}${c.bad}</span>`
+              : '';
+          if (c.done >= c.ord) {
+            return `<td class="num"><span class="num-ok">${c.done}</span>${badHtml}</td>`;
+          }
+          if (c.done > 0) {
+            return `<td class="num"><span class="num-wn">${c.done}</span><span class="sub-ord">/${c.ord}</span>${badHtml}</td>`;
+          }
+          return `<td class="num"><span class="zero">0/${c.ord}</span>${badHtml}</td>`;
+        })
+        .join('');
+
+      const totalClass =
+        rowDone >= rowOrd && rowOrd > 0
+          ? 'num-ok'
+          : rowDone > 0
+            ? 'num-wn'
+            : 'zero';
+      const totalText =
+        rowDone >= rowOrd && rowOrd > 0
+          ? `${rowDone}`
+          : `${rowDone}<span class="sub-ord">/${rowOrd}</span>`;
+      const rowBadHtml =
+        rowBad > 0
+          ? `<span class="bad-tag">${esc(rowBadTag)}${rowBad}</span>`
+          : '';
+
+      return `<tr${rowClass}>
+        <td class="color-cell"><b>${esc(colorLabel)}</b></td>
+        ${cells}
+        <td class="num"><span class="${totalClass}">${totalText}</span>${rowBadHtml}</td>
+      </tr>`;
+    })
+    .join('');
+
+  const footCells = sizes
+    .map((sz) => {
+      const d = colDone.get(sz) ?? 0;
+      const o = colOrd.get(sz) ?? 0;
+      if (o === 0) return '<td class="num">·</td>';
+      return `<td class="num">${d >= o ? d : `${d}/${o}`}</td>`;
+    })
+    .join('');
+
+  const html = `<table class="grouped-table compact-table">
+    <thead>
+      <tr>
+        <th>اللون</th>
+        ${sizes.map((sz) => `<th class="num">${esc(sz)}</th>`).join('')}
+        <th class="num">مجموع</th>
+      </tr>
+    </thead>
+    <tbody>${bodyRows}</tbody>
+    <tfoot>
+      <tr>
+        <td>الإجمالي</td>
+        ${footCells}
+        <td class="num">${grandDone >= grandOrd ? grandDone : `${grandDone}/${grandOrd}`}</td>
+      </tr>
+    </tfoot>
+  </table>`;
+
+  return { html, colorCount: byColor.size, usedMatrix: true };
 }
 
 @Injectable()
@@ -205,11 +493,6 @@ export class OrderPdfService {
       throw new NotFoundException('الطلب غير موجود');
     }
 
-    const modelNumber =
-      (order as { modelNumber?: string | null }).modelNumber?.trim() ||
-      order.sourceOrder?.orderNumber?.trim() ||
-      '—';
-
     let repeatBannerHtml = '';
     if (order.sourceOrder?.orderNumber) {
       const computedRepeatCount = await this.prisma.order.count({
@@ -222,11 +505,7 @@ export class OrderPdfService {
 
       const label = `موديل مكرر للمرة ${computedRepeatCount} عن الموديل رقم ${order.sourceOrder.orderNumber}`;
       repeatBannerHtml = `<div class="repeat-banner">
-        <span class="repeat-icon">🔁</span>
-        <div class="repeat-text">
-          <div class="repeat-label"><b>${esc(label)}</b></div>
-          ${order.repeatNote ? `<div class="repeat-note">ملاحظة التكرار: ${esc(order.repeatNote)}</div>` : ''}
-        </div>
+        <span>🔁 <b>${esc(label)}</b>${order.repeatNote ? ` — <span class="repeat-note">${esc(order.repeatNote)}</span>` : ''}</span>
       </div>`;
     }
 
@@ -532,21 +811,22 @@ export class OrderPdfService {
       return null;
     };
 
-    const patternAttachments = order.patterns.length
-      ? await this.prisma.patternAttachment.findMany({
-          where: { patternId: { in: order.patterns.map((p) => p.id) } },
-          include: { attachment: true },
-          orderBy: { createdAt: 'asc' },
-        })
-      : [];
-
-    const sampleLinks = order.samples.length
-      ? await this.prisma.sampleAttachment.findMany({
-          where: { sampleId: { in: order.samples.map((s) => s.id) } },
-          include: { attachment: true },
-          orderBy: { createdAt: 'asc' },
-        })
-      : [];
+    const [patternAttachments, sampleLinks] = await Promise.all([
+      order.patterns.length
+        ? this.prisma.patternAttachment.findMany({
+            where: { patternId: { in: order.patterns.map((p) => p.id) } },
+            include: { attachment: true },
+            orderBy: { createdAt: 'asc' },
+          })
+        : Promise.resolve([]),
+      order.samples.length
+        ? this.prisma.sampleAttachment.findMany({
+            where: { sampleId: { in: order.samples.map((s) => s.id) } },
+            include: { attachment: true },
+            orderBy: { createdAt: 'asc' },
+          })
+        : Promise.resolve([]),
+    ]);
 
     const patternFilesByPatternId = new Map<
       string,
@@ -627,9 +907,6 @@ export class OrderPdfService {
       if (firstUri) materialFirstPhotoMap.set(m.id, firstUri);
     }
 
-    const heroPhotoHtml = (uri?: string | null) =>
-      uri ? `<div class="photo-hero"><img src="${uri}" alt="" /></div>` : '';
-
     const modelCode = order.orderNumber.trim().replace(/^ORD-/i, 'O-');
 
     const photoGridHtml = (imgs: string[]) =>
@@ -688,6 +965,8 @@ export class OrderPdfService {
       };
     });
 
+    const lineRowCls = colorRowClasses(lineStats);
+
     const totalOrdered = lineStats.reduce((s, l) => s + l.orderedQty, 0);
     const totalCut = lineStats.reduce((s, l) => s + l.cutQty, 0);
     const totalWorkshopSent = allBatches.reduce((s, b) => s + b.sentQty, 0);
@@ -709,7 +988,12 @@ export class OrderPdfService {
       stepType: OrderStepType,
       status: OrderStepStatus,
     ): StepProgress | null => {
-      if (status === OrderStepStatus.SKIPPED) return null;
+      if (
+        status === OrderStepStatus.SKIPPED ||
+        status === OrderStepStatus.NOT_STARTED
+      ) {
+        return null;
+      }
       const taskDone = status === OrderStepStatus.DONE ? 1 : 0;
 
       switch (stepType) {
@@ -718,7 +1002,7 @@ export class OrderPdfService {
             done: taskDone,
             remaining: 1 - taskDone,
             total: 1,
-            extra: `${order.patterns.length} نسخة مسجلة`,
+            extra: `${order.patterns.length} نسخة`,
           };
         case OrderStepType.SAMPLE: {
           const approved = order.samples.filter(
@@ -736,7 +1020,7 @@ export class OrderPdfService {
             done: taskDone,
             remaining: 1 - taskDone,
             total: 1,
-            extra: `${fabrics.length} أصناف قماش`,
+            extra: `${fabrics.length} صنف`,
           };
         case OrderStepType.ACCESSORIES:
           return {
@@ -744,8 +1028,8 @@ export class OrderPdfService {
             remaining: 1 - taskDone,
             total: 1,
             extra: hasAccessoryPrepActivity
-              ? `${accessories.length} أصناف إكسسوار · جاهز ${prepTotals.readyQty}/${prepTotals.neededQty}`
-              : `${accessories.length} أصناف إكسسوار`,
+              ? `${accessories.length} صنف · جاهز ${prepTotals.readyQty}/${prepTotals.neededQty}`
+              : `${accessories.length} صنف`,
           };
         case OrderStepType.CUTTING:
           return {
@@ -761,7 +1045,7 @@ export class OrderPdfService {
             remaining: Math.max(0, target - totalWorkshopRec),
             total: target,
             unit: 'قطعة',
-            extra: `مرسل للمشغل: ${totalWorkshopSent}`,
+            extra: `مرسل ${totalWorkshopSent}`,
           };
         }
         case OrderStepType.IRONING:
@@ -784,8 +1068,7 @@ export class OrderPdfService {
             remaining: Math.max(0, totalOrdered - totalQcPassed),
             total: totalOrdered,
             unit: 'قطعة',
-            extra:
-              totalQcRejected > 0 ? `مرفوض: ${totalQcRejected}` : undefined,
+            extra: totalQcRejected > 0 ? `مرفوض ${totalQcRejected}` : undefined,
           };
         case OrderStepType.DELIVERY:
           return {
@@ -793,7 +1076,7 @@ export class OrderPdfService {
             remaining: Math.max(0, totalOrdered - totalDelivered),
             total: totalOrdered,
             unit: 'قطعة',
-            extra: totalReturned > 0 ? `مرتجع: ${totalReturned}` : undefined,
+            extra: totalReturned > 0 ? `مرتجع ${totalReturned}` : undefined,
           };
       }
     };
@@ -802,17 +1085,16 @@ export class OrderPdfService {
       order.holds.length > 0
         ? `<section class="section hold-section">
             <div class="section-head">
-              <h2>القطع المرتجعة للتعديل والمعلقات المفتوحة (${order.holds.length})</h2>
+              <h2>المعلقات والتعديلات المفتوحة (${order.holds.length})</h2>
               <span class="pill pill-bad">${totalOpenHold} قطعة معلقة</span>
             </div>
             <div class="section-body">
-              <table>
+              <table class="compact-table">
                 <thead>
                   <tr>
-                    <th>اللون / المقاس</th>
+                    <th>اللون · المقاس</th>
                     <th class="num">الكمية</th>
-                    <th>من</th>
-                    <th>إلى</th>
+                    <th>من ← إلى</th>
                     <th>ملاحظة التعديل</th>
                   </tr>
                 </thead>
@@ -822,9 +1104,8 @@ export class OrderPdfService {
                       (h) => `<tr>
                         <td class="wrap-cell"><b>${esc(h.orderLine.color)}</b> · ${esc(h.orderLine.size)}</td>
                         <td class="num"><b>${h.quantity}</b></td>
-                        <td class="wrap-cell">${h.fromStage ? esc(STEP_LABELS[h.fromStage]) : '—'}</td>
-                        <td class="wrap-cell">${esc(STEP_LABELS[h.stage])}</td>
-                        <td class="wrap-cell wrap-wide">${esc(h.reason)}</td>
+                        <td class="wrap-cell">${h.fromStage ? esc(STEP_LABELS[h.fromStage]) : '—'} ← ${esc(STEP_LABELS[h.stage])}</td>
+                        <td class="wrap-cell">${esc(h.reason)}</td>
                       </tr>`,
                     )
                     .join('')}
@@ -834,96 +1115,174 @@ export class OrderPdfService {
           </section>`
         : '';
 
-    const stepsHtml = order.steps
-      .map((step, idx) => {
-        const progress = getStepProgress(step.type, step.status);
-        let body = '';
+    const stepBlocks: LayoutBlock[] = order.steps.map((step, idx) => {
+      const isNotStarted = step.status === OrderStepStatus.NOT_STARTED;
+      const stepTitle = isNotStarted
+        ? STEP_LABELS[step.type]
+        : `${idx + 1}. ${STEP_LABELS[step.type]}`;
+      const progress = getStepProgress(step.type, step.status);
+      const stageHolds = order.holds.filter((h) => h.stage === step.type);
+      const hasNoteOrHolds =
+        Boolean(step.note?.trim()) || stageHolds.length > 0;
 
-        if (step.status === OrderStepStatus.SKIPPED) {
-          body = `<p class="empty">تم تحديد هذه المرحلة كغير مطلوبة (متجاوزة).</p>`;
-        } else if (step.type === OrderStepType.PATTERN) {
-          body = order.patterns.length
-            ? order.patterns
-                .map((p) => {
-                  const filesHtml = (patternFilesByPatternId.get(p.id) ?? [])
-                    .map(
-                      (f) =>
-                        `<div class="file-line">📎 <b>${esc(f.fileName)}</b>${
-                          f.note
-                            ? ` — <span class="note-inline">${esc(f.note)}</span>`
-                            : ''
-                        }</div>`,
-                    )
+      let body = '';
+      let emptyMessage: string | null = null;
+      let preferHalf = false;
+      let keepHalfTogether = true;
+
+      if (step.status === OrderStepStatus.SKIPPED) {
+        emptyMessage = 'متجاوزة';
+      } else if (step.type === OrderStepType.PATTERN) {
+        if (order.patterns.length === 0) {
+          emptyMessage = 'لا توجد نسخ باترون';
+        } else {
+          preferHalf = order.patterns.length === 1;
+          const patternCards: PairCard[] = order.patterns.map((p) => {
+            const filesHtml = (patternFilesByPatternId.get(p.id) ?? [])
+              .map(
+                (f) =>
+                  `<div class="file-line">📎 <b>${esc(f.fileName)}</b>${
+                    f.note
+                      ? ` — <span class="note-inline">${esc(f.note)}</span>`
+                      : ''
+                  }</div>`,
+              )
+              .join('');
+            const imgs = patternPhotoMap.get(p.id) ?? [];
+
+            return {
+              fullWidth: order.patterns.length === 1,
+              keepTogether: imgs.length <= 4,
+              html: `<div class="subcard">
+                <div class="subcard-head">
+                  <strong>نسخة #${p.versionNum}</strong>
+                  <span>${esc(p.designerName || '—')} · ${fmtDate(p.receivedAt, true)}</span>
+                </div>
+                <div class="meta-inline">
+                  ${p.stepDate ? `<span><b>التاريخ:</b> ${fmtDate(p.stepDate)}</span>` : ''}
+                  ${p.spreadingLocation ? `<span><b>المد:</b> ${esc(p.spreadingLocation)}</span>` : ''}
+                  ${p.spreadingDate ? `<span><b>تاريخ المد:</b> ${fmtDate(p.spreadingDate)}</span>` : ''}
+                </div>
+                ${p.note ? `<div class="note-line"><b>ملاحظة:</b> ${esc(p.note)}</div>` : ''}
+                ${filesHtml ? `<div class="files-block">${filesHtml}</div>` : ''}
+                ${photoGridHtml(imgs)}
+              </div>`,
+            };
+          });
+          body = renderPairGrid(patternCards);
+        }
+      } else if (step.type === OrderStepType.SAMPLE) {
+        if (order.samples.length === 0) {
+          emptyMessage = 'لا توجد محاولات مساطر';
+        } else {
+          preferHalf = order.samples.length <= 2;
+          const sampleCards: PairCard[] = order.samples.map((s) => {
+            const imgs = samplePhotoMap.get(s.id) ?? [];
+            return {
+              fullWidth: order.samples.length === 1,
+              keepTogether: imgs.length <= 4,
+              html: `<div class="subcard">
+                <div class="subcard-head">
+                  <strong>محاولة #${s.attemptNum} — ${esc(SAMPLE_STATUS_AR[s.status] ?? s.status)}</strong>
+                  <span>${fmtDate(s.createdAt)}</span>
+                </div>
+                ${s.note ? `<div class="note-line"><b>الفحص:</b> ${esc(s.note)}</div>` : ''}
+                ${s.decisionNote ? `<div class="note-line"><b>الزبون:</b> ${esc(s.decisionNote)}</div>` : ''}
+                ${photoGridHtml(imgs)}
+              </div>`,
+            };
+          });
+          body = renderPairGrid(sampleCards);
+        }
+      } else if (step.type === OrderStepType.CLOTH) {
+        if (fabrics.length === 0) {
+          emptyMessage = 'لا توجد أقمشة';
+        } else {
+          const fabricCards: Array<PairCard & { sizeCount: number }> =
+            fabrics.map((f) => {
+              const totalBd = f.breakdowns.reduce(
+                (sum, b) => sum + Number(b.quantity || 0),
+                0,
+              );
+              const heroUri = materialFirstPhotoMap.get(f.id);
+
+              const groupedByColor = new Map<string, typeof f.breakdowns>();
+              const sizeSet = new Set<string>();
+              for (const b of f.breakdowns) {
+                const key = (b.color ?? '').trim().toLowerCase();
+                const list = groupedByColor.get(key) ?? [];
+                list.push(b);
+                groupedByColor.set(key, list);
+                sizeSet.add((b.size ?? '').trim() || '—');
+              }
+
+              const sizes = sortSizes([...sizeSet]);
+              const useMatrix = sizes.length > 0 && sizes.length <= 10;
+
+              let tableHtml = '';
+              if (f.breakdowns.length > 0) {
+                if (useMatrix) {
+                  const colTotals = new Map<string, number>();
+                  for (const sz of sizes) colTotals.set(sz, 0);
+
+                  const matrixRows = [...groupedByColor.values()]
+                    .map((group, groupIdx) => {
+                      const rowClass =
+                        groupIdx % 2 === 0 ? ' class="color-group-alt"' : '';
+                      const first = group[0];
+                      const bySize = new Map<string, number>();
+                      let rowSum = 0;
+
+                      for (const b of group) {
+                        const sz = (b.size ?? '').trim() || '—';
+                        const q = Number(b.quantity || 0);
+                        bySize.set(sz, (bySize.get(sz) ?? 0) + q);
+                        colTotals.set(sz, (colTotals.get(sz) ?? 0) + q);
+                        rowSum += q;
+                      }
+
+                      const rollsLeft = getVariantRollsLeft(
+                        f.material?.variants,
+                        first.color,
+                        first.materialVariantId,
+                      );
+                      const rollsText =
+                        rollsLeft != null ? fmtNum(rollsLeft) : '—';
+
+                      return `<tr${rowClass}>
+                        <td class="color-cell"><b>${esc(first.color)}</b></td>
+                        ${sizes
+                          .map((sz) => {
+                            const v = bySize.get(sz) ?? 0;
+                            return `<td class="num">${v > 0 ? fmtNum(v) : '<span class="zero">·</span>'}</td>`;
+                          })
+                          .join('')}
+                        <td class="num"><b>${fmtNum(rowSum)}</b></td>
+                        <td class="num rolls-cell">${esc(rollsText)}</td>
+                      </tr>`;
+                    })
                     .join('');
 
-                  return `<div class="subcard">
-                    <div class="subcard-head">
-                      <strong>نسخة #${p.versionNum}</strong>
-                      <span>${esc(p.designerName || '—')} · ${fmtDate(p.receivedAt, true)}</span>
-                    </div>
-                    ${p.stepDate ? `<div class="note-line"><b>تاريخ المرحلة:</b> ${fmtDate(p.stepDate)}</div>` : ''}
-                    ${p.spreadingLocation ? `<div class="note-line"><b>مكان مد الباترون:</b> ${esc(p.spreadingLocation)}</div>` : ''}
-                    ${p.spreadingDate ? `<div class="note-line"><b>تاريخ مد الباترون:</b> ${fmtDate(p.spreadingDate)}</div>` : ''}
-                    ${p.note ? `<div class="note-line"><b>ملاحظة:</b> ${esc(p.note)}</div>` : ''}
-                    ${filesHtml ? `<div class="files-block">${filesHtml}</div>` : ''}
-                    ${photoGridHtml(patternPhotoMap.get(p.id) ?? [])}
-                  </div>`;
-                })
-                .join('')
-            : `<p class="empty">لا توجد نسخ باترون مسجلة.</p>`;
-        } else if (step.type === OrderStepType.SAMPLE) {
-          body = order.samples.length
-            ? order.samples
-                .map(
-                  (s) => `<div class="subcard">
-                    <div class="subcard-head">
-                      <strong>محاولة #${s.attemptNum} — ${esc(SAMPLE_STATUS_AR[s.status] ?? s.status)}</strong>
-                      <span>${fmtDate(s.createdAt)}</span>
-                    </div>
-                    ${s.note ? `<div class="note-line"><b>ملاحظة الفحص:</b> ${esc(s.note)}</div>` : ''}
-                    ${s.decisionNote ? `<div class="note-line"><b>ملاحظة الزبون:</b> ${esc(s.decisionNote)}</div>` : ''}
-                    ${photoGridHtml(samplePhotoMap.get(s.id) ?? [])}
-                  </div>`,
-                )
-                .join('')
-            : `<p class="empty">لا توجد محاولات مساطر مسجلة.</p>`;
-        } else if (step.type === OrderStepType.CLOTH) {
-          body = fabrics.length
-            ? fabrics
-                .map((f) => {
-                  const totalBd = f.breakdowns.reduce(
-                    (sum, b) => sum + Number(b.quantity || 0),
-                    0,
-                  );
-                  const heroUri = materialFirstPhotoMap.get(f.id);
-
-                  const groupedByColor = new Map<string, typeof f.breakdowns>();
-                  for (const b of f.breakdowns) {
-                    const key = (b.color ?? '').trim().toLowerCase();
-                    const list = groupedByColor.get(key) ?? [];
-                    list.push(b);
-                    groupedByColor.set(key, list);
-                  }
-
-                  const rollsSummaryItems: string[] = [];
-                  for (const [key, group] of groupedByColor.entries()) {
-                    const first = group[0];
-                    const rollsLeft = getVariantRollsLeft(
-                      f.material?.variants,
-                      first.color,
-                      first.materialVariantId,
-                    );
-                    if (rollsLeft != null) {
-                      rollsSummaryItems.push(
-                        `<span class="rolls-badge">${esc(first.color)}: <b>${fmtNum(rollsLeft)}</b> رول متبقي</span>`,
-                      );
-                    } else if (!key) {
-                      rollsSummaryItems.push(
-                        `<span class="rolls-badge">غير محدد</span>`,
-                      );
-                    }
-                  }
-
+                  tableHtml = `<table class="grouped-table compact-table">
+                    <thead>
+                      <tr>
+                        <th>اللون</th>
+                        ${sizes.map((sz) => `<th class="num">${esc(sz)}</th>`).join('')}
+                        <th class="num">مجموع</th>
+                        <th class="num">رول</th>
+                      </tr>
+                    </thead>
+                    <tbody>${matrixRows}</tbody>
+                    <tfoot>
+                      <tr>
+                        <td>المجموع</td>
+                        ${sizes.map((sz) => `<td class="num">${fmtNum(colTotals.get(sz) ?? 0)}</td>`).join('')}
+                        <td class="num">${fmtNum(totalBd)}</td>
+                        <td class="num">—</td>
+                      </tr>
+                    </tfoot>
+                  </table>`;
+                } else {
                   const rowsHtml = [...groupedByColor.values()]
                     .map((group, groupIdx) => {
                       const rowClass =
@@ -934,8 +1293,8 @@ export class OrderPdfService {
                         first.color,
                         first.materialVariantId,
                       );
-                      const rollsCellText =
-                        rollsLeft != null ? `${fmtNum(rollsLeft)} رول` : '—';
+                      const rollsText =
+                        rollsLeft != null ? `${fmtNum(rollsLeft)}` : '—';
 
                       return group
                         .map(
@@ -945,7 +1304,7 @@ export class OrderPdfService {
                             <td class="num"><b>${fmtNum(b.quantity)}</b></td>
                             ${
                               rIdx === 0
-                                ? `<td class="num rolls-cell" rowspan="${group.length}">${esc(rollsCellText)}</td>`
+                                ? `<td class="num rolls-cell" rowspan="${group.length}">${esc(rollsText)}</td>`
                                 : ''
                             }
                           </tr>`,
@@ -954,588 +1313,718 @@ export class OrderPdfService {
                     })
                     .join('');
 
-                  return `<div class="subcard">
-                    <div class="subcard-head">
-                      <strong>${esc(f.material?.name ?? f.customName ?? 'قماش')}</strong>
-                      <span>الإجمالي: <b>${fmtNum(f.quantity)}</b> ${esc(f.unit)}</span>
-                    </div>
-                    ${rollsSummaryItems.length ? `<div class="rolls-strip">${rollsSummaryItems.join('')}</div>` : ''}
-                    ${f.note ? `<div class="note-line"><b>ملاحظة:</b> ${esc(f.note)}</div>` : ''}
-                    ${heroPhotoHtml(heroUri)}
-                    ${
-                      f.breakdowns.length
-                        ? `<table class="grouped-table">
-                            <thead>
-                              <tr>
-                                <th>اللون</th>
-                                <th class="num">المقاس</th>
-                                <th class="num">الكمية</th>
-                                <th class="num">الرولات المتبقية</th>
-                              </tr>
-                            </thead>
-                            <tbody>
-                              ${rowsHtml}
-                            </tbody>
-                            <tfoot>
-                              <tr>
-                                <td colspan="2">المجموع</td>
-                                <td class="num">${fmtNum(totalBd)}</td>
-                                <td class="num">—</td>
-                              </tr>
-                            </tfoot>
-                          </table>`
-                        : ''
-                    }
-                  </div>`;
-                })
-                .join('')
-            : `<p class="empty">لم يتم إضافة أقمشة لهذا الطلب.</p>`;
-        } else if (step.type === OrderStepType.ACCESSORIES) {
-          const accessoriesListHtml = accessories.length
-            ? accessories
-                .map((a) => {
-                  const totalBd = a.breakdowns.reduce(
-                    (sum, b) => sum + Number(b.quantity || 0),
-                    0,
-                  );
-                  return `<div class="subcard">
-                    <div class="subcard-head">
-                      <strong>${esc(a.material?.name ?? a.customName ?? 'إكسسوار')}</strong>
-                      <span>الإجمالي: <b>${fmtNum(a.quantity)}</b> ${esc(a.unit)}</span>
-                    </div>
-                    ${a.note ? `<div class="note-line"><b>ملاحظة:</b> ${esc(a.note)}</div>` : ''}
-                    ${heroPhotoHtml(materialFirstPhotoMap.get(a.id))}
-                    ${
-                      a.breakdowns.length
-                        ? `<table>
-                            <thead>
-                              <tr>
-                                <th>اللون</th>
-                                <th>مرتبط بقماش</th>
-                                <th class="num">الكمية</th>
-                              </tr>
-                            </thead>
-                            <tbody>
-                              ${a.breakdowns
-                                .map((b) => {
-                                  const linkedColors = (
-                                    b.clothColors?.length
-                                      ? b.clothColors
-                                      : b.clothColor
-                                        ? [b.clothColor]
-                                        : []
-                                  )
-                                    .map((c) => c.trim())
-                                    .filter(
-                                      (c) =>
-                                        c &&
-                                        orderFabricColors.has(c.toLowerCase()),
-                                    );
-                                  const linkedLabel = linkedColors.length
-                                    ? linkedColors.join('، ')
-                                    : b.clothColor || 'غير مرتبط';
+                  tableHtml = `<table class="grouped-table compact-table">
+                    <thead>
+                      <tr>
+                        <th>اللون</th>
+                        <th class="num">مقاس</th>
+                        <th class="num">كمية</th>
+                        <th class="num">رول</th>
+                      </tr>
+                    </thead>
+                    <tbody>${rowsHtml}</tbody>
+                    <tfoot>
+                      <tr>
+                        <td colspan="2">المجموع</td>
+                        <td class="num">${fmtNum(totalBd)}</td>
+                        <td class="num">—</td>
+                      </tr>
+                    </tfoot>
+                  </table>`;
+                }
+              }
 
-                                  return `<tr>
-                                      <td class="color-cell">${esc(b.color)}</td>
-                                      <td class="color-cell">${esc(linkedLabel)}</td>
-                                      <td class="num"><b>${fmtNum(b.quantity)}</b> ${esc(a.unit)}</td>
-                                    </tr>`;
-                                })
-                                .join('')}
-                            </tbody>
-                            <tfoot>
-                              <tr>
-                                <td colspan="2">المجموع</td>
-                                <td class="num">${fmtNum(totalBd)} ${esc(a.unit)}</td>
-                              </tr>
-                            </tfoot>
-                          </table>`
-                        : ''
-                    }
-                  </div>`;
-                })
-                .join('')
+              return {
+                sizeCount: sizes.length,
+                // Always pair 2 fabrics per row whenever there are 2+ fabrics (unless >7 size columns)
+                fullWidth: fabrics.length === 1 || sizes.length > 7,
+                keepTogether: groupedByColor.size <= 8,
+                html: `<div class="subcard ${groupedByColor.size > 8 ? 'subcard-flow' : ''}">
+                  <div class="acc-head">
+                    ${heroUri ? `<div class="acc-thumb"><img src="${heroUri}" alt="" /></div>` : ''}
+                    <div class="acc-head-text">
+                      <div class="subcard-head" style="margin-bottom:0;">
+                        <strong>${esc(f.material?.name ?? f.customName ?? 'قماش')}</strong>
+                        <span class="acc-total"><b>${fmtNum(f.quantity)}</b> ${esc(f.unit)}</span>
+                      </div>
+                      ${f.note ? `<div class="note-line" style="margin:1px 0 0;">${esc(f.note)}</div>` : ''}
+                    </div>
+                  </div>
+                  ${tableHtml}
+                </div>`,
+              };
+            });
+
+          preferHalf =
+            fabrics.length === 1 && (fabricCards[0]?.sizeCount ?? 0) <= 6;
+          keepHalfTogether = Boolean(fabricCards[0]?.keepTogether);
+          body = renderPairGrid(fabricCards);
+        }
+      } else if (step.type === OrderStepType.ACCESSORIES) {
+        if (accessories.length === 0 && !hasAccessoryPrepActivity) {
+          emptyMessage =
+            fabrics.length === 0
+              ? 'أضف القماش لعرض الإكسسوارات'
+              : 'لا توجد إكسسوارات مرتبطة';
+        } else {
+          // ALWAYS pair every 2 accessories side-by-side in the same row
+          const accessoryCards: PairCard[] = accessories.map((a) => {
+            const totalBd = a.breakdowns.reduce(
+              (sum, b) => sum + Number(b.quantity || 0),
+              0,
+            );
+            const thumbUri = materialFirstPhotoMap.get(a.id);
+
+            return {
+              fullWidth: accessories.length === 1,
+              keepTogether: a.breakdowns.length <= 10,
+              html: `<div class="subcard acc-card ${a.breakdowns.length > 10 ? 'subcard-flow' : ''}">
+                <div class="acc-head">
+                  ${thumbUri ? `<div class="acc-thumb"><img src="${thumbUri}" alt="" /></div>` : ''}
+                  <div class="acc-head-text">
+                    <div class="subcard-head" style="margin-bottom:0;">
+                      <strong>${esc(a.material?.name ?? a.customName ?? 'إكسسوار')}</strong>
+                      <span class="acc-total"><b>${fmtNum(a.quantity)}</b> ${esc(a.unit)}</span>
+                    </div>
+                    ${a.note ? `<div class="note-line" style="margin:1px 0 0;">${esc(a.note)}</div>` : ''}
+                  </div>
+                </div>
+                ${
+                  a.breakdowns.length
+                    ? `<table class="compact-table">
+                        <thead>
+                          <tr>
+                            <th>اللون</th>
+                            <th>القماش</th>
+                            <th class="num">الكمية</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          ${a.breakdowns
+                            .map((b) => {
+                              const linkedColors = (
+                                b.clothColors?.length
+                                  ? b.clothColors
+                                  : b.clothColor
+                                    ? [b.clothColor]
+                                    : []
+                              )
+                                .map((c) => c.trim())
+                                .filter(
+                                  (c) =>
+                                    c && orderFabricColors.has(c.toLowerCase()),
+                                );
+                              const linkedLabel = linkedColors.length
+                                ? linkedColors.join('، ')
+                                : b.clothColor || 'غير مرتبط';
+
+                              return `<tr>
+                                  <td class="wrap-cell">${esc(b.color)}</td>
+                                  <td class="wrap-cell">${esc(linkedLabel)}</td>
+                                  <td class="num"><b>${fmtNum(b.quantity)}</b> ${esc(a.unit)}</td>
+                                </tr>`;
+                            })
+                            .join('')}
+                        </tbody>
+                        <tfoot>
+                          <tr>
+                            <td colspan="2">المجموع</td>
+                            <td class="num">${fmtNum(totalBd)} ${esc(a.unit)}</td>
+                          </tr>
+                        </tfoot>
+                      </table>`
+                    : ''
+                }
+              </div>`,
+            };
+          });
+
+          preferHalf = accessories.length === 1 && !hasAccessoryPrepActivity;
+          keepHalfTogether = Boolean(accessoryCards[0]?.keepTogether);
+
+          const accessoriesListHtml = accessories.length
+            ? renderPairGrid(accessoryCards)
             : `<p class="empty">${
                 fabrics.length === 0
-                  ? 'لم يتم إضافة أقمشة لهذا الطلب بعد — لا يمكن عرض الإكسسوارات المرتبطة.'
-                  : 'لا توجد إكسسوارات مرتبطة بألوان أقمشة هذا الطلب.'
+                  ? 'لم يتم إضافة أقمشة بعد.'
+                  : 'لا توجد إكسسوارات مرتبطة بألوان هذا الطلب.'
               }</p>`;
 
           let prepHtml = '';
           if (hasAccessoryPrepActivity) {
-            const prepStatusTable =
-              prepItems.length > 0
-                ? `<div class="sub-heading">تجهيز الإكسسوارات</div>
-                   <div class="progress-stats" style="margin-bottom:5px;">
-                     <span class="stat-chip stat-extra">لم يُرسل: <b>${prepTotals.notSentQty}</b></span>
-                     <span class="stat-chip stat-rem">قيد التجهيز: <b>${prepTotals.inPrepQty}</b></span>
-                     <span class="stat-chip stat-done">جاهز: <b>${prepTotals.readyQty}</b></span>
-                     ${prepTotals.needsFixQty > 0 ? `<span class="stat-chip stat-bad">يحتاج تعديل: <b>${prepTotals.needsFixQty}</b></span>` : ''}
-                   </div>
-                   <table>
-                     <thead>
-                       <tr>
-                         <th>الإكسسوار</th>
-                         <th>اللون / القماش</th>
-                         <th class="num">مطلوب</th>
-                         <th class="num">لم يُرسل</th>
-                         <th class="num">قيد التجهيز</th>
-                         <th class="num">جاهز</th>
-                         <th class="num">تعديل</th>
-                       </tr>
-                     </thead>
-                     <tbody>
-                       ${prepItems
-                         .map(
-                           (it) => `<tr>
-                             <td class="wrap-cell">${esc(it.accessoryName)}</td>
-                             <td class="wrap-cell">${esc(it.accessoryColor)}${it.clothColor ? ` <span class="note-inline">(${esc(it.clothColor)})</span>` : ''}</td>
-                             <td class="num">${fmtNum(it.neededQty)}</td>
-                             <td class="num">${fmtNum(it.notSentQty)}</td>
-                             <td class="num ${it.inPrepQty > 0 ? 'num-wn' : ''}">${fmtNum(it.inPrepQty)}</td>
-                             <td class="num num-ok">${fmtNum(it.readyQty)}</td>
-                             <td class="num ${it.needsFixQty > 0 ? 'num-bad' : ''}">${fmtNum(it.needsFixQty)}</td>
-                           </tr>`,
-                         )
-                         .join('')}
-                     </tbody>
-                     <tfoot>
-                       <tr>
-                         <td colspan="2">الإجمالي</td>
-                         <td class="num">${fmtNum(prepTotals.neededQty)}</td>
-                         <td class="num">${fmtNum(prepTotals.notSentQty)}</td>
-                         <td class="num">${fmtNum(prepTotals.inPrepQty)}</td>
-                         <td class="num">${fmtNum(prepTotals.readyQty)}</td>
-                         <td class="num">${fmtNum(prepTotals.needsFixQty)}</td>
-                       </tr>
-                     </tfoot>
-                   </table>`
-                : '';
+            const prepCards: PairCard[] = [];
 
-            const prepBatchesTable =
-              prepBatches.length > 0
-                ? `<div class="sub-heading">دفعات التجهيز لدى المشاغل (${prepBatches.length})</div>
-                   <table>
-                     <thead>
-                       <tr>
-                         <th>المشغل</th>
-                         <th>الإكسسوار / اللون</th>
-                         <th>العملية</th>
-                         <th class="num">مرسل</th>
-                         <th class="num">جاهز</th>
-                         <th class="num">تعديل</th>
-                         <th class="num">متبقي</th>
-                         <th class="num">الأجر</th>
-                       </tr>
-                     </thead>
-                     <tbody>
-                       ${prepBatches
-                         .map((b) => {
-                           const sent = round3(Number(b.sentQty || 0));
-                           const ready = round3(
-                             b.receipts.reduce(
-                               (s, r) => s + Number(r.readyQty || 0),
-                               0,
-                             ),
-                           );
-                           const fix = round3(
-                             b.receipts.reduce(
-                               (s, r) => s + Number(r.needsFixQty || 0),
-                               0,
-                             ),
-                           );
-                           const rem = Math.max(0, round3(sent - ready - fix));
-                           const accName =
-                             b.orderMaterial.material?.name ??
-                             b.orderMaterial.customName ??
-                             'إكسسوار';
-                           const colorLabel = b.clothColor
-                             ? `${b.accessoryColor} (${b.clothColor})`
-                             : b.accessoryColor;
+            if (prepItems.length > 0) {
+              prepCards.push({
+                keepTogether: prepItems.length <= 10,
+                html: `<div class="subcard ${prepItems.length > 10 ? 'subcard-flow' : ''}">
+                  <div class="sub-heading" style="margin-top:0;">
+                    <span>تجهيز الإكسسوارات</span>
+                    <span class="inline-chips">
+                      <span class="stat-chip stat-extra">لم يُرسل: <b>${prepTotals.notSentQty}</b></span>
+                      <span class="stat-chip stat-rem">تجهيز: <b>${prepTotals.inPrepQty}</b></span>
+                      <span class="stat-chip stat-done">جاهز: <b>${prepTotals.readyQty}</b></span>
+                      ${prepTotals.needsFixQty > 0 ? `<span class="stat-chip stat-bad">تعديل: <b>${prepTotals.needsFixQty}</b></span>` : ''}
+                    </span>
+                  </div>
+                  <table class="compact-table">
+                    <thead>
+                      <tr>
+                        <th>الإكسسوار · اللون</th>
+                        <th class="num">مطلوب</th>
+                        <th class="num">لم يُرسل</th>
+                        <th class="num">تجهيز</th>
+                        <th class="num">جاهز</th>
+                        ${prepTotals.needsFixQty > 0 ? '<th class="num">تعديل</th>' : ''}
+                      </tr>
+                    </thead>
+                    <tbody>
+                      ${prepItems
+                        .map(
+                          (it) => `<tr>
+                            <td class="wrap-cell"><b>${esc(it.accessoryName)}</b> · ${esc(it.accessoryColor)}${it.clothColor ? ` <span class="note-inline">(${esc(it.clothColor)})</span>` : ''}</td>
+                            <td class="num">${fmtNum(it.neededQty)}</td>
+                            <td class="num">${fmtNum(it.notSentQty)}</td>
+                            <td class="num ${it.inPrepQty > 0 ? 'num-wn' : ''}">${fmtNum(it.inPrepQty)}</td>
+                            <td class="num num-ok">${fmtNum(it.readyQty)}</td>
+                            ${prepTotals.needsFixQty > 0 ? `<td class="num ${it.needsFixQty > 0 ? 'num-bad' : ''}">${fmtNum(it.needsFixQty)}</td>` : ''}
+                          </tr>`,
+                        )
+                        .join('')}
+                    </tbody>
+                    <tfoot>
+                      <tr>
+                        <td>الإجمالي</td>
+                        <td class="num">${fmtNum(prepTotals.neededQty)}</td>
+                        <td class="num">${fmtNum(prepTotals.notSentQty)}</td>
+                        <td class="num">${fmtNum(prepTotals.inPrepQty)}</td>
+                        <td class="num">${fmtNum(prepTotals.readyQty)}</td>
+                        ${prepTotals.needsFixQty > 0 ? `<td class="num">${fmtNum(prepTotals.needsFixQty)}</td>` : ''}
+                      </tr>
+                    </tfoot>
+                  </table>
+                </div>`,
+              });
+            }
 
-                           return `<tr>
-                             <td class="wrap-cell wrap-med">
-                               <b>${esc(b.workshop.name)}</b>
-                               ${b.note?.trim() ? `<div class="cell-sub">${esc(b.note.trim())}</div>` : ''}
-                             </td>
-                             <td class="wrap-cell">${esc(accName)} · ${esc(colorLabel)}</td>
-                             <td class="wrap-cell">${esc(b.processName)}</td>
-                             <td class="num">${fmtNum(sent)}</td>
-                             <td class="num num-ok">${fmtNum(ready)}</td>
-                             <td class="num ${fix > 0 ? 'num-bad' : ''}">${fmtNum(fix)}</td>
-                             <td class="num ${rem > 0 ? 'num-wn' : ''}">${fmtNum(rem)}</td>
-                             <td class="num">${b.ratePerPieceMinor > 0 ? `${b.ratePerPieceMinor} ل.س` : '—'}</td>
-                           </tr>`;
-                         })
-                         .join('')}
-                     </tbody>
-                   </table>`
-                : '';
+            if (prepBatches.length > 0) {
+              prepCards.push({
+                keepTogether: prepBatches.length <= 10,
+                html: `<div class="subcard ${prepBatches.length > 10 ? 'subcard-flow' : ''}">
+                  <div class="sub-heading" style="margin-top:0;">دفعات المشاغل (${prepBatches.length})</div>
+                  <table class="compact-table">
+                    <thead>
+                      <tr>
+                        <th>المشغل / العملية</th>
+                        <th>البند</th>
+                        <th class="num">مرسل</th>
+                        <th class="num">جاهز</th>
+                        <th class="num">متبقي</th>
+                        <th class="num">أجر</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      ${prepBatches
+                        .map((b) => {
+                          const sent = round3(Number(b.sentQty || 0));
+                          const ready = round3(
+                            b.receipts.reduce(
+                              (s, r) => s + Number(r.readyQty || 0),
+                              0,
+                            ),
+                          );
+                          const fix = round3(
+                            b.receipts.reduce(
+                              (s, r) => s + Number(r.needsFixQty || 0),
+                              0,
+                            ),
+                          );
+                          const rem = Math.max(0, round3(sent - ready - fix));
+                          const accName =
+                            b.orderMaterial.material?.name ??
+                            b.orderMaterial.customName ??
+                            'إكسسوار';
+                          const colorLabel = b.clothColor
+                            ? `${b.accessoryColor} (${b.clothColor})`
+                            : b.accessoryColor;
 
-            const prepDirectTable =
-              prepRecords.length > 0
-                ? `<div class="sub-heading">سجل الجاهز المباشر (${prepRecords.length})</div>
-                   <table>
-                     <thead>
-                       <tr>
-                         <th>التاريخ</th>
-                         <th>الإكسسوار / اللون</th>
-                         <th>العملية</th>
-                         <th class="num">الكمية</th>
-                         <th>ملاحظة</th>
-                       </tr>
-                     </thead>
-                     <tbody>
-                       ${prepRecords
-                         .map((r) => {
-                           const accName =
-                             r.orderMaterial.material?.name ??
-                             r.orderMaterial.customName ??
-                             'إكسسوار';
-                           const colorLabel = r.clothColor
-                             ? `${r.accessoryColor} (${r.clothColor})`
-                             : r.accessoryColor;
-                           return `<tr>
-                             <td class="wrap-cell">${fmtDate(r.createdAt)}</td>
-                             <td class="wrap-cell">${esc(accName)} · ${esc(colorLabel)}</td>
-                             <td class="wrap-cell">${esc(r.processName)}</td>
-                             <td class="num num-ok">${fmtNum(r.quantity)} ${esc(r.orderMaterial.unit)}</td>
-                             <td class="wrap-cell wrap-med">${esc(r.note || '—')}</td>
-                           </tr>`;
-                         })
-                         .join('')}
-                     </tbody>
-                   </table>`
-                : '';
+                          return `<tr>
+                            <td class="wrap-cell">
+                              <b>${esc(b.workshop.name)}</b> · ${esc(b.processName)}
+                              ${b.note?.trim() ? `<div class="cell-sub">${esc(b.note.trim())}</div>` : ''}
+                            </td>
+                            <td class="wrap-cell">${esc(accName)} · ${esc(colorLabel)}</td>
+                            <td class="num">${fmtNum(sent)}</td>
+                            <td class="num num-ok">${fmtNum(ready)}${fix > 0 ? `<span class="num-bad">/${fmtNum(fix)}ت</span>` : ''}</td>
+                            <td class="num ${rem > 0 ? 'num-wn' : ''}">${fmtNum(rem)}</td>
+                            <td class="num">${b.ratePerPieceMinor > 0 ? `${b.ratePerPieceMinor}` : '—'}</td>
+                          </tr>`;
+                        })
+                        .join('')}
+                    </tbody>
+                  </table>
+                </div>`,
+              });
+            }
 
-            prepHtml = `${prepStatusTable}${prepBatchesTable}${prepDirectTable}`;
+            if (prepRecords.length > 0) {
+              prepCards.push({
+                keepTogether: prepRecords.length <= 10,
+                html: `<div class="subcard ${prepRecords.length > 10 ? 'subcard-flow' : ''}">
+                  <div class="sub-heading" style="margin-top:0;">سجل الجاهز المباشر (${prepRecords.length})</div>
+                  <table class="compact-table">
+                    <thead>
+                      <tr>
+                        <th>التاريخ</th>
+                        <th>البند · العملية</th>
+                        <th class="num">كمية</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      ${prepRecords
+                        .map((r) => {
+                          const accName =
+                            r.orderMaterial.material?.name ??
+                            r.orderMaterial.customName ??
+                            'إكسسوار';
+                          const colorLabel = r.clothColor
+                            ? `${r.accessoryColor} (${r.clothColor})`
+                            : r.accessoryColor;
+                          return `<tr>
+                            <td class="num">${fmtDate(r.createdAt)}</td>
+                            <td class="wrap-cell">
+                              <b>${esc(accName)}</b> (${esc(colorLabel)}) · ${esc(r.processName)}
+                              ${r.note ? `<div class="cell-sub">${esc(r.note)}</div>` : ''}
+                            </td>
+                            <td class="num num-ok">${fmtNum(r.quantity)} ${esc(r.orderMaterial.unit)}</td>
+                          </tr>`;
+                        })
+                        .join('')}
+                    </tbody>
+                  </table>
+                </div>`,
+              });
+            }
+
+            prepHtml = prepCards.length
+              ? `<div style="margin-top:4px;">${renderPairGrid(prepCards)}</div>`
+              : '';
           } else if (allAccessories.length > 0) {
-            prepHtml = `<p class="empty" style="margin-top:6px;">لم يتم تسجيل عمليات تجهيز إكسسوار بعد.</p>`;
+            prepHtml = `<p class="empty" style="margin-top:3px;">لم يتم تسجيل عمليات تجهيز إكسسوار بعد.</p>`;
           }
 
           body = `${accessoriesListHtml}${prepHtml}`;
-        } else if (step.type === OrderStepType.CUTTING) {
-          body =
-            totalCut > 0
-              ? `<table>
-                  <thead>
-                    <tr>
-                      <th>اللون</th>
-                      <th class="num">مقاس</th>
-                      <th class="num">مطلوب</th>
-                      <th class="num">مقصوص</th>
-                      <th class="num">متبقي</th>
-                      <th class="num">معلق</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    ${lineStats
-                      .map(
-                        (l) => `<tr>
-                          <td class="color-cell">${esc(l.color)}</td>
-                          <td class="num">${esc(l.size)}</td>
-                          <td class="num">${l.orderedQty}</td>
-                          <td class="num num-ok">${l.cutQty}</td>
-                          <td class="num ${l.remainingToCut > 0 ? 'num-wn' : ''}">${l.remainingToCut}</td>
-                          <td class="num ${l.openHoldQty > 0 ? 'num-bad' : ''}">${l.openHoldQty}</td>
-                        </tr>`,
-                      )
-                      .join('')}
-                  </tbody>
-                  <tfoot>
-                    <tr>
-                      <td colspan="2">الإجمالي</td>
-                      <td class="num">${totalOrdered}</td>
-                      <td class="num">${totalCut}</td>
-                      <td class="num">${Math.max(0, totalOrdered - totalCut)}</td>
-                      <td class="num">${totalOpenHold}</td>
-                    </tr>
-                  </tfoot>
-                </table>`
-              : `<p class="empty">${
-                  lineStats.length
-                    ? 'لم يتم تسجيل عمليات قص بعد.'
-                    : 'لا توجد بنود إنتاج بعد.'
-                }</p>`;
-        } else if (step.type === OrderStepType.WORKSHOP) {
-          body = allBatches.length
-            ? `<table>
+        }
+      } else if (step.type === OrderStepType.CUTTING) {
+        if (totalCut === 0) {
+          emptyMessage = lineStats.length
+            ? 'لم يتم تسجيل قص بعد'
+            : 'لا توجد بنود إنتاج';
+        } else {
+          const mat = renderProductionMatrix(lineStats, (l) => ({
+            done: l.cutQty,
+            bad: l.openHoldQty,
+            badTag: '!',
+          }));
+          preferHalf = true;
+          keepHalfTogether = mat.usedMatrix
+            ? mat.colorCount <= 10
+            : lineStats.length <= 12;
+
+          if (mat.usedMatrix) {
+            body = mat.html;
+          } else {
+            const showHold = totalOpenHold > 0;
+            body = `<table class="grouped-table compact-table">
                 <thead>
                   <tr>
-                    <th>المشغل</th>
-                    <th>اللون / المقاس</th>
-                    <th class="num">مرسل</th>
-                    <th class="num">مستلم</th>
+                    <th>اللون · المقاس</th>
+                    <th class="num">مطلوب</th>
+                    <th class="num">مقصوص</th>
                     <th class="num">متبقي</th>
-                    <th class="num">الأجر</th>
+                    ${showHold ? '<th class="num">معلق</th>' : ''}
                   </tr>
                 </thead>
                 <tbody>
-                  ${allBatches
-                    .map((b) => {
-                      const rec = b.receipts.reduce(
-                        (s, r) => s + r.quantity,
-                        0,
-                      );
-                      const rem = Math.max(0, b.sentQty - rec);
-                      return `<tr>
-                        <td class="wrap-cell wrap-med">
-                          <b>${esc(b.workshop.name)}</b>
-                          ${b.note?.trim() ? `<div class="cell-sub">${esc(b.note.trim())}</div>` : ''}
-                        </td>
-                        <td class="wrap-cell">${esc(b.orderLine.color)} · ${esc(b.orderLine.size)}</td>
-                        <td class="num">${b.sentQty}</td>
-                        <td class="num num-ok">${rec}</td>
-                        <td class="num ${rem > 0 ? 'num-wn' : ''}">${rem}</td>
-                        <td class="num">${b.ratePerPieceMinor} ل.س</td>
+                  ${lineStats
+                    .map(
+                      (l, i) => `<tr${lineRowCls[i]}>
+                        <td class="wrap-cell"><b>${esc(l.color)}</b> · ${esc(l.size)}</td>
+                        <td class="num">${l.orderedQty}</td>
+                        <td class="num num-ok">${l.cutQty}</td>
+                        <td class="num ${l.remainingToCut > 0 ? 'num-wn' : ''}">${l.remainingToCut}</td>
+                        ${showHold ? `<td class="num ${l.openHoldQty > 0 ? 'num-bad' : ''}">${l.openHoldQty}</td>` : ''}
+                      </tr>`,
+                    )
+                    .join('')}
+                </tbody>
+                <tfoot>
+                  <tr>
+                    <td>الإجمالي</td>
+                    <td class="num">${totalOrdered}</td>
+                    <td class="num">${totalCut}</td>
+                    <td class="num">${Math.max(0, totalOrdered - totalCut)}</td>
+                    ${showHold ? `<td class="num">${totalOpenHold}</td>` : ''}
+                  </tr>
+                </tfoot>
+              </table>`;
+          }
+        }
+      } else if (step.type === OrderStepType.WORKSHOP) {
+        if (allBatches.length === 0) {
+          emptyMessage = 'لا توجد دفعات مشاغل';
+        } else {
+          preferHalf = true;
+          keepHalfTogether = allBatches.length <= 10;
+          body = `<table class="compact-table">
+              <thead>
+                <tr>
+                  <th>المشغل · البند</th>
+                  <th class="num">مرسل</th>
+                  <th class="num">مستلم</th>
+                  <th class="num">متبقي</th>
+                  <th class="num">أجر</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${allBatches
+                  .map((b) => {
+                    const rec = b.receipts.reduce((s, r) => s + r.quantity, 0);
+                    const rem = Math.max(0, b.sentQty - rec);
+                    return `<tr>
+                      <td class="wrap-cell">
+                        <b>${esc(b.workshop.name)}</b> · ${esc(b.orderLine.color)} (${esc(b.orderLine.size)})
+                        ${b.note?.trim() ? `<div class="cell-sub">${esc(b.note.trim())}</div>` : ''}
+                      </td>
+                      <td class="num">${b.sentQty}</td>
+                      <td class="num num-ok">${rec}</td>
+                      <td class="num ${rem > 0 ? 'num-wn' : ''}">${rem}</td>
+                      <td class="num">${b.ratePerPieceMinor}</td>
+                    </tr>`;
+                  })
+                  .join('')}
+              </tbody>
+              <tfoot>
+                <tr>
+                  <td>الإجمالي</td>
+                  <td class="num">${totalWorkshopSent}</td>
+                  <td class="num">${totalWorkshopRec}</td>
+                  <td class="num">${Math.max(0, totalWorkshopSent - totalWorkshopRec)}</td>
+                  <td class="num">ل.س</td>
+                </tr>
+              </tfoot>
+            </table>`;
+        }
+      } else if (
+        step.type === OrderStepType.IRONING ||
+        step.type === OrderStepType.ACCESSORY_FITTING
+      ) {
+        const isIron = step.type === OrderStepType.IRONING;
+        const totalDone = isIron ? totalIroned : totalFitted;
+        if (totalDone === 0) {
+          emptyMessage = isIron
+            ? 'لم يتم تسجيل كوي بعد'
+            : 'لم يتم تسجيل تركيب بعد';
+        } else {
+          const mat = renderProductionMatrix(lineStats, (l) => ({
+            done: isIron ? l.ironedQty : l.fittedQty,
+          }));
+          preferHalf = true;
+          keepHalfTogether = mat.usedMatrix
+            ? mat.colorCount <= 10
+            : lineStats.length <= 12;
+
+          if (mat.usedMatrix) {
+            body = mat.html;
+          } else {
+            body = `<table class="grouped-table compact-table">
+                <thead>
+                  <tr>
+                    <th>اللون · المقاس</th>
+                    <th class="num">مطلوب</th>
+                    <th class="num">مشغل</th>
+                    <th class="num">${isIron ? 'مكوي' : 'مركّب'}</th>
+                    <th class="num">متبقي</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  ${lineStats
+                    .map((l, i) => {
+                      const doneVal = isIron ? l.ironedQty : l.fittedQty;
+                      const remVal = isIron
+                        ? l.remainingToIron
+                        : l.remainingToFit;
+                      return `<tr${lineRowCls[i]}>
+                        <td class="wrap-cell"><b>${esc(l.color)}</b> · ${esc(l.size)}</td>
+                        <td class="num">${l.orderedQty}</td>
+                        <td class="num">${l.workshopReceived}</td>
+                        <td class="num num-ok">${doneVal}</td>
+                        <td class="num ${remVal > 0 ? 'num-wn' : ''}">${remVal}</td>
                       </tr>`;
                     })
                     .join('')}
                 </tbody>
                 <tfoot>
                   <tr>
-                    <td colspan="2">الإجمالي</td>
-                    <td class="num">${totalWorkshopSent}</td>
+                    <td>الإجمالي</td>
+                    <td class="num">${totalOrdered}</td>
                     <td class="num">${totalWorkshopRec}</td>
-                    <td class="num">${Math.max(0, totalWorkshopSent - totalWorkshopRec)}</td>
-                    <td class="num">—</td>
+                    <td class="num">${totalDone}</td>
+                    <td class="num">${Math.max(0, totalOrdered - totalDone)}</td>
                   </tr>
                 </tfoot>
-              </table>`
-            : `<p class="empty">لم يتم إرسال دفعات للمشغل بعد.</p>`;
-        } else if (
-          step.type === OrderStepType.IRONING ||
-          step.type === OrderStepType.ACCESSORY_FITTING
-        ) {
-          const isIron = step.type === OrderStepType.IRONING;
-          const totalDone = isIron ? totalIroned : totalFitted;
-          body =
-            totalDone > 0
-              ? `<table>
+              </table>`;
+          }
+        }
+      } else if (step.type === OrderStepType.FINAL_CHECK) {
+        if (totalQcPassed + totalQcRejected === 0) {
+          emptyMessage = 'لم يتم تسجيل فحص نهائي';
+        } else {
+          const mat = renderProductionMatrix(lineStats, (l) => ({
+            done: l.qcPassed,
+            bad: l.qcRejected,
+            badTag: '-',
+          }));
+          preferHalf = true;
+          keepHalfTogether = mat.usedMatrix
+            ? mat.colorCount <= 10
+            : lineStats.length <= 12;
+
+          if (mat.usedMatrix) {
+            body = mat.html;
+          } else {
+            const showRej = totalQcRejected > 0;
+            body = `<table class="grouped-table compact-table">
+                <thead>
+                  <tr>
+                    <th>اللون · المقاس</th>
+                    <th class="num">مطلوب</th>
+                    <th class="num">ناجح</th>
+                    ${showRej ? '<th class="num">مرفوض</th>' : ''}
+                    <th class="num">متبقي</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  ${lineStats
+                    .map(
+                      (l, i) => `<tr${lineRowCls[i]}>
+                        <td class="wrap-cell"><b>${esc(l.color)}</b> · ${esc(l.size)}</td>
+                        <td class="num">${l.orderedQty}</td>
+                        <td class="num num-ok">${l.qcPassed}</td>
+                        ${showRej ? `<td class="num ${l.qcRejected > 0 ? 'num-bad' : ''}">${l.qcRejected}</td>` : ''}
+                        <td class="num ${l.remainingForQc > 0 ? 'num-wn' : ''}">${l.remainingForQc}</td>
+                      </tr>`,
+                    )
+                    .join('')}
+                </tbody>
+                <tfoot>
+                  <tr>
+                    <td>الإجمالي</td>
+                    <td class="num">${totalOrdered}</td>
+                    <td class="num">${totalQcPassed}</td>
+                    ${showRej ? `<td class="num">${totalQcRejected}</td>` : ''}
+                    <td class="num">${Math.max(0, totalOrdered - totalQcPassed)}</td>
+                  </tr>
+                </tfoot>
+              </table>`;
+          }
+        }
+      } else if (step.type === OrderStepType.DELIVERY) {
+        const hasLogs = order.deliveries.length > 0 || order.returns.length > 0;
+        const hasTotals = totalDelivered > 0 || totalReturned > 0;
+
+        if (!hasLogs && !hasTotals) {
+          emptyMessage = 'لم يتم تسجيل تسليم أو مرتجع';
+        } else {
+          const deliveryCards: PairCard[] = [];
+
+          if (hasTotals) {
+            const mat = renderProductionMatrix(lineStats, (l) => ({
+              done: l.deliveredQty,
+              bad: l.returnedQty,
+              badTag: '↩',
+            }));
+            const showRet = totalReturned > 0;
+            const summaryHtml = mat.usedMatrix
+              ? mat.html
+              : `<table class="grouped-table compact-table">
                   <thead>
                     <tr>
-                      <th>اللون</th>
-                      <th class="num">مقاس</th>
+                      <th>اللون · المقاس</th>
                       <th class="num">مطلوب</th>
-                      <th class="num">من المشغل</th>
-                      <th class="num">${isIron ? 'مكوي' : 'مركّب'}</th>
+                      <th class="num">مسلّم</th>
                       <th class="num">متبقي</th>
+                      ${showRet ? '<th class="num">مرتجع</th>' : ''}
                     </tr>
                   </thead>
                   <tbody>
                     ${lineStats
-                      .map((l) => {
-                        const doneVal = isIron ? l.ironedQty : l.fittedQty;
-                        const remVal = isIron
-                          ? l.remainingToIron
-                          : l.remainingToFit;
-                        return `<tr>
-                          <td class="color-cell">${esc(l.color)}</td>
-                          <td class="num">${esc(l.size)}</td>
+                      .map(
+                        (l, i) => `<tr${lineRowCls[i]}>
+                          <td class="wrap-cell"><b>${esc(l.color)}</b> · ${esc(l.size)}</td>
                           <td class="num">${l.orderedQty}</td>
-                          <td class="num">${l.workshopReceived}</td>
-                          <td class="num num-ok">${doneVal}</td>
-                          <td class="num ${remVal > 0 ? 'num-wn' : ''}">${remVal}</td>
+                          <td class="num num-ok">${l.deliveredQty}</td>
+                          <td class="num ${l.remainingToDeliver > 0 ? 'num-wn' : ''}">${l.remainingToDeliver}</td>
+                          ${showRet ? `<td class="num ${l.returnedQty > 0 ? 'num-bad' : ''}">${l.returnedQty}</td>` : ''}
+                        </tr>`,
+                      )
+                      .join('')}
+                  </tbody>
+                  <tfoot>
+                    <tr>
+                      <td>الإجمالي</td>
+                      <td class="num">${totalOrdered}</td>
+                      <td class="num">${totalDelivered}</td>
+                      <td class="num">${Math.max(0, totalOrdered - totalDelivered)}</td>
+                      ${showRet ? `<td class="num">${totalReturned}</td>` : ''}
+                    </tr>
+                  </tfoot>
+                </table>`;
+
+            deliveryCards.push({
+              fullWidth: !hasLogs,
+              keepTogether: mat.usedMatrix
+                ? mat.colorCount <= 10
+                : lineStats.length <= 12,
+              html: hasLogs
+                ? `<div class="subcard"><div class="sub-heading" style="margin-top:0;">ملخص التسليم</div>${summaryHtml}</div>`
+                : summaryHtml,
+            });
+          }
+
+          if (order.deliveries.length > 0) {
+            deliveryCards.push({
+              keepTogether: order.deliveries.length <= 10,
+              html: `<div class="subcard ${order.deliveries.length > 10 ? 'subcard-flow' : ''}">
+                <div class="sub-heading" style="margin-top:0;">سجل التسليمات (${order.deliveries.length})</div>
+                <table class="compact-table">
+                  <thead>
+                    <tr>
+                      <th>التاريخ</th>
+                      <th>القطع والملاحظة</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    ${order.deliveries
+                      .map((d) => {
+                        const itemsText = d.items
+                          .map((it) => {
+                            const ln = lineMap.get(it.orderLineId);
+                            return ln
+                              ? `${esc(ln.color)}(${esc(ln.size)}): <b>${it.quantity}</b>`
+                              : `${it.quantity}`;
+                          })
+                          .join('، ');
+                        return `<tr>
+                          <td class="num">${fmtDate(d.createdAt)}</td>
+                          <td class="wrap-cell">
+                            ${itemsText}
+                            ${d.note?.trim() ? `<div class="cell-sub">${esc(d.note.trim())}</div>` : ''}
+                          </td>
                         </tr>`;
                       })
                       .join('')}
                   </tbody>
-                  <tfoot>
+                </table>
+              </div>`,
+            });
+          }
+
+          if (order.returns.length > 0) {
+            deliveryCards.push({
+              keepTogether: order.returns.length <= 10,
+              html: `<div class="subcard ${order.returns.length > 10 ? 'subcard-flow' : ''}">
+                <div class="sub-heading" style="margin-top:0;">سجل المرتجعات (${order.returns.length})</div>
+                <table class="compact-table">
+                  <thead>
                     <tr>
-                      <td colspan="2">الإجمالي</td>
-                      <td class="num">${totalOrdered}</td>
-                      <td class="num">${totalWorkshopRec}</td>
-                      <td class="num">${totalDone}</td>
-                      <td class="num">${Math.max(0, totalOrdered - totalDone)}</td>
+                      <th>التاريخ</th>
+                      <th>البنود والسبب</th>
                     </tr>
-                  </tfoot>
-                </table>`
-              : `<p class="empty">${
-                  lineStats.length
-                    ? isIron
-                      ? 'لم يتم تسجيل عمليات كوي بعد.'
-                      : 'لم يتم تسجيل عمليات تركيب إكسسوارات بعد.'
-                    : 'لا توجد بيانات قطع بعد.'
-                }</p>`;
-        } else if (step.type === OrderStepType.FINAL_CHECK) {
+                  </thead>
+                  <tbody>
+                    ${order.returns
+                      .map((r) => {
+                        const itemsText = r.items
+                          .map((it) => {
+                            const ln = lineMap.get(it.orderLineId);
+                            return `${ln ? `${esc(ln.color)}(${esc(ln.size)})` : 'بند'}: <b>${it.quantity}</b> (${esc(DISPOSITION_AR[it.disposition])})`;
+                          })
+                          .join('، ');
+                        return `<tr>
+                          <td class="num">${fmtDate(r.createdAt)}</td>
+                          <td class="wrap-cell">
+                            ${itemsText}
+                            ${r.reason?.trim() ? `<div class="cell-sub">${esc(r.reason.trim())}</div>` : ''}
+                          </td>
+                        </tr>`;
+                      })
+                      .join('')}
+                  </tbody>
+                </table>
+              </div>`,
+            });
+          }
+
+          preferHalf = !hasLogs;
+          keepHalfTogether = Boolean(deliveryCards[0]?.keepTogether);
           body =
-            totalQcPassed + totalQcRejected > 0
-              ? `<table>
-                  <thead>
-                    <tr>
-                      <th>اللون</th>
-                      <th class="num">مقاس</th>
-                      <th class="num">مطلوب</th>
-                      <th class="num">ناجح</th>
-                      <th class="num">مرفوض</th>
-                      <th class="num">متبقي</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    ${lineStats
-                      .map(
-                        (l) => `<tr>
-                          <td class="color-cell">${esc(l.color)}</td>
-                          <td class="num">${esc(l.size)}</td>
-                          <td class="num">${l.orderedQty}</td>
-                          <td class="num num-ok">${l.qcPassed}</td>
-                          <td class="num ${l.qcRejected > 0 ? 'num-bad' : ''}">${l.qcRejected}</td>
-                          <td class="num ${l.remainingForQc > 0 ? 'num-wn' : ''}">${l.remainingForQc}</td>
-                        </tr>`,
-                      )
-                      .join('')}
-                  </tbody>
-                  <tfoot>
-                    <tr>
-                      <td colspan="2">الإجمالي</td>
-                      <td class="num">${totalOrdered}</td>
-                      <td class="num">${totalQcPassed}</td>
-                      <td class="num">${totalQcRejected}</td>
-                      <td class="num">${Math.max(0, totalOrdered - totalQcPassed)}</td>
-                    </tr>
-                  </tfoot>
-                </table>`
-              : `<p class="empty">${
-                  lineStats.length
-                    ? 'لم يتم تسجيل عمليات فحص نهائي بعد.'
-                    : 'لا توجد بيانات فحص بعد.'
-                }</p>`;
-        } else if (step.type === OrderStepType.DELIVERY) {
-          const deliveriesTable =
-            order.deliveries.length > 0
-              ? `<div class="sub-heading">سجل التسليمات (${order.deliveries.length})</div>
-                 <table>
-                   <thead>
-                     <tr>
-                       <th>التاريخ</th>
-                       <th>القطع المسلمة</th>
-                       <th>ملاحظة</th>
-                     </tr>
-                   </thead>
-                   <tbody>
-                     ${order.deliveries
-                       .map((d) => {
-                         const itemsText = d.items
-                           .map((it) => {
-                             const ln = lineMap.get(it.orderLineId);
-                             return ln
-                               ? `${esc(ln.color)} (${esc(ln.size)}): <b>${it.quantity}</b>`
-                               : `${it.quantity} قطعة`;
-                           })
-                           .join('، ');
-                         return `<tr>
-                           <td class="wrap-cell">${fmtDate(d.createdAt, true)}</td>
-                           <td class="wrap-cell wrap-wide">${itemsText}</td>
-                           <td class="wrap-cell wrap-med">${esc(d.note || '—')}</td>
-                         </tr>`;
-                       })
-                       .join('')}
-                   </tbody>
-                 </table>`
-              : '';
-
-          const returnsTable =
-            order.returns.length > 0
-              ? `<div class="sub-heading">سجل المرتجعات (${order.returns.length})</div>
-                 <table>
-                   <thead>
-                     <tr>
-                       <th>التاريخ</th>
-                       <th>البنود</th>
-                       <th>السبب</th>
-                     </tr>
-                   </thead>
-                   <tbody>
-                     ${order.returns
-                       .map((r) => {
-                         const itemsText = r.items
-                           .map((it) => {
-                             const ln = lineMap.get(it.orderLineId);
-                             return `${ln ? `${esc(ln.color)} (${esc(ln.size)})` : 'بند'}: <b>${it.quantity}</b> (${esc(DISPOSITION_AR[it.disposition])})`;
-                           })
-                           .join('، ');
-                         return `<tr>
-                           <td class="wrap-cell">${fmtDate(r.createdAt, true)}</td>
-                           <td class="wrap-cell wrap-wide">${itemsText}</td>
-                           <td class="wrap-cell wrap-med">${esc(r.reason || '—')}</td>
-                         </tr>`;
-                       })
-                       .join('')}
-                   </tbody>
-                 </table>`
-              : '';
-
-          const summaryTable =
-            totalDelivered > 0 || totalReturned > 0
-              ? `<table>
-                  <thead>
-                    <tr>
-                      <th>اللون</th>
-                      <th class="num">مقاس</th>
-                      <th class="num">مطلوب</th>
-                      <th class="num">مسلّم</th>
-                      <th class="num">متبقي</th>
-                      <th class="num">مرتجع</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    ${lineStats
-                      .map(
-                        (l) => `<tr>
-                          <td class="color-cell">${esc(l.color)}</td>
-                          <td class="num">${esc(l.size)}</td>
-                          <td class="num">${l.orderedQty}</td>
-                          <td class="num num-ok">${l.deliveredQty}</td>
-                          <td class="num ${l.remainingToDeliver > 0 ? 'num-wn' : ''}">${l.remainingToDeliver}</td>
-                          <td class="num ${l.returnedQty > 0 ? 'num-bad' : ''}">${l.returnedQty}</td>
-                        </tr>`,
-                      )
-                      .join('')}
-                  </tbody>
-                  <tfoot>
-                    <tr>
-                      <td colspan="2">الإجمالي</td>
-                      <td class="num">${totalOrdered}</td>
-                      <td class="num">${totalDelivered}</td>
-                      <td class="num">${Math.max(0, totalOrdered - totalDelivered)}</td>
-                      <td class="num">${totalReturned}</td>
-                    </tr>
-                  </tfoot>
-                </table>`
-              : '';
-
-          const combined = `${summaryTable}${deliveriesTable}${returnsTable}`;
-          body = combined
-            ? combined
-            : `<p class="empty">${
-                lineStats.length
-                  ? 'لم يتم تسجيل عمليات تسليم أو مرتجع بعد.'
-                  : 'لا توجد بيانات تسليم بعد.'
-              }</p>`;
+            deliveryCards.length === 1 && preferHalf
+              ? deliveryCards[0].html
+              : renderPairGrid(deliveryCards);
         }
+      }
 
-        const stageHolds = order.holds.filter((h) => h.stage === step.type);
-        const stageHoldsHtml = stageHolds.length
-          ? `<div class="rework-box">${stageHolds
-              .map(
-                (h) =>
-                  `<div class="rework-line">• <b>${esc(h.orderLine.color)} (${esc(h.orderLine.size)})</b> — ${h.quantity} قطعة: ${esc(h.reason)}</div>`,
-              )
-              .join('')}</div>`
-          : '';
+      // Empty or skipped step without notes/holds -> compact mini tile (packed up to 4-up)
+      // Unstarted steps show NO step numbers and NO quantity numbers.
+      if (emptyMessage && !hasNoteOrHolds) {
+        return {
+          kind: 'compact',
+          html: `<div class="compact-tile">
+            <div class="compact-tile-top">
+              <span class="compact-title">${esc(stepTitle)}</span>
+              <span class="pill ${statusPillClass(step.status)}">${esc(STATUS_LABELS[step.status])}</span>
+            </div>
+            ${!isNotStarted ? `<div class="compact-msg">${esc(emptyMessage)}</div>` : ''}
+          </div>`,
+        };
+      }
 
-        return `<section class="section">
-          <div class="section-head">
-            <h2>${idx + 1}. ${esc(STEP_LABELS[step.type])}</h2>
-            <span class="pill ${statusPillClass(step.status)}">${esc(STATUS_LABELS[step.status])}</span>
+      if (emptyMessage && !body) {
+        body = `<p class="empty">${esc(emptyMessage)}</p>`;
+        preferHalf = true;
+      }
+
+      const stageHoldsHtml = stageHolds.length
+        ? `<div class="rework-box">${stageHolds
+            .map(
+              (h) =>
+                `<div class="rework-line">• <b>${esc(h.orderLine.color)} (${esc(h.orderLine.size)})</b> — ${h.quantity}: ${esc(h.reason)}</div>`,
+            )
+            .join('')}</div>`
+        : '';
+
+      const sectionHtml = `<section class="section ${preferHalf ? 'section-half' : ''}">
+        <div class="section-head">
+          <div class="head-title-group">
+            <h2>${esc(stepTitle)}</h2>
+            ${progress && !emptyMessage ? renderInlineProgress(progress) : ''}
           </div>
-          ${progress ? renderProgressStrip(progress) : ''}
-          ${step.note?.trim() ? `<div class="step-note"><b>ملاحظة المرحلة:</b> ${esc(step.note.trim())}</div>` : ''}
-          ${stageHoldsHtml}
-          <div class="section-body">${body}</div>
-        </section>`;
-      })
-      .join('');
+          <span class="pill ${statusPillClass(step.status)}">${esc(STATUS_LABELS[step.status])}</span>
+        </div>
+        ${step.note?.trim() ? `<div class="step-note"><b>ملاحظة:</b> ${esc(step.note.trim())}</div>` : ''}
+        ${stageHoldsHtml}
+        <div class="section-body">${body}</div>
+      </section>`;
+
+      return {
+        kind: preferHalf ? 'half' : 'full',
+        keepTogether: keepHalfTogether,
+        html: sectionHtml,
+      };
+    });
+
+    const stepsHtml = packSectionBlocks(stepBlocks);
 
     const html = `<!doctype html>
 <html lang="ar" dir="rtl">
@@ -1549,121 +2038,303 @@ export class OrderPdfService {
       font-family: "Cairo", "Segoe UI", Tahoma, Arial, sans-serif;
       color: #0F1A2F;
       background: #FFF;
-      font-size: 15px;
-      line-height: 1.38;
+      font-size: 10px;
+      line-height: 1.22;
       direction: rtl;
     }
-    .photo-hero {
-      width: 120px;
-      height: 96px;
-      border: 1px solid #CFDDF0;
-      border-radius: 6px;
-      overflow: hidden;
-      margin: 4px 0;
-    }
-    .photo-hero img {
-      width: 100%;
-      height: 100%;
-      object-fit: cover;
-    }
+
+    /* Ultra-compact Header */
     .header {
       border: 1px solid #CFDDF0;
-      border-top: 3px solid #1D4ED8;
-      border-radius: 8px;
-      padding: 8px 10px;
+      border-top: 2.5px solid #1D4ED8;
+      border-radius: 5px;
+      padding: 4px 6px;
       background: #F8F9FD;
-      margin-bottom: 8px;
+      margin-bottom: 4px;
       break-inside: avoid;
     }
     .header-top {
       display: flex;
       justify-content: space-between;
-      align-items: flex-start;
-      gap: 8px;
-      margin-bottom: 6px;
+      align-items: baseline;
+      gap: 6px;
+      margin-bottom: 3px;
     }
-    .order-num { font-size: 20px; font-weight: 800; color: #1D4ED8; margin: 0; }
-    .order-title { font-size: 16px; font-weight: 700; margin-top: 1px; }
-    .export-date { font-size: 12.5px; color: #6B7A8F; white-space: nowrap; }
-    .info-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
-    .info-box { background: #FFF; border: 1px solid #CFDDF0; border-radius: 6px; padding: 4px 8px; }
-    .info-label { font-size: 12px; color: #6B7A8F; display: block; }
-    .info-val { font-size: 14.5px; font-weight: 700; }
+    .header-title-row {
+      display: flex;
+      align-items: baseline;
+      gap: 5px;
+      flex-wrap: wrap;
+    }
+    .order-num { font-size: 13px; font-weight: 800; color: #1D4ED8; margin: 0; }
+    .order-title { font-size: 11px; font-weight: 700; color: #0F1A2F; }
+    .export-date { font-size: 9px; color: #6B7A8F; white-space: nowrap; }
+    .info-grid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 4px; }
+    .info-box { background: #FFF; border: 1px solid #CFDDF0; border-radius: 4px; padding: 2px 5px; }
+    .info-label { font-size: 8px; color: #6B7A8F; display: block; line-height: 1.1; }
+    .info-val { font-size: 9.5px; font-weight: 700; }
     .order-note {
-      margin-top: 6px;
-      padding: 5px 8px;
+      margin-top: 3px;
+      padding: 2px 5px;
       background: #FFF;
-      border-right: 3px solid #1D4ED8;
-      border-radius: 5px;
+      border-right: 2.5px solid #1D4ED8;
+      border-radius: 3px;
       color: #4F6178;
-      font-size: 13.5px;
+      font-size: 9px;
       overflow-wrap: anywhere;
-      word-break: break-word;
     }
     .repeat-banner {
-      margin-top: 6px;
-      display: flex;
-      align-items: flex-start;
-      gap: 6px;
-      padding: 5px 8px;
+      margin-top: 3px;
+      padding: 2px 5px;
       background: #EEF4FF;
       border: 1px solid #C7D8FA;
-      border-radius: 6px;
+      border-radius: 4px;
       color: #1D4ED8;
-      font-size: 13.5px;
+      font-size: 9px;
       break-inside: avoid;
     }
-    .repeat-icon { font-size: 15px; line-height: 1.2; }
-    .repeat-text { flex: 1; min-width: 0; }
-    .repeat-label { font-weight: 800; }
-    .repeat-note {
-      color: #4F6178;
-      font-size: 13px;
-      overflow-wrap: anywhere;
-      word-break: break-word;
-    }
+    .repeat-note { color: #4F6178; font-weight: 400; }
+
+    /* Sections */
     .section {
       border: 1px solid #CFDDF0;
-      border-radius: 8px;
-      margin-bottom: 8px;
-      overflow: hidden;
+      border-radius: 5px;
+      margin-bottom: 4px;
     }
+    .pair-sections { margin-bottom: 4px; }
+    .pair-sections .section { margin-bottom: 0; height: 100%; }
+    .single-section { margin-bottom: 4px; }
+    .single-section .section { margin-bottom: 0; }
+
     .hold-section { border-color: #C81E1E; }
     .hold-section .section-head { background: #F8E4E4; color: #9F1D25; }
     .section-head {
       display: flex;
       justify-content: space-between;
       align-items: center;
-      gap: 6px;
-      padding: 5px 10px;
+      gap: 4px;
+      padding: 2.5px 6px;
       background: #DBEAFF;
       border-bottom: 1px solid #CFDDF0;
+      border-radius: 4px 4px 0 0;
       break-after: avoid;
       page-break-after: avoid;
     }
-    .section-head h2 { margin: 0; font-size: 16px; font-weight: 800; }
-    .step-progress {
+    .head-title-group {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 4px;
+      min-width: 0;
+    }
+    .section-head h2 { margin: 0; font-size: 10.5px; font-weight: 800; white-space: nowrap; }
+
+    /* Inline Progress inside section-head */
+    .head-progress {
+      display: inline-flex;
+      align-items: center;
+      gap: 3px;
+      font-size: 8.5px;
+      color: #334155;
+      background: rgba(255, 255, 255, 0.78);
+      border: 1px solid #C7D8FA;
+      border-radius: 3px;
+      padding: 0.5px 4px;
+      font-variant-numeric: tabular-nums;
+    }
+    .hp-text { color: #334155; }
+    .hp-bar {
+      display: inline-block;
+      width: 28px;
+      height: 3.5px;
+      background: #DCE6F3;
+      border-radius: 999px;
+      overflow: hidden;
+    }
+    .hp-fill {
+      display: block;
+      height: 100%;
+      background: #1D4ED8;
+      border-radius: 999px;
+    }
+    .hp-fill.fill-ok { background: #0F9D58; }
+    .hp-pct { font-weight: 800; color: #1D4ED8; }
+
+    /* Up to 4-column mini-grid for unstarted / skipped steps */
+    .compact-grid {
+      display: grid;
+      gap: 4px;
+      margin-bottom: 4px;
+      break-inside: avoid;
+    }
+    .compact-cols-1 { grid-template-columns: 1fr; }
+    .compact-cols-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .compact-cols-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    .compact-cols-4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+    .compact-tile {
+      border: 1px solid #DCE6F3;
+      border-radius: 4px;
+      background: #F8FAFD;
+      padding: 2.5px 5px;
+    }
+    .compact-tile-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 3px;
+    }
+    .compact-title { font-size: 9.5px; font-weight: 800; color: #1E293B; }
+    .compact-msg { font-size: 8.5px; color: #6B7A8F; margin-top: 1px; }
+
+    .section-body { padding: 3.5px 4.5px; }
+    .pill { padding: 0.5px 5px; border-radius: 999px; font-size: 8px; font-weight: 700; white-space: nowrap; }
+    .pill-ok { background: #E2F3EB; color: #0F9D58; }
+    .pill-wn { background: #FFF1E3; color: #b55b00; }
+    .pill-bad { background: #F8E4E4; color: #9F1D25; }
+    .pill-muted { background: #FFF; color: #6B7A8F; border: 1px solid #CFDDF0; }
+
+    .step-note {
+      margin: 2.5px 4.5px 0;
+      padding: 2px 5px;
+      background: #F8F9FD;
+      border-radius: 3px;
+      color: #334155;
+      font-size: 9px;
+      overflow-wrap: anywhere;
+    }
+    .rework-box {
+      margin: 2.5px 4.5px 0;
+      padding: 2.5px 5px;
+      background: #F8E4E4;
+      border-radius: 3px;
+      color: #9F1D25;
+      font-size: 9px;
+      break-inside: avoid;
+    }
+    .rework-line { overflow-wrap: anywhere; margin-bottom: 1px; }
+    .rework-line:last-child { margin-bottom: 0; }
+
+    /* Rigid 2-column grid so paired items ALWAYS sit side-by-side */
+    .pair-grid {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+      gap: 4px;
+      align-items: stretch;
+      margin-bottom: 4px;
+    }
+    .pair-grid.pair-keep {
+      break-inside: avoid;
+      page-break-inside: avoid;
+    }
+    .pair-grid:last-child { margin-bottom: 0; }
+    .pair-cell {
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+    }
+    .pair-cell > .subcard,
+    .pair-cell > .section {
+      flex: 1;
+      margin-bottom: 0;
+    }
+    .single-row { margin-bottom: 4px; }
+    .single-row:last-child { margin-bottom: 0; }
+    .single-row > .subcard { margin-bottom: 0; }
+
+    .subcard {
+      border: 1px solid #E2EAF5;
+      border-radius: 4px;
+      padding: 3.5px 4.5px;
+      margin-bottom: 4px;
+      break-inside: avoid;
+    }
+    .subcard.subcard-flow { break-inside: auto; }
+    .subcard:last-child { margin-bottom: 0; }
+    .subcard-head {
       display: flex;
       justify-content: space-between;
       align-items: center;
       flex-wrap: wrap;
-      gap: 6px;
-      padding: 4px 10px;
-      background: #F8F9FD;
-      border-bottom: 1px solid #E2EAF5;
-      break-inside: avoid;
+      gap: 3px;
+      margin-bottom: 2px;
+      font-size: 9.5px;
       break-after: avoid;
     }
-    .progress-stats {
+
+    /* Compact card header with inline thumbnail */
+    .acc-card { display: flex; flex-direction: column; }
+    .acc-head {
       display: flex;
-      flex-wrap: wrap;
       gap: 4px;
       align-items: center;
+      margin-bottom: 2px;
     }
+    .acc-thumb {
+      width: 30px;
+      height: 30px;
+      flex-shrink: 0;
+      border: 1px solid #CFDDF0;
+      border-radius: 3px;
+      overflow: hidden;
+    }
+    .acc-thumb img { width: 100%; height: 100%; object-fit: cover; }
+    .acc-head-text { flex: 1; min-width: 0; }
+    .acc-total { font-size: 9px; color: #1D4ED8; white-space: nowrap; }
+
+    .rolls-cell {
+      vertical-align: middle;
+      font-weight: 700;
+      color: #1D4ED8;
+    }
+    .zero { color: #B0BDCE; }
+    .sub-ord { color: #7C8CA3; font-size: 8px; font-weight: 400; }
+    .bad-tag { color: #C81E1E; font-size: 8px; font-weight: 700; margin-right: 2px; }
+
+    .meta-inline {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 5px;
+      font-size: 9px;
+      color: #4F6178;
+      margin-bottom: 1.5px;
+    }
+    .note-line {
+      color: #4F6178;
+      font-size: 9px;
+      margin-bottom: 1px;
+      overflow-wrap: anywhere;
+    }
+    .note-inline { color: #4F6178; font-size: 8.5px; }
+    .files-block {
+      margin-top: 2px;
+      padding-top: 2px;
+      border-top: 1px dashed #CFDDF0;
+    }
+    .file-line {
+      font-size: 9px;
+      color: #1D4ED8;
+      margin-bottom: 1px;
+      overflow-wrap: anywhere;
+    }
+    .file-line:last-child { margin-bottom: 0; }
+
+    .sub-heading {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 3px;
+      font-weight: 800;
+      font-size: 9.5px;
+      color: #334155;
+      margin: 3px 0 2px;
+      break-after: avoid;
+    }
+    .inline-chips { display: flex; flex-wrap: wrap; gap: 2.5px; }
     .stat-chip {
-      font-size: 12.5px;
-      padding: 1px 6px;
-      border-radius: 5px;
+      font-size: 8.5px;
+      padding: 0.5px 4px;
+      border-radius: 3px;
       background: #FFF;
       border: 1px solid #CFDDF0;
       color: #334155;
@@ -1671,143 +2342,30 @@ export class OrderPdfService {
     }
     .stat-done { background: #E2F3EB; border-color: #B7E4CE; color: #0B6B3B; }
     .stat-rem { background: #FFF1E3; border-color: #F6D2AE; color: #9A4A00; }
-    .stat-total { background: #EEF4FF; border-color: #C7D8FA; color: #1D4ED8; }
     .stat-extra { background: #FFF; border-color: #D8E1EE; color: #4F6178; }
     .stat-bad { background: #F8E4E4; border-color: #E5B4B4; color: #9F1D25; }
-    .progress-bar-wrap {
-      display: flex;
-      align-items: center;
-      gap: 5px;
-      min-width: 95px;
-    }
-    .progress-bar-track {
-      flex: 1;
-      height: 5px;
-      background: #E2EAF5;
-      border-radius: 999px;
-      overflow: hidden;
-    }
-    .progress-bar-fill {
-      height: 100%;
-      background: #1D4ED8;
-      border-radius: 999px;
-    }
-    .progress-bar-fill.fill-ok { background: #0F9D58; }
-    .progress-pct {
-      font-size: 12.5px;
-      font-weight: 800;
-      color: #1D4ED8;
-      min-width: 36px;
-      text-align: left;
-      font-variant-numeric: tabular-nums;
-    }
-    .section-body { padding: 6px 10px; }
-    .pill { padding: 1px 8px; border-radius: 999px; font-size: 12.5px; font-weight: 700; white-space: nowrap; }
-    .pill-ok { background: #E2F3EB; color: #0F9D58; }
-    .pill-wn { background: #FFF1E3; color: #b55b00; }
-    .pill-bad { background: #F8E4E4; color: #9F1D25; }
-    .pill-muted { background: #FFF; color: #6B7A8F; border: 1px solid #CFDDF0; }
-    .step-note {
-      margin: 5px 10px 0;
-      padding: 4px 8px;
-      background: #F8F9FD;
-      border-radius: 5px;
-      color: #334155;
-      font-size: 13.5px;
-      overflow-wrap: anywhere;
-      word-break: break-word;
-    }
-    .rework-box {
-      margin: 5px 10px 0;
-      padding: 5px 8px;
-      background: #F8E4E4;
-      border-radius: 5px;
-      color: #9F1D25;
-      font-size: 13.5px;
-      break-inside: avoid;
-    }
-    .rework-line {
-      overflow-wrap: anywhere;
-      word-break: break-word;
-      margin-bottom: 2px;
-    }
-    .rework-line:last-child { margin-bottom: 0; }
-    .subcard {
-      border: 1px solid #E2EAF5;
-      border-radius: 6px;
-      padding: 6px 8px;
-      margin-bottom: 6px;
-      break-inside: avoid;
-    }
-    .subcard:last-child { margin-bottom: 0; }
-    .subcard-head {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      gap: 6px;
-      margin-bottom: 3px;
-      font-size: 14px;
-    }
-    .rolls-strip {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 4px;
-      margin: 3px 0 5px;
-    }
-    .rolls-badge {
-      font-size: 12px;
-      padding: 1px 6px;
-      border-radius: 5px;
-      background: #F1F5FB;
-      border: 1px solid #CFDDF0;
-      color: #0F1A2F;
-    }
-    .rolls-cell {
-      vertical-align: middle;
-      font-weight: 700;
-      color: #1D4ED8;
-    }
-    .note-line {
-      color: #4F6178;
-      font-size: 13px;
-      margin-bottom: 3px;
-      overflow-wrap: anywhere;
-      word-break: break-word;
-    }
-    .note-inline {
-      color: #4F6178;
-      font-size: 12.5px;
-    }
-    .files-block {
-      margin-top: 4px;
-      padding-top: 4px;
-      border-top: 1px dashed #CFDDF0;
-    }
-    .file-line {
-      font-size: 13px;
-      color: #1D4ED8;
-      margin-bottom: 2px;
-      overflow-wrap: anywhere;
-      word-break: break-word;
-    }
-    .file-line:last-child { margin-bottom: 0; }
-    .sub-heading { font-weight: 700; font-size: 13.5px; color: #334155; margin: 6px 0 3px; }
-    .photo-grid { display: flex; flex-wrap: wrap; gap: 4px; margin: 4px 0; }
-    .photo-item { width: 72px; height: 60px; border: 1px solid #CFDDF0; border-radius: 5px; overflow: hidden; }
+
+    .photo-grid { display: flex; flex-wrap: wrap; gap: 3px; margin: 2px 0 0; }
+    .photo-item { width: 42px; height: 34px; border: 1px solid #CFDDF0; border-radius: 3px; overflow: hidden; }
     .photo-item img { width: 100%; height: 100%; object-fit: cover; }
 
+    /* Ultra-tight Tables */
     table {
       width: 100%;
       table-layout: auto;
       border-collapse: collapse;
-      margin-top: 3px;
-      font-size: 13.5px;
+      margin-top: 1.5px;
+      font-size: 9px;
+    }
+    table.compact-table th,
+    table.compact-table td {
+      padding: 1.5px 3.5px;
     }
     thead { display: table-header-group; }
     tr { break-inside: avoid; page-break-inside: avoid; }
     th, td {
       border: 1px solid #CFDDF0;
-      padding: 3px 6px;
+      padding: 1.5px 3.5px;
       text-align: right;
       vertical-align: top;
       white-space: nowrap;
@@ -1816,7 +2374,7 @@ export class OrderPdfService {
       background: #F1F5FB;
       color: #334155;
       font-weight: 800;
-      font-size: 13px;
+      font-size: 8.5px;
     }
     tbody tr:nth-child(even) { background: #FAFBFD; }
     table.grouped-table tbody tr { background: #FFF; }
@@ -1825,7 +2383,7 @@ export class OrderPdfService {
       background: #EEF4FF;
       font-weight: 800;
       color: #0F1A2F;
-      border-top: 2px solid #B7CBE8;
+      border-top: 1.5px solid #B7CBE8;
     }
     .num {
       text-align: center;
@@ -1836,38 +2394,39 @@ export class OrderPdfService {
     .num-bad { color: #C81E1E; font-weight: 700; }
     .color-cell {
       white-space: normal;
-      max-width: 130px;
-      overflow-wrap: break-word;
+      max-width: 78px;
+      overflow-wrap: anywhere;
       word-break: break-word;
     }
     .wrap-cell {
       white-space: normal;
-      line-height: 1.35;
-      overflow-wrap: break-word;
+      line-height: 1.18;
+      overflow-wrap: anywhere;
       word-break: break-word;
     }
-    .wrap-med { max-width: 210px; }
-    .wrap-wide { max-width: 270px; }
     .cell-sub {
       margin-top: 1px;
-      font-size: 12px;
+      font-size: 8px;
       color: #6B7A8F;
-      line-height: 1.3;
+      line-height: 1.15;
     }
-    .empty { margin: 0; color: #6B7A8F; font-size: 13px; }
+    .empty { margin: 0; color: #6B7A8F; font-size: 9px; }
   </style>
 </head>
 <body>
   <header class="header">
     <div class="header-top">
-      <div>
-        <h1 class="order-num">تقرير الطلب ${esc(order.orderNumber)}</h1>
-        <div class="order-title">${esc(order.title || 'بدون عنوان')}</div>
+      <div class="header-title-row">
+        <h1 class="order-num">ssssتقرير الطلب ${esc(order.orderNumber)}</h1>
+        <span class="order-title">· ${esc(order.title || 'بدون عنوان')}</span>
       </div>
-      <div class="export-date">تاريخ التصدير: ${fmtDate(new Date(), true)}</div>
+      <div class="export-date">تصدير: ${fmtDate(new Date(), true)}</div>
     </div>
     <div class="info-grid">
-<div class="info-box"><span class="info-label">رقم الموديل</span><span class="info-val">${esc(modelCode)}</span></div>      <div class="info-box"><span class="info-label">تاريخ الإنشاء</span><span class="info-val">${fmtDate(order.createdAt)}</span></div>
+      <div class="info-box"><span class="info-label">رقم الموديل</span><span class="info-val">${esc(modelCode)}</span></div>
+      <div class="info-box"><span class="info-label">الموسم</span><span class="info-val">${esc(order.season?.trim() || '—')}</span></div>
+      <div class="info-box"><span class="info-label">الزبون</span><span class="info-val">${esc(order.customer.name)}</span></div>
+      <div class="info-box"><span class="info-label">تاريخ الإنشاء</span><span class="info-val">${fmtDate(order.createdAt)}</span></div>
       <div class="info-box"><span class="info-label">الإنجاز العام</span><span class="info-val">${doneSteps}/${order.steps.length} مراحل · ${totalOrdered} قطعة</span></div>
     </div>
     ${order.note?.trim() ? `<div class="order-note"><b>ملاحظات الطلب:</b> ${esc(order.note.trim())}</div>` : ''}
@@ -1892,11 +2451,11 @@ export class OrderPdfService {
         displayHeaderFooter: true,
         headerTemplate: '<div></div>',
         footerTemplate: `
-          <div style="width:100%;padding:0 8mm;font-family:'Cairo','Segoe UI',Tahoma,Arial,sans-serif;font-size:10px;color:#6B7A8F;display:flex;justify-content:space-between;align-items:center;" dir="rtl">
-            <span>طلب #${esc(order.orderNumber)} · موديل ${esc(modelCode)}</span>
+          <div style="width:100%;padding:0 5mm;font-family:'Cairo','Segoe UI',Tahoma,Arial,sans-serif;font-size:8.5px;color:#6B7A8F;display:flex;justify-content:space-between;align-items:center;" dir="rtl">
+            <span>طلب #${esc(order.orderNumber)} · موديل ${esc(modelCode)}${order.season?.trim() ? ` · ${esc(order.season.trim())}` : ''}</span>
             <span>صفحة <span class="pageNumber"></span> من <span class="totalPages"></span></span>
           </div>`,
-        margin: { top: '6mm', bottom: '11mm', left: '6mm', right: '6mm' },
+        margin: { top: '4mm', bottom: '8mm', left: '4mm', right: '4mm' },
       });
 
       const fileBaseName = this.toSafeFileName(

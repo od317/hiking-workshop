@@ -16,6 +16,7 @@ import {
 import { OrderStepType } from '@prisma/client';
 import { OrdersService } from './orders.service';
 import { CreateOrderDto } from './dto/create-order.dto';
+import { UpdateOrderDto } from './dto/update-order.dto';
 import { UpdateStepDto } from './dto/update-step.dto';
 import { ReorderStepsDto } from './dto/reorder-steps.dto';
 import { UpdateStepNoteDto } from './dto/update-step-note.dto';
@@ -43,6 +44,11 @@ export class OrdersController {
   @Get(':id')
   findOne(@Param('id', ParseUUIDPipe) id: string) {
     return this.orders.findOne(id);
+  }
+
+  @Patch(':id')
+  update(@Param('id', ParseUUIDPipe) id: string, @Body() dto: UpdateOrderDto) {
+    return this.orders.update(id, dto);
   }
 
   @Patch(':id/steps/reorder')

@@ -11,6 +11,7 @@ import {
 } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { CreateOrderDto } from './dto/create-order.dto';
+import { UpdateOrderDto } from './dto/update-order.dto';
 import { UpdateStepDto } from './dto/update-step.dto';
 import { ALL_ORDER_STEPS, findUnmetDependencies } from './order-step-rules';
 import { ReorderStepsDto } from './dto/reorder-steps.dto';
@@ -65,6 +66,7 @@ export class OrdersService {
           sourceOrderId: dto.sourceOrderId ?? null,
           repeatNote: dto.repeatNote?.trim() || null,
           title: dto.title?.trim(),
+          season: dto.season?.trim() || null,
           note: dto.note?.trim(),
           createdById: userId,
           steps: {
@@ -105,6 +107,35 @@ export class OrdersService {
     });
   }
 
+  async update(id: string, dto: UpdateOrderDto) {
+    const existing = await this.prisma.order.findFirst({
+      where: { id, deletedAt: null },
+      select: { id: true },
+    });
+    if (!existing) throw new NotFoundException('Order not found');
+
+    return this.prisma.order.update({
+      where: { id },
+      data: {
+        ...(dto.title !== undefined
+          ? { title: dto.title?.trim() || null }
+          : {}),
+        ...(dto.season !== undefined
+          ? { season: dto.season?.trim() || null }
+          : {}),
+        ...(dto.note !== undefined ? { note: dto.note?.trim() || null } : {}),
+        version: { increment: 1 },
+      },
+      include: {
+        customer: true,
+        sourceOrder: {
+          select: { id: true, orderNumber: true, title: true },
+        },
+        steps: { orderBy: { sortOrder: 'asc' } },
+      },
+    });
+  }
+
   async findAll(filters?: { customerId?: string; search?: string }) {
     const orders = await this.prisma.order.findMany({
       where: {
@@ -120,6 +151,7 @@ export class OrdersService {
                   },
                 },
                 { title: { contains: filters.search, mode: 'insensitive' } },
+                { season: { contains: filters.search, mode: 'insensitive' } },
                 {
                   customer: {
                     name: { contains: filters.search, mode: 'insensitive' },
