@@ -15,6 +15,7 @@ import {
   Pressable,
   ScrollView,
   Text,
+  TextInput,
   View,
 } from "react-native";
 import { Stack, useLocalSearchParams, useRouter } from "expo-router";
@@ -52,7 +53,14 @@ import { colors } from "@/styles/theme";
 
 const AUTO_SCROLL_EDGE = 130;
 const AUTO_SCROLL_STEP = 10;
-
+const SEASON_PRESETS = [
+  "شتوي 1",
+  "شتوي 2",
+  "صيفي 1",
+  "صيفي 2",
+  "ربيعي",
+  "خريفي",
+];
 function computeTargetIndex(heights: number[], from: number, y: number) {
   const tops: number[] = [];
   let acc = 0;
@@ -406,6 +414,47 @@ export default function OrderDetailScreen() {
     },
   });
 
+  const [editModalOpen, setEditModalOpen] = useState(false);
+  const [editTitle, setEditTitle] = useState("");
+  const [editSeason, setEditSeason] = useState("");
+  const [editNote, setEditNote] = useState("");
+
+  const openEditModal = (fromMenu = false) => {
+    setEditTitle(order?.title ?? "");
+    setEditSeason(order?.season ?? "");
+    setEditNote(order?.note ?? "");
+
+    if (fromMenu) {
+      setMenuOpen(false);
+      setTimeout(() => setEditModalOpen(true), 180);
+    } else {
+      setEditModalOpen(true);
+    }
+  };
+
+  const updateOrder = useMutation({
+    mutationFn: () =>
+      apiFetch(`/orders/${id}`, {
+        method: "PATCH",
+        body: {
+          title: editTitle.trim() || null,
+          season: editSeason.trim() || null,
+          note: editNote.trim() || null,
+        },
+      }),
+    onSuccess: () => {
+      setEditModalOpen(false);
+      qc.invalidateQueries({ queryKey: ["order", id] });
+      qc.invalidateQueries({ queryKey: ["orders"] });
+    },
+    onError: (err) => {
+      Alert.alert(
+        "خطأ",
+        err instanceof ApiError ? err.message : "تعذر تعديل الطلب",
+      );
+    },
+  });
+
   const exportPdf = useMutation({
     mutationFn: () => exportOrderToPdf(id),
     onError: (err) => {
@@ -744,14 +793,32 @@ export default function OrderDetailScreen() {
               </Text>
             </View>
 
-            <View ref={moreBtnRef} collapsable={false}>
-              <Pressable style={styles.moreBtn} onPress={openMoreMenu}>
+            <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+              <Pressable
+                style={[
+                  styles.reorderBtn,
+                  { paddingHorizontal: 10, paddingVertical: 6 },
+                ]}
+                hitSlop={6}
+                onPress={() => openEditModal(false)}
+              >
                 <Ionicons
-                  name="ellipsis-vertical"
-                  size={16}
-                  color={colors.textPrimary}
+                  name="create-outline"
+                  size={15}
+                  color={colors.primary}
                 />
+                <Text style={styles.reorderBtnText}>تعديل</Text>
               </Pressable>
+
+              <View ref={moreBtnRef} collapsable={false}>
+                <Pressable style={styles.moreBtn} onPress={openMoreMenu}>
+                  <Ionicons
+                    name="ellipsis-vertical"
+                    size={16}
+                    color={colors.textPrimary}
+                  />
+                </Pressable>
+              </View>
             </View>
           </View>
 
@@ -761,6 +828,9 @@ export default function OrderDetailScreen() {
                 {order.title || "بدون عنوان"}
               </Text>
               <Text style={styles.meta}>الزبون : {order.customer.name}</Text>
+              {order.season ? (
+                <Text style={styles.meta}>الموسم : {order.season}</Text>
+              ) : null}
             </View>
 
             <View
@@ -1034,6 +1104,18 @@ export default function OrderDetailScreen() {
                 styles.menuItem,
                 pressed && styles.menuItemPressed,
               ]}
+              onPress={() => openEditModal(true)}
+            >
+              <Text style={styles.menuItemText}>تعديل تفاصيل الطلب</Text>
+            </Pressable>
+
+            <View style={styles.menuDivider} />
+
+            <Pressable
+              style={({ pressed }) => [
+                styles.menuItem,
+                pressed && styles.menuItemPressed,
+              ]}
               onPress={() => {
                 setMenuOpen(false);
                 router.push(`/(app)/orders/${order.id}/finance`);
@@ -1054,6 +1136,169 @@ export default function OrderDetailScreen() {
               <Text style={styles.menuItemDangerText}>حذف الطلب</Text>
             </Pressable>
           </View>
+        </Pressable>
+      </Modal>
+
+      {/* Edit Order Details Modal */}
+      <Modal
+        visible={editModalOpen}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setEditModalOpen(false)}
+      >
+        <Pressable
+          style={[
+            styles.menuBackdrop,
+            { justifyContent: "center", padding: 20 },
+          ]}
+          onPress={() => setEditModalOpen(false)}
+        >
+          <Pressable
+            style={{
+              backgroundColor: colors.surface,
+              borderRadius: 14,
+              padding: 16,
+              gap: 12,
+              borderWidth: 1,
+              borderColor: colors.rowStroke,
+            }}
+            onPress={() => {}}
+          >
+            <Text style={styles.sectionTitle}>تعديل تفاصيل الطلب</Text>
+
+            <View style={{ gap: 6 }}>
+              <Text style={styles.meta}>عنوان الموديل</Text>
+              <TextInput
+                style={{
+                  backgroundColor: colors.rowFill,
+                  borderWidth: 1,
+                  borderColor: colors.rowStroke,
+                  borderRadius: 10,
+                  paddingHorizontal: 12,
+                  paddingVertical: 10,
+                  color: colors.textPrimary,
+                }}
+                placeholder="عنوان الموديل"
+                placeholderTextColor={colors.textMuted}
+                value={editTitle}
+                onChangeText={setEditTitle}
+                textAlign="right"
+              />
+            </View>
+
+            <View style={{ gap: 6 }}>
+              <Text style={styles.meta}>الموسم</Text>
+              <TextInput
+                style={{
+                  backgroundColor: colors.rowFill,
+                  borderWidth: 1,
+                  borderColor: colors.rowStroke,
+                  borderRadius: 10,
+                  paddingHorizontal: 12,
+                  paddingVertical: 10,
+                  color: colors.textPrimary,
+                }}
+                placeholder="مثال: شتوي 1"
+                placeholderTextColor={colors.textMuted}
+                value={editSeason}
+                onChangeText={setEditSeason}
+                textAlign="right"
+              />
+              <View
+                style={{
+                  flexDirection: "row-reverse",
+                  flexWrap: "wrap",
+                  gap: 6,
+                }}
+              >
+                {SEASON_PRESETS.map((preset) => {
+                  const active = editSeason.trim() === preset;
+                  return (
+                    <Pressable
+                      key={preset}
+                      style={{
+                        paddingHorizontal: 10,
+                        paddingVertical: 5,
+                        borderRadius: 999,
+                        borderWidth: 1,
+                        backgroundColor: active
+                          ? colors.primary
+                          : colors.rowFill,
+                        borderColor: active ? colors.primary : colors.rowStroke,
+                      }}
+                      onPress={() => setEditSeason(active ? "" : preset)}
+                    >
+                      <Text
+                        style={{
+                          fontSize: 12,
+                          color: active
+                            ? colors.onPrimary
+                            : colors.textPrimary,
+                        }}
+                      >
+                        {preset}
+                      </Text>
+                    </Pressable>
+                  );
+                })}
+              </View>
+            </View>
+
+            <View style={{ gap: 6 }}>
+              <Text style={styles.meta}>ملاحظات الطلب</Text>
+              <TextInput
+                style={{
+                  backgroundColor: colors.rowFill,
+                  borderWidth: 1,
+                  borderColor: colors.rowStroke,
+                  borderRadius: 10,
+                  paddingHorizontal: 12,
+                  paddingVertical: 10,
+                  minHeight: 72,
+                  color: colors.textPrimary,
+                  textAlignVertical: "top",
+                }}
+                placeholder="ملاحظات..."
+                placeholderTextColor={colors.textMuted}
+                value={editNote}
+                onChangeText={setEditNote}
+                multiline
+                textAlign="right"
+              />
+            </View>
+
+            <View style={{ flexDirection: "row-reverse", gap: 8, marginTop: 4 }}>
+              <Pressable
+                style={[
+                  styles.confirmBtn,
+                  { flex: 1 },
+                  updateOrder.isPending && { opacity: 0.6 },
+                ]}
+                disabled={updateOrder.isPending}
+                onPress={() => updateOrder.mutate()}
+              >
+                <Text style={styles.btnText}>
+                  {updateOrder.isPending ? "جاري الحفظ..." : "حفظ"}
+                </Text>
+              </Pressable>
+
+              <Pressable
+                style={{
+                  flex: 1,
+                  minHeight: 42,
+                  borderRadius: 10,
+                  borderWidth: 1,
+                  borderColor: colors.rowStroke,
+                  alignItems: "center",
+                  justifyContent: "center",
+                }}
+                disabled={updateOrder.isPending}
+                onPress={() => setEditModalOpen(false)}
+              >
+                <Text style={{ color: colors.textPrimary }}>إلغاء</Text>
+              </Pressable>
+            </View>
+          </Pressable>
         </Pressable>
       </Modal>
     </View>

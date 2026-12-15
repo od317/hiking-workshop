@@ -28,6 +28,15 @@ const MAX_PHOTOS = 10;
 const SCREEN_PADDING = 16;
 const GRID_GAP = 10;
 
+const SEASON_PRESETS = [
+  "شتوي 1",
+  "شتوي 2",
+  "صيفي 1",
+  "صيفي 2",
+  "ربيعي",
+  "خريفي",
+];
+
 export default function NewOrderScreen() {
   const router = useRouter();
   const qc = useQueryClient();
@@ -39,6 +48,7 @@ export default function NewOrderScreen() {
   const [newCustomerName, setNewCustomerName] = useState("");
   const [newCustomerPhone, setNewCustomerPhone] = useState("");
   const [title, setTitle] = useState("");
+  const [season, setSeason] = useState("");
   const [note, setNote] = useState("");
   const [photos, setPhotos] = useState<string[]>([]);
 
@@ -46,7 +56,6 @@ export default function NewOrderScreen() {
   const [isRepeatedModel, setIsRepeatedModel] = useState(false);
   const [sourceOrderId, setSourceOrderId] = useState<string | null>(null);
   const [repeatNote, setRepeatNote] = useState("");
-
   const { data: customers } = useQuery({
     queryKey: ["customers"],
     queryFn: () => apiFetch<Customer[]>("/customers"),
@@ -89,6 +98,7 @@ export default function NewOrderScreen() {
           sourceOrderId: isRepeatedModel ? sourceOrderId : null,
           repeatNote: isRepeatedModel ? repeatNote.trim() || null : null,
           title: title.trim() || undefined,
+          season: season.trim() || undefined,
           note: note.trim() || undefined,
         },
       });
@@ -270,7 +280,7 @@ export default function NewOrderScreen() {
           ) : null}
         </View>
 
-        {/* TITLE */}
+        {/* TITLE & SEASON */}
         <View style={styles.card}>
           <Text style={styles.sectionTitle}>تفاصيل الطلب</Text>
           <TextInput
@@ -281,6 +291,37 @@ export default function NewOrderScreen() {
             onChangeText={setTitle}
             textAlign="right"
           />
+
+          <Text style={styles.subLabel}>الموسم (اختياري):</Text>
+          <TextInput
+            style={styles.input}
+            placeholder="مثال: شتوي 1"
+            placeholderTextColor={colors.textMuted}
+            value={season}
+            onChangeText={setSeason}
+            textAlign="right"
+          />
+          <View style={styles.chipWrap}>
+            {SEASON_PRESETS.map((preset) => {
+              const selected = season.trim() === preset;
+              return (
+                <Pressable
+                  key={preset}
+                  style={[styles.chip, selected && styles.chipSelected]}
+                  onPress={() => setSeason(selected ? "" : preset)}
+                >
+                  <Text
+                    style={[
+                      styles.chipText,
+                      selected && styles.chipTextSelected,
+                    ]}
+                  >
+                    {preset}
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </View>
         </View>
 
         {/* PHOTOS */}

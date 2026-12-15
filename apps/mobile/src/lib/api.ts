@@ -67,6 +67,7 @@ export interface OrderSummary {
   id: string;
   orderNumber: string;
   title?: string | null;
+  season?: string | null;
   note?: string | null;
   repeatNote?: string | null;
   repeatCount?: number | null;
@@ -81,6 +82,7 @@ export interface OrderSummary {
 export interface OrderDetail extends OrderSummary {
   customer: Customer;
   patterns: Pattern[];
+  season?: string | null;
   samples: Array<{
     id: string;
     attemptNum: number;

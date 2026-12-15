@@ -182,6 +182,7 @@ model Order {
   repeatedOrders Order[]           @relation("OrderRepeatChain")
   repeatNote     String?
   title          String?
+  season         String?
   note           String?
   steps          OrderStep[]
   attachments    OrderAttachment[]
