@@ -20,6 +20,7 @@ import { colorDot } from "@/lib/color-dot";
 import { styles as panelStyles } from "@/styles/step-panel.styles";
 import { styles } from "@/styles/accessories-step.styles";
 import { colors, radius, rtl } from "@/styles/theme";
+import { TabSwitcher } from "../tab-switcher";
 
 type AccessoriesTab = "LIST" | "PREP";
 
@@ -115,38 +116,14 @@ export function AccessoriesStepPanel({ order }: { order: OrderDetail }) {
       <StepHeader orderId={id} stepType="ACCESSORIES" hidePhotos />
 
       {/* 2-Tab Switcher: الإكسسوارات | تجهيز الإكسسوار */}
-      <View style={{ flexDirection: rtl.row, gap: 8 }}>
-        {(
-          [
-            { key: "LIST", label: `الإكسسوارات (${items.length})` },
-            { key: "PREP", label: "تجهيز الإكسسوار" },
-          ] as const
-        ).map((tab) => {
-          const active = subTab === tab.key;
-          return (
-            <Pressable
-              key={tab.key}
-              style={{
-                flex: 1,
-                minHeight: 38,
-                borderRadius: radius.sm,
-                borderWidth: 1,
-                alignItems: "center",
-                justifyContent: "center",
-                backgroundColor: active ? colors.primary : colors.surface,
-                borderColor: active ? colors.primary : colors.rowStroke,
-              }}
-              onPress={() => setSubTab(tab.key)}
-            >
-              <Text
-                style={[styles.editText, active && { color: colors.onPrimary }]}
-              >
-                {tab.label}
-              </Text>
-            </Pressable>
-          );
-        })}
-      </View>
+      <TabSwitcher
+        value={subTab}
+        onChange={setSubTab}
+        tabs={[
+          { key: "LIST", label: `الإكسسوارات (${items.length})` },
+          { key: "PREP", label: "تجهيز الإكسسوار" },
+        ]}
+      />
 
       {subTab === "PREP" ? (
         <AccessoryPrepTab orderId={id} />

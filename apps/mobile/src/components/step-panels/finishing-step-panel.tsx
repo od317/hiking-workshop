@@ -17,6 +17,7 @@ import { colorDot } from "@/lib/color-dot";
 import { styles } from "@/styles/finishing-step.styles";
 import { styles as panelStyles } from "@/styles/step-panel.styles";
 import { colors } from "@/styles/theme";
+import { TabSwitcher } from "../tab-switcher";
 
 type StageType = "IRONING" | "ACCESSORY_FITTING";
 type IroningSubTab = "IRONING" | "PACKAGING";
@@ -184,45 +185,15 @@ export function FinishingStepPanel({
         </Text>
       ) : (
         <>
-          {/* 2-TAB SWITCHER FOR كوي | امبلاج */}
           {stage === "IRONING" ? (
-            <View style={{ flexDirection: "row-reverse", gap: 8 }}>
-              {(
-                [
-                  { key: "IRONING", label: `كوي (${ironedTotal})` },
-                  { key: "PACKAGING", label: `امبلاج (${packagedTotal})` },
-                ] as const
-              ).map((tab) => {
-                const active = subTab === tab.key;
-                return (
-                  <Pressable
-                    key={tab.key}
-                    style={[
-                      styles.cancelBtn,
-                      {
-                        flex: 1,
-                        minHeight: 36,
-                        paddingVertical: 7,
-                        backgroundColor: active
-                          ? colors.primary
-                          : colors.surface,
-                        borderColor: active ? colors.primary : colors.rowStroke,
-                      },
-                    ]}
-                    onPress={() => setSubTab(tab.key)}
-                  >
-                    <Text
-                      style={[
-                        styles.cancelText,
-                        active && { color: colors.onPrimary },
-                      ]}
-                    >
-                      {tab.label}
-                    </Text>
-                  </Pressable>
-                );
-              })}
-            </View>
+            <TabSwitcher
+              value={subTab}
+              onChange={setSubTab}
+              tabs={[
+                { key: "IRONING", label: `كوي (${ironedTotal})` },
+                { key: "PACKAGING", label: `امبلاج (${packagedTotal})` },
+              ]}
+            />
           ) : null}
 
           {/* SUMMARY CARD */}
