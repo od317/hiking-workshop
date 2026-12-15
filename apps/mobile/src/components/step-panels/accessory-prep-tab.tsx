@@ -4,7 +4,6 @@ import {
   Alert,
   Platform,
   Pressable,
-  StyleSheet,
   Text,
   TextInput,
   View,
@@ -12,6 +11,7 @@ import {
 import { Ionicons } from "@expo/vector-icons";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
+import { TabSwitcher } from "@/components/tab-switcher";
 import {
   AccessoryPrepSourcePool,
   OrderAccessoryPrepItem,
@@ -20,7 +20,8 @@ import {
 } from "@/lib/api";
 import { ApiError, apiFetch } from "@/lib/api-client";
 import { colorDot } from "@/lib/color-dot";
-import { colors, fonts, radius, rtl, shadows, spacing } from "@/styles/theme";
+import { styles as s } from "@/styles/accessory-prep.styles";
+import { colors } from "@/styles/theme";
 
 type CardActionMode = "READY" | "SEND";
 
@@ -241,7 +242,10 @@ export function AccessoryPrepTab({ orderId }: { orderId: string }) {
 
   if (isLoading) {
     return (
-      <ActivityIndicator color={colors.primary} style={{ marginTop: 20 }} />
+      <ActivityIndicator
+        color={colors.primary}
+        style={{ marginVertical: 20 }}
+      />
     );
   }
 
@@ -253,8 +257,8 @@ export function AccessoryPrepTab({ orderId }: { orderId: string }) {
             ? error.message
             : "تعذر تحميل بيانات التجهيز"}
         </Text>
-        <Pressable style={s.primaryBtn} onPress={() => refetch()}>
-          <Text style={s.primaryBtnText}>إعادة المحاولة</Text>
+        <Pressable style={s.retryBtn} onPress={() => refetch()}>
+          <Text style={s.secondaryBtnText}>إعادة المحاولة</Text>
         </Pressable>
       </View>
     );
@@ -272,28 +276,34 @@ export function AccessoryPrepTab({ orderId }: { orderId: string }) {
     <View style={s.wrap}>
       {/* Global 4-Bucket Summary */}
       <View style={s.summaryCard}>
-        <Text style={s.summaryTitle}>
-          ملخص تجهيز الإكسسوارات (الإجمالي المطلوب: {data.totals.neededQty})
-        </Text>
-        <View style={s.statsGrid}>
-          <View style={s.statCell}>
+        <View style={s.summaryHeader}>
+          <Text style={s.summaryTitle}>ملخص تجهيز الإكسسوارات</Text>
+          <View style={s.neededPill}>
+            <Text style={s.neededPillText}>
+              المطلوب: {data.totals.neededQty}
+            </Text>
+          </View>
+        </View>
+
+        <View style={s.summaryStatsRow}>
+          <View style={s.summaryStatBox}>
             <Text style={s.statLabel}>لم يُرسل</Text>
             <Text style={s.statVal}>{data.totals.notSentQty}</Text>
           </View>
-          <View style={[s.statCell, s.statWarn]}>
+          <View style={[s.summaryStatBox, s.summaryStatWarn]}>
             <Text style={s.statLabel}>قيد التجهيز</Text>
-            <Text style={[s.statVal, { color: colors.status.inProgress.text }]}>
+            <Text style={[s.statVal, { color: colors.warning.title }]}>
               {data.totals.inPrepQty}
             </Text>
           </View>
-          <View style={[s.statCell, s.statOk]}>
+          <View style={[s.summaryStatBox, s.summaryStatOk]}>
             <Text style={s.statLabel}>جاهز</Text>
             <Text style={[s.statVal, { color: colors.ok }]}>
               {data.totals.readyQty}
             </Text>
           </View>
-          <View style={[s.statCell, s.statDanger]}>
-            <Text style={s.statLabel}>يحتاج تعديل</Text>
+          <View style={[s.summaryStatBox, s.summaryStatDanger]}>
+            <Text style={s.statLabel}>تعديل</Text>
             <Text style={[s.statVal, { color: colors.dangerText }]}>
               {data.totals.needsFixQty}
             </Text>
@@ -335,20 +345,22 @@ export function AccessoryPrepTab({ orderId }: { orderId: string }) {
           <View key={item.key} style={s.card}>
             {/* Card Header */}
             <View style={s.cardHeader}>
-              <View style={s.cardTitleCol}>
-                <Text style={s.cardTitle}>{item.accessoryName}</Text>
-                <View style={s.colorRow}>
-                  <View
-                    style={[
-                      s.dot,
-                      {
-                        backgroundColor: colorDot(
-                          item.clothColor ?? item.accessoryColor,
-                        ),
-                      },
-                    ]}
-                  />
-                  <Text style={s.cardSub}>
+              <View style={s.cardTitleRow}>
+                <View
+                  style={[
+                    s.dot,
+                    {
+                      backgroundColor: colorDot(
+                        item.clothColor ?? item.accessoryColor,
+                      ),
+                    },
+                  ]}
+                />
+                <View style={s.cardTitleCol}>
+                  <Text style={s.cardTitle} numberOfLines={2}>
+                    {item.accessoryName}
+                  </Text>
+                  <Text style={s.cardSub} numberOfLines={2}>
                     لون الإكسسوار: {item.accessoryColor}
                     {item.clothColor ? ` • لقماش ${item.clothColor}` : ""}
                   </Text>
@@ -357,34 +369,35 @@ export function AccessoryPrepTab({ orderId }: { orderId: string }) {
 
               <View style={s.neededPill}>
                 <Text style={s.neededPillText}>
-                  المطلوب {item.neededQty} {item.unit}
+                  {item.neededQty} {item.unit}
                 </Text>
               </View>
             </View>
 
-            {/* 4-Bucket Row for This Color */}
-            <View style={s.statsGrid}>
+            {/* 4-Bucket Strip */}
+            <View style={s.statsBar}>
               <View style={s.statCell}>
                 <Text style={s.statLabel}>لم يُرسل</Text>
-                <Text style={s.statVal}>{item.notSentQty}</Text>
+                <Text style={s.statCellVal}>{item.notSentQty}</Text>
               </View>
-              <View style={[s.statCell, s.statWarn]}>
+              <View style={s.statDivider} />
+              <View style={s.statCell}>
                 <Text style={s.statLabel}>قيد التجهيز</Text>
-                <Text
-                  style={[s.statVal, { color: colors.status.inProgress.text }]}
-                >
+                <Text style={[s.statCellVal, { color: colors.warning.title }]}>
                   {item.inPrepQty}
                 </Text>
               </View>
-              <View style={[s.statCell, s.statOk]}>
+              <View style={s.statDivider} />
+              <View style={s.statCell}>
                 <Text style={s.statLabel}>جاهز</Text>
-                <Text style={[s.statVal, { color: colors.ok }]}>
+                <Text style={[s.statCellVal, { color: colors.ok }]}>
                   {item.readyQty}
                 </Text>
               </View>
-              <View style={[s.statCell, s.statDanger]}>
-                <Text style={s.statLabel}>يحتاج تعديل</Text>
-                <Text style={[s.statVal, { color: colors.dangerText }]}>
+              <View style={s.statDivider} />
+              <View style={s.statCell}>
+                <Text style={s.statLabel}>تعديل</Text>
+                <Text style={[s.statCellVal, { color: colors.dangerText }]}>
                   {item.needsFixQty}
                 </Text>
               </View>
@@ -392,40 +405,19 @@ export function AccessoryPrepTab({ orderId }: { orderId: string }) {
 
             <View style={s.divider} />
 
-            {/* Action Mode Switcher: إرسال لمشغل | تسجيل جاهز */}
-            <View style={s.modeRow}>
-              <Pressable
-                style={[s.modeBtn, draft.mode === "SEND" && s.modeBtnActive]}
-                onPress={() => updateDraft(item.key, { mode: "SEND" })}
-              >
-                <Text
-                  style={[
-                    s.modeText,
-                    draft.mode === "SEND" && s.modeTextActive,
-                  ]}
-                >
-                  إرسال للتجهيز (مشغل)
-                </Text>
-              </Pressable>
+            {/* Action Mode Switcher (shared TabSwitcher) */}
+            <TabSwitcher
+              value={draft.mode}
+              onChange={(mode) => updateDraft(item.key, { mode })}
+              tabs={[
+                { key: "SEND", label: "إرسال للتجهيز (مشغل)" },
+                { key: "READY", label: "تسجيل جاهز مباشرة" },
+              ]}
+            />
 
-              <Pressable
-                style={[s.modeBtn, draft.mode === "READY" && s.modeBtnActive]}
-                onPress={() => updateDraft(item.key, { mode: "READY" })}
-              >
-                <Text
-                  style={[
-                    s.modeText,
-                    draft.mode === "READY" && s.modeTextActive,
-                  ]}
-                >
-                  تسجيل جاهز مباشرة
-                </Text>
-              </Pressable>
-            </View>
-
-            {/* Source Pool Switcher (only shown if there are items needing fix) */}
+            {/* Source Pool Switcher (only if needsFixQty > 0) */}
             {item.needsFixQty > 0 ? (
-              <View style={s.modeRow}>
+              <View style={s.chipWrap}>
                 <Pressable
                   style={[
                     s.chip,
@@ -466,20 +458,25 @@ export function AccessoryPrepTab({ orderId }: { orderId: string }) {
               </View>
             ) : null}
 
-            {/* Process Name + Quick Chips */}
+            {/* Form Fields */}
             <View style={s.formBox}>
-              <Text style={s.label}>العملية (مثال: صبغ، تقصير...)</Text>
-              <TextInput
-                style={s.input}
-                placeholder={
-                  item.clothColor
-                    ? `مثال: صبغ ${item.clothColor}`
-                    : "اكتب العملية..."
-                }
-                placeholderTextColor={colors.textMuted}
-                value={draft.processName}
-                onChangeText={(v) => updateDraft(item.key, { processName: v })}
-              />
+              <View style={s.fieldBlock}>
+                <Text style={s.label}>العملية (مثال: صبغ، تقصير...)</Text>
+                <TextInput
+                  style={s.input}
+                  placeholder={
+                    item.clothColor
+                      ? `مثال: صبغ ${item.clothColor}`
+                      : "اكتب العملية..."
+                  }
+                  placeholderTextColor={colors.textMuted}
+                  value={draft.processName}
+                  onChangeText={(v) =>
+                    updateDraft(item.key, { processName: v })
+                  }
+                />
+              </View>
+
               <View style={s.chipWrap}>
                 {QUICK_PROCESSES.map((proc) => {
                   const fullProc =
@@ -503,12 +500,12 @@ export function AccessoryPrepTab({ orderId }: { orderId: string }) {
                 })}
               </View>
 
-              {/* Quantity & Rate Row */}
+              {/* Quantity & Optional Rate */}
               <View style={s.fieldRow}>
                 <View style={s.field}>
                   <Text style={s.label}>العدد ({item.unit})</Text>
                   <TextInput
-                    style={[s.input, { textAlign: "center" }]}
+                    style={[s.input, s.inputCenter]}
                     placeholder={
                       draft.sourcePool === "NEEDS_FIX"
                         ? `حتى ${item.needsFixQty}`
@@ -530,7 +527,7 @@ export function AccessoryPrepTab({ orderId }: { orderId: string }) {
                   <View style={s.field}>
                     <Text style={s.label}>أجر القطعة (اختياري)</Text>
                     <TextInput
-                      style={[s.input, { textAlign: "center" }]}
+                      style={[s.input, s.inputCenter]}
                       placeholder="0 ل.س"
                       placeholderTextColor={colors.textMuted}
                       value={draft.ratePerPiece}
@@ -552,8 +549,8 @@ export function AccessoryPrepTab({ orderId }: { orderId: string }) {
 
               {/* Workshop Picker when Sending */}
               {draft.mode === "SEND" ? (
-                <>
-                  <Text style={s.label}>المشغل / المصبغة:</Text>
+                <View style={s.fieldBlock}>
+                  <Text style={s.label}>المشغل / المصبغة</Text>
                   <View style={s.workshopRow}>
                     <TextInput
                       style={[s.input, { flex: 1 }]}
@@ -571,7 +568,8 @@ export function AccessoryPrepTab({ orderId }: { orderId: string }) {
                       style={[
                         s.addWorkshopBtn,
                         (!draft.workshopInput.trim() ||
-                          createWorkshop.isPending) && { opacity: 0.5 },
+                          createWorkshop.isPending) &&
+                          s.btnDisabled,
                       ]}
                       disabled={
                         !draft.workshopInput.trim() || createWorkshop.isPending
@@ -585,12 +583,12 @@ export function AccessoryPrepTab({ orderId }: { orderId: string }) {
                         });
                       }}
                     >
-                      <Text style={s.addWorkshopText}>إضافة مشغل</Text>
+                      <Text style={s.addWorkshopText}>إضافة</Text>
                     </Pressable>
                   </View>
 
                   {workshops.length > 0 ? (
-                    <View style={s.chipWrap}>
+                    <View style={[s.chipWrap, { marginTop: 4 }]}>
                       {workshops.map((w) => {
                         const active = matchedWorkshop?.id === w.id;
                         return (
@@ -614,21 +612,23 @@ export function AccessoryPrepTab({ orderId }: { orderId: string }) {
                       })}
                     </View>
                   ) : null}
-                </>
+                </View>
               ) : null}
 
-              <Text style={s.label}>ملاحظة (اختياري):</Text>
-              <TextInput
-                style={s.input}
-                placeholder="أضف ملاحظة..."
-                placeholderTextColor={colors.textMuted}
-                value={draft.note}
-                onChangeText={(v) => updateDraft(item.key, { note: v })}
-              />
+              <View style={s.fieldBlock}>
+                <Text style={s.label}>ملاحظة (اختياري)</Text>
+                <TextInput
+                  style={s.input}
+                  placeholder="أضف ملاحظة..."
+                  placeholderTextColor={colors.textMuted}
+                  value={draft.note}
+                  onChangeText={(v) => updateDraft(item.key, { note: v })}
+                />
+              </View>
 
               {draft.mode === "SEND" ? (
                 <Pressable
-                  style={[s.primaryBtn, !canSubmitSend && { opacity: 0.5 }]}
+                  style={[s.primaryBtn, !canSubmitSend && s.btnDisabled]}
                   disabled={!canSubmitSend}
                   onPress={() => {
                     if (!matchedWorkshop) return;
@@ -646,7 +646,7 @@ export function AccessoryPrepTab({ orderId }: { orderId: string }) {
                 >
                   <Ionicons
                     name="send-outline"
-                    size={15}
+                    size={14}
                     color={colors.onPrimary}
                   />
                   <Text style={s.primaryBtnText}>
@@ -655,7 +655,7 @@ export function AccessoryPrepTab({ orderId }: { orderId: string }) {
                 </Pressable>
               ) : (
                 <Pressable
-                  style={[s.primaryBtn, !canSubmitReady && { opacity: 0.5 }]}
+                  style={[s.primaryBtn, !canSubmitReady && s.btnDisabled]}
                   disabled={!canSubmitReady}
                   onPress={() =>
                     recordReady.mutate({
@@ -670,7 +670,7 @@ export function AccessoryPrepTab({ orderId }: { orderId: string }) {
                 >
                   <Ionicons
                     name="checkmark-circle-outline"
-                    size={16}
+                    size={15}
                     color={colors.onPrimary}
                   />
                   <Text style={s.primaryBtnText}>
@@ -701,7 +701,7 @@ export function AccessoryPrepTab({ orderId }: { orderId: string }) {
                   return (
                     <View key={b.id} style={s.batchBox}>
                       <View style={s.batchHead}>
-                        <View style={{ flex: 1 }}>
+                        <View style={s.batchInfo}>
                           <Text style={s.batchTitle}>
                             {b.workshop.name} — {b.processName}
                           </Text>
@@ -721,15 +721,16 @@ export function AccessoryPrepTab({ orderId }: { orderId: string }) {
                         </View>
 
                         <View
-                          style={[s.statusBadge, done ? s.statOk : s.statWarn]}
+                          style={[
+                            s.statusBadge,
+                            done ? s.statusBadgeDone : s.statusBadgePending,
+                          ]}
                         >
                           <Text
                             style={[
                               s.statusBadgeText,
                               {
-                                color: done
-                                  ? colors.ok
-                                  : colors.status.inProgress.text,
+                                color: done ? colors.ok : colors.warning.title,
                               },
                             ]}
                           >
@@ -762,7 +763,7 @@ export function AccessoryPrepTab({ orderId }: { orderId: string }) {
                                 <View style={s.field}>
                                   <Text style={s.label}>جاهز</Text>
                                   <TextInput
-                                    style={[s.input, { textAlign: "center" }]}
+                                    style={[s.input, s.inputCenter]}
                                     placeholder={`حتى ${b.remainingQty}`}
                                     placeholderTextColor={colors.textMuted}
                                     value={recReadyQty}
@@ -777,7 +778,7 @@ export function AccessoryPrepTab({ orderId }: { orderId: string }) {
                                 <View style={s.field}>
                                   <Text style={s.label}>يحتاج تعديل</Text>
                                   <TextInput
-                                    style={[s.input, { textAlign: "center" }]}
+                                    style={[s.input, s.inputCenter]}
                                     placeholder="0"
                                     placeholderTextColor={colors.textMuted}
                                     value={recFixQty}
@@ -808,7 +809,7 @@ export function AccessoryPrepTab({ orderId }: { orderId: string }) {
                               <Pressable
                                 style={[
                                   s.primaryBtn,
-                                  !canReceive && { opacity: 0.5 },
+                                  !canReceive && s.btnDisabled,
                                 ]}
                                 disabled={!canReceive}
                                 onPress={() =>
@@ -875,334 +876,3 @@ export function AccessoryPrepTab({ orderId }: { orderId: string }) {
     </View>
   );
 }
-
-const s = StyleSheet.create({
-  wrap: { gap: spacing.md },
-  centerBox: { alignItems: "center", gap: spacing.sm, paddingVertical: 16 },
-  emptyText: {
-    fontFamily: fonts.regular,
-    fontSize: 13,
-    color: colors.textMuted,
-    textAlign: "center",
-    paddingVertical: 20,
-  },
-  errorText: {
-    fontFamily: fonts.medium,
-    fontSize: 12,
-    color: colors.dangerText,
-  },
-  summaryCard: {
-    backgroundColor: colors.surface,
-    borderRadius: radius.md,
-    borderWidth: 1,
-    borderColor: colors.rowStroke,
-    padding: spacing.md,
-    gap: spacing.sm,
-    ...shadows.card,
-  },
-  summaryTitle: {
-    fontFamily: fonts.bold,
-    fontSize: 13,
-    color: colors.textPrimary,
-  },
-  statsGrid: {
-    flexDirection: rtl.row,
-    gap: 6,
-  },
-  statCell: {
-    flex: 1,
-    backgroundColor: colors.rowFill,
-    borderRadius: radius.sm,
-    borderWidth: 1,
-    borderColor: colors.rowStroke,
-    paddingVertical: 6,
-    paddingHorizontal: 4,
-    alignItems: "center",
-    gap: 2,
-  },
-  statWarn: {
-    backgroundColor: colors.status.inProgress.bg,
-    borderColor: colors.status.inProgress.border,
-  },
-  statOk: {
-    backgroundColor: colors.status.completed.bg,
-    borderColor: colors.status.completed.border,
-  },
-  statDanger: {
-    backgroundColor: colors.dangerBg,
-    borderColor: colors.dangerText,
-  },
-  statLabel: {
-    fontFamily: fonts.medium,
-    fontSize: 10.5,
-    color: colors.textSecondary,
-  },
-  statVal: {
-    fontFamily: fonts.extraBold,
-    fontSize: 13.5,
-    color: colors.textPrimary,
-  },
-  card: {
-    backgroundColor: colors.surface,
-    borderRadius: radius.md,
-    borderWidth: 1,
-    borderColor: colors.rowStroke,
-    padding: spacing.md,
-    gap: spacing.sm,
-    ...shadows.card,
-  },
-  cardHeader: {
-    flexDirection: rtl.row,
-    justifyContent: "space-between",
-    alignItems: "flex-start",
-    gap: 8,
-  },
-  cardTitleCol: {
-    flex: 1,
-    gap: 3,
-  },
-  cardTitle: {
-    fontFamily: fonts.bold,
-    fontSize: 14,
-    color: colors.textPrimary,
-  },
-  colorRow: {
-    flexDirection: rtl.row,
-    alignItems: "center",
-    gap: 6,
-  },
-  dot: {
-    width: 10,
-    height: 10,
-    borderRadius: 5,
-    borderWidth: 1,
-    borderColor: colors.rowStroke,
-  },
-  cardSub: {
-    fontFamily: fonts.regular,
-    fontSize: 12,
-    color: colors.textSecondary,
-    flexShrink: 1,
-  },
-  neededPill: {
-    backgroundColor: colors.rowFill,
-    borderRadius: radius.pill,
-    borderWidth: 1,
-    borderColor: colors.rowStroke,
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-  },
-  neededPillText: {
-    fontFamily: fonts.bold,
-    fontSize: 11,
-    color: colors.primary,
-  },
-  divider: {
-    height: 1,
-    backgroundColor: colors.rowStroke,
-  },
-  modeRow: {
-    flexDirection: rtl.row,
-    gap: 8,
-  },
-  modeBtn: {
-    flex: 1,
-    minHeight: 34,
-    borderRadius: radius.sm,
-    borderWidth: 1,
-    borderColor: colors.rowStroke,
-    backgroundColor: colors.rowFill,
-    alignItems: "center",
-    justifyContent: "center",
-    paddingHorizontal: 8,
-  },
-  modeBtnActive: {
-    backgroundColor: colors.primary,
-    borderColor: colors.primary,
-  },
-  modeText: {
-    fontFamily: fonts.bold,
-    fontSize: 11.5,
-    color: colors.textSecondary,
-  },
-  modeTextActive: {
-    color: colors.onPrimary,
-  },
-  formBox: {
-    gap: 8,
-  },
-  label: {
-    fontFamily: fonts.medium,
-    fontSize: 11.5,
-    color: colors.textSecondary,
-  },
-  input: {
-    backgroundColor: colors.rowFill,
-    borderWidth: 1,
-    borderColor: colors.rowStroke,
-    borderRadius: radius.sm,
-    paddingHorizontal: 10,
-    paddingVertical: 8,
-    minHeight: 38,
-    fontFamily: fonts.regular,
-    fontSize: 12.5,
-    color: colors.textPrimary,
-  },
-  fieldRow: {
-    flexDirection: rtl.row,
-    gap: 8,
-  },
-  field: {
-    flex: 1,
-    gap: 4,
-  },
-  workshopRow: {
-    flexDirection: rtl.row,
-    gap: 8,
-    alignItems: "center",
-  },
-  addWorkshopBtn: {
-    backgroundColor: colors.softSurface,
-    borderWidth: 1,
-    borderColor: colors.primary,
-    borderRadius: radius.sm,
-    paddingHorizontal: 10,
-    minHeight: 38,
-    justifyContent: "center",
-    alignItems: "center",
-  },
-  addWorkshopText: {
-    fontFamily: fonts.bold,
-    fontSize: 11.5,
-    color: colors.primary,
-  },
-  chipWrap: {
-    flexDirection: rtl.row,
-    flexWrap: "wrap",
-    gap: 6,
-  },
-  chip: {
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-    borderRadius: radius.pill,
-    backgroundColor: colors.rowFill,
-    borderWidth: 1,
-    borderColor: colors.rowStroke,
-  },
-  chipActive: {
-    backgroundColor: colors.primary,
-    borderColor: colors.primary,
-  },
-  chipText: {
-    fontFamily: fonts.medium,
-    fontSize: 11.5,
-    color: colors.textPrimary,
-  },
-  chipTextActive: {
-    color: colors.onPrimary,
-  },
-  primaryBtn: {
-    flexDirection: rtl.row,
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 6,
-    backgroundColor: colors.primary,
-    borderRadius: radius.sm,
-    minHeight: 40,
-    paddingHorizontal: 12,
-  },
-  primaryBtnText: {
-    fontFamily: fonts.bold,
-    fontSize: 12.5,
-    color: colors.onPrimary,
-  },
-  secondaryBtn: {
-    alignItems: "center",
-    justifyContent: "center",
-    backgroundColor: colors.softSurface,
-    borderWidth: 1,
-    borderColor: colors.primary,
-    borderRadius: radius.sm,
-    minHeight: 34,
-    paddingHorizontal: 10,
-  },
-  secondaryBtnText: {
-    fontFamily: fonts.bold,
-    fontSize: 11.5,
-    color: colors.primary,
-  },
-  historySection: {
-    gap: 6,
-    paddingTop: 4,
-    borderTopWidth: 1,
-    borderTopColor: colors.rowStroke,
-  },
-  subHeading: {
-    fontFamily: fonts.bold,
-    fontSize: 12,
-    color: colors.textPrimary,
-  },
-  batchBox: {
-    backgroundColor: colors.rowFill,
-    borderRadius: radius.sm,
-    borderWidth: 1,
-    borderColor: colors.rowStroke,
-    padding: 10,
-    gap: 8,
-  },
-  batchHead: {
-    flexDirection: rtl.row,
-    justifyContent: "space-between",
-    alignItems: "flex-start",
-    gap: 8,
-  },
-  batchTitle: {
-    fontFamily: fonts.bold,
-    fontSize: 12.5,
-    color: colors.textPrimary,
-  },
-  batchMeta: {
-    fontFamily: fonts.regular,
-    fontSize: 11,
-    color: colors.textSecondary,
-  },
-  statusBadge: {
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    borderRadius: radius.pill,
-    borderWidth: 1,
-  },
-  statusBadgeText: {
-    fontFamily: fonts.bold,
-    fontSize: 10.5,
-  },
-  receiveBox: {
-    gap: 8,
-    paddingTop: 6,
-    borderTopWidth: 1,
-    borderTopColor: colors.rowStroke,
-  },
-  receiptsWrap: {
-    gap: 3,
-    paddingTop: 4,
-    borderTopWidth: 1,
-    borderTopColor: colors.rowStroke,
-  },
-  receiptLine: {
-    fontFamily: fonts.regular,
-    fontSize: 11,
-    color: colors.textSecondary,
-  },
-  recordRow: {
-    backgroundColor: colors.rowFill,
-    borderRadius: radius.sm,
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-    gap: 2,
-  },
-  recordMain: {
-    fontFamily: fonts.bold,
-    fontSize: 12,
-    color: colors.ok,
-  },
-});

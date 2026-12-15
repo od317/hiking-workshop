@@ -10,10 +10,6 @@ import {
   typography,
 } from "@/styles/theme";
 
-/**
- * Accessories step panel (الإكسسوارات), measured from the Figma export.
- * rtl.row puts the FIRST child on the right in every row below.
- */
 export const styles = StyleSheet.create({
   // ── List header: title (right) + add button (left) ────────
   headerRow: {
@@ -23,16 +19,16 @@ export const styles = StyleSheet.create({
   },
   sectionTitle: {
     flexShrink: 1,
-    fontFamily: fonts.medium,
-    fontSize: 8,
-    color: colors.textPrimary,
-    textAlign: "right",
+    fontFamily: fonts.bold,
+    fontSize: 9,
+    color: colors.textSecondary,
+    writingDirection: "rtl",
   },
   addBtn: {
     flexShrink: 0,
     flexDirection: rtl.row,
     alignItems: "center",
-    gap: 2,
+    gap: 4,
     height: 30,
     paddingHorizontal: spacing.sm,
     backgroundColor: colors.addButtonbg,
@@ -42,7 +38,7 @@ export const styles = StyleSheet.create({
   },
   addBtnText: {
     fontFamily: fonts.bold,
-    fontSize: 8,
+    fontSize: 9,
     color: colors.primary,
   },
 
@@ -56,22 +52,46 @@ export const styles = StyleSheet.create({
     borderRadius: radius.lg,
     ...shadows.card,
   },
+  cardTop: {
+    flexDirection: rtl.row,
+    alignItems: "center",
+    gap: spacing.md,
+  },
+  thumb: {
+    width: 44,
+    height: 44,
+    alignItems: "center",
+    justifyContent: "center",
+    overflow: "hidden",
+    borderRadius: radius.sm,
+    backgroundColor: colors.panel,
+    borderWidth: 1,
+    borderColor: colors.panelBorder,
+    flexShrink: 0,
+  },
+  thumbImg: {
+    width: "100%",
+    height: "100%",
+  },
   cardInfo: {
     flex: 1,
     alignItems: rtl.alignStart,
     gap: 2,
+    minWidth: 0,
   },
   cardName: {
     ...typography.cardTitle,
     fontSize: 11,
     color: colors.textPrimary,
-    textAlign: "right",
+    
+    writingDirection: "rtl",
   },
   qtyLabel: {
     ...typography.caption,
     fontSize: 10,
     color: colors.textSecondary,
-    textAlign: "right",
+    
+    writingDirection: "rtl",
   },
   qtyValue: {
     fontFamily: fonts.bold,
@@ -94,7 +114,6 @@ export const styles = StyleSheet.create({
     borderColor: colors.panelBorder,
     borderRadius: radius.md,
   },
-  // Per-color photo slot (falls back to the dot)
   swatch: {
     width: 40,
     height: 40,
@@ -122,7 +141,7 @@ export const styles = StyleSheet.create({
     backgroundColor: colors.primary,
   },
   swatchBusy: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
     alignItems: "center",
     justifyContent: "center",
     backgroundColor: colors.cloth.backdrop,
@@ -133,23 +152,27 @@ export const styles = StyleSheet.create({
     borderRadius: radius.pill,
     borderWidth: 1.5,
     borderColor: colors.placeholder,
+    flexShrink: 0,
   },
   colorInfo: {
     flex: 1,
     alignItems: rtl.alignStart,
     gap: 1,
+    minWidth: 0,
   },
   colorName: {
     fontFamily: fonts.bold,
     fontSize: 10,
     color: colors.textPrimary,
-    textAlign: "right",
+    
+    writingDirection: "rtl",
   },
   colorSub: {
     ...typography.caption,
     fontSize: 9,
     color: colors.textSecondary,
-    textAlign: "right",
+    
+    writingDirection: "rtl",
   },
   qtyPill: {
     flexShrink: 0,
@@ -160,7 +183,7 @@ export const styles = StyleSheet.create({
   },
   qtyPillText: {
     fontFamily: fonts.bold,
-    fontSize: 8,
+    fontSize: 8.5,
     color: colors.warning.title,
   },
   note: {
@@ -168,6 +191,8 @@ export const styles = StyleSheet.create({
     fontSize: 10,
     lineHeight: 17,
     color: colors.textSecondary,
+    
+    writingDirection: "rtl",
   },
 
   // ── Card footer: edit (right) + delete ────────────────────
@@ -211,7 +236,7 @@ export const styles = StyleSheet.create({
     opacity: 0.5,
   },
 
-  // ── Retry button (error state) ────────────────────────────
+  // ── Retry / Empty / Error ─────────────────────────────────
   retryBtn: {
     alignSelf: "center",
     minWidth: 120,
@@ -222,8 +247,6 @@ export const styles = StyleSheet.create({
     borderRadius: radius.sm,
     backgroundColor: colors.cloth.editBg,
   },
-
-  // ── Empty / error ─────────────────────────────────────────
   empty: {
     ...typography.caption,
     fontSize: 10,

@@ -14,13 +14,13 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { StepHeader } from "@/components/step-header";
 import { AccessoryPrepTab } from "@/components/step-panels/accessory-prep-tab";
+import { TabSwitcher } from "@/components/tab-switcher";
 import { OrderDetail, OrderMaterial } from "@/lib/api";
 import { API_URL, ApiError, apiFetch } from "@/lib/api-client";
 import { colorDot } from "@/lib/color-dot";
 import { styles as panelStyles } from "@/styles/step-panel.styles";
 import { styles } from "@/styles/accessories-step.styles";
-import { colors, radius, rtl } from "@/styles/theme";
-import { TabSwitcher } from "../tab-switcher";
+import { colors } from "@/styles/theme";
 
 type AccessoriesTab = "LIST" | "PREP";
 
@@ -115,7 +115,6 @@ export function AccessoriesStepPanel({ order }: { order: OrderDetail }) {
     <View style={panelStyles.panel}>
       <StepHeader orderId={id} stepType="ACCESSORIES" hidePhotos />
 
-      {/* 2-Tab Switcher: الإكسسوارات | تجهيز الإكسسوار */}
       <TabSwitcher
         value={subTab}
         onChange={setSubTab}
