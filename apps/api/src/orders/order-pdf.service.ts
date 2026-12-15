@@ -70,7 +70,6 @@ interface StepProgress {
 interface PairCard {
   html: string;
   fullWidth?: boolean;
-  /** Keep the pair unbroken only when both cards are short */
   keepTogether?: boolean;
 }
 
@@ -153,9 +152,6 @@ function renderInlineProgress(progress: StepProgress): string {
     </span>`;
 }
 
-/**
- * Packs cards 2 side-by-side in a rigid 2-column CSS Grid row.
- */
 function renderPairGrid(cards: PairCard[]): string {
   const out: string[] = [];
   let pending: PairCard[] = [];
@@ -187,12 +183,6 @@ function renderPairGrid(cards: PairCard[]): string {
   return out.join('');
 }
 
-/**
- * Packs step sections in order:
- * - Consecutive unstarted/skipped steps -> up to 4-column mini-grid
- * - Consecutive half-width steps -> 2-column side-by-side grid
- * - Full-width steps -> full-width flowable sections
- */
 function packSectionBlocks(blocks: LayoutBlock[]): string {
   const out: string[] = [];
   let compactBuf: string[] = [];
@@ -253,10 +243,6 @@ function colorRowClasses<T extends { color: string }>(rows: T[]): string[] {
   });
 }
 
-/**
- * Renders a compact Color × Size matrix for production steps
- * (Cutting, Ironing, Fitting, Final Check, Delivery) when distinct sizes <= 8.
- */
 function renderProductionMatrix<
   T extends { color: string; size: string; orderedQty: number },
 >(
@@ -538,16 +524,14 @@ export class OrderPdfService {
       }),
       this.prisma.accessoryPrepRecord.findMany({
         where: { orderId, orderMaterial: { deletedAt: null } },
-        include: {
-          orderMaterial: {
-            select: {
-              customName: true,
-              unit: true,
-              material: { select: { name: true } },
-            },
-          },
+        select: {
+          orderMaterialId: true,
+          accessoryColor: true,
+          clothColor: true,
+          sourcePool: true,
+          quantity: true,
+          processName: true,
         },
-        orderBy: { createdAt: 'desc' },
       }),
       this.prisma.accessoryPrepBatch.findMany({
         where: { orderId, orderMaterial: { deletedAt: null } },
@@ -762,12 +746,20 @@ export class OrderPdfService {
         round3(seed.neededQty - directFromNotSent - sentFromNotSent),
       );
 
+      const processes = [
+        ...new Set([
+          ...itemBatches.map((b) => b.processName.trim()).filter(Boolean),
+          ...itemRecords.map((r) => r.processName.trim()).filter(Boolean),
+        ]),
+      ];
+
       return {
         ...seed,
         notSentQty,
         inPrepQty,
         readyQty,
         needsFixQty,
+        processes,
       };
     });
 
@@ -1336,7 +1328,6 @@ export class OrderPdfService {
 
               return {
                 sizeCount: sizes.length,
-                // Always pair 2 fabrics per row whenever there are 2+ fabrics (unless >7 size columns)
                 fullWidth: fabrics.length === 1 || sizes.length > 7,
                 keepTogether: groupedByColor.size <= 8,
                 html: `<div class="subcard ${groupedByColor.size > 8 ? 'subcard-flow' : ''}">
@@ -1367,7 +1358,6 @@ export class OrderPdfService {
               ? 'أضف القماش لعرض الإكسسوارات'
               : 'لا توجد إكسسوارات مرتبطة';
         } else {
-          // ALWAYS pair every 2 accessories side-by-side in the same row
           const accessoryCards: PairCard[] = accessories.map((a) => {
             const totalBd = a.breakdowns.reduce(
               (sum, b) => sum + Number(b.quantity || 0),
@@ -1456,6 +1446,7 @@ export class OrderPdfService {
 
             if (prepItems.length > 0) {
               prepCards.push({
+                fullWidth: prepBatches.length === 0,
                 keepTogether: prepItems.length <= 10,
                 html: `<div class="subcard ${prepItems.length > 10 ? 'subcard-flow' : ''}">
                   <div class="sub-heading" style="margin-top:0;">
@@ -1482,7 +1473,10 @@ export class OrderPdfService {
                       ${prepItems
                         .map(
                           (it) => `<tr>
-                            <td class="wrap-cell"><b>${esc(it.accessoryName)}</b> · ${esc(it.accessoryColor)}${it.clothColor ? ` <span class="note-inline">(${esc(it.clothColor)})</span>` : ''}</td>
+                            <td class="wrap-cell">
+                              <b>${esc(it.accessoryName)}</b> · ${esc(it.accessoryColor)}${it.clothColor ? ` <span class="note-inline">(${esc(it.clothColor)})</span>` : ''}
+                              ${it.processes.length ? `<div class="cell-sub">${esc(it.processes.join('، '))}</div>` : ''}
+                            </td>
                             <td class="num">${fmtNum(it.neededQty)}</td>
                             <td class="num">${fmtNum(it.notSentQty)}</td>
                             <td class="num ${it.inPrepQty > 0 ? 'num-wn' : ''}">${fmtNum(it.inPrepQty)}</td>
@@ -1509,6 +1503,7 @@ export class OrderPdfService {
 
             if (prepBatches.length > 0) {
               prepCards.push({
+                fullWidth: prepItems.length === 0,
                 keepTogether: prepBatches.length <= 10,
                 html: `<div class="subcard ${prepBatches.length > 10 ? 'subcard-flow' : ''}">
                   <div class="sub-heading" style="margin-top:0;">دفعات المشاغل (${prepBatches.length})</div>
@@ -1567,50 +1562,11 @@ export class OrderPdfService {
               });
             }
 
-            if (prepRecords.length > 0) {
-              prepCards.push({
-                keepTogether: prepRecords.length <= 10,
-                html: `<div class="subcard ${prepRecords.length > 10 ? 'subcard-flow' : ''}">
-                  <div class="sub-heading" style="margin-top:0;">سجل الجاهز المباشر (${prepRecords.length})</div>
-                  <table class="compact-table">
-                    <thead>
-                      <tr>
-                        <th>التاريخ</th>
-                        <th>البند · العملية</th>
-                        <th class="num">كمية</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      ${prepRecords
-                        .map((r) => {
-                          const accName =
-                            r.orderMaterial.material?.name ??
-                            r.orderMaterial.customName ??
-                            'إكسسوار';
-                          const colorLabel = r.clothColor
-                            ? `${r.accessoryColor} (${r.clothColor})`
-                            : r.accessoryColor;
-                          return `<tr>
-                            <td class="num">${fmtDate(r.createdAt)}</td>
-                            <td class="wrap-cell">
-                              <b>${esc(accName)}</b> (${esc(colorLabel)}) · ${esc(r.processName)}
-                              ${r.note ? `<div class="cell-sub">${esc(r.note)}</div>` : ''}
-                            </td>
-                            <td class="num num-ok">${fmtNum(r.quantity)} ${esc(r.orderMaterial.unit)}</td>
-                          </tr>`;
-                        })
-                        .join('')}
-                    </tbody>
-                  </table>
-                </div>`,
-              });
-            }
-
             prepHtml = prepCards.length
-              ? `<div style="margin-top:4px;">${renderPairGrid(prepCards)}</div>`
+              ? `<div style="margin-top:5px;">${renderPairGrid(prepCards)}</div>`
               : '';
           } else if (allAccessories.length > 0) {
-            prepHtml = `<p class="empty" style="margin-top:3px;">لم يتم تسجيل عمليات تجهيز إكسسوار بعد.</p>`;
+            prepHtml = `<p class="empty" style="margin-top:4px;">لم يتم تسجيل عمليات تجهيز إكسسوار بعد.</p>`;
           }
 
           body = `${accessoriesListHtml}${prepHtml}`;
@@ -1975,8 +1931,6 @@ export class OrderPdfService {
         }
       }
 
-      // Empty or skipped step without notes/holds -> compact mini tile (packed up to 4-up)
-      // Unstarted steps show NO step numbers and NO quantity numbers.
       if (emptyMessage && !hasNoteOrHolds) {
         return {
           kind: 'compact',
@@ -2038,19 +1992,19 @@ export class OrderPdfService {
       font-family: "Cairo", "Segoe UI", Tahoma, Arial, sans-serif;
       color: #0F1A2F;
       background: #FFF;
-      font-size: 10px;
-      line-height: 1.22;
+      font-size: 12px;
+      line-height: 1.3;
       direction: rtl;
     }
 
-    /* Ultra-compact Header */
+    /* Header */
     .header {
       border: 1px solid #CFDDF0;
-      border-top: 2.5px solid #1D4ED8;
-      border-radius: 5px;
-      padding: 4px 6px;
+      border-top: 3px solid #1D4ED8;
+      border-radius: 6px;
+      padding: 5px 8px;
       background: #F8F9FD;
-      margin-bottom: 4px;
+      margin-bottom: 5px;
       break-inside: avoid;
     }
     .header-top {
@@ -2058,39 +2012,39 @@ export class OrderPdfService {
       justify-content: space-between;
       align-items: baseline;
       gap: 6px;
-      margin-bottom: 3px;
+      margin-bottom: 4px;
     }
     .header-title-row {
       display: flex;
       align-items: baseline;
-      gap: 5px;
+      gap: 6px;
       flex-wrap: wrap;
     }
-    .order-num { font-size: 13px; font-weight: 800; color: #1D4ED8; margin: 0; }
-    .order-title { font-size: 11px; font-weight: 700; color: #0F1A2F; }
-    .export-date { font-size: 9px; color: #6B7A8F; white-space: nowrap; }
-    .info-grid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 4px; }
-    .info-box { background: #FFF; border: 1px solid #CFDDF0; border-radius: 4px; padding: 2px 5px; }
-    .info-label { font-size: 8px; color: #6B7A8F; display: block; line-height: 1.1; }
-    .info-val { font-size: 9.5px; font-weight: 700; }
+    .order-num { font-size: 15.5px; font-weight: 800; color: #1D4ED8; margin: 0; }
+    .order-title { font-size: 13px; font-weight: 700; color: #0F1A2F; }
+    .export-date { font-size: 10.5px; color: #6B7A8F; white-space: nowrap; }
+    .info-grid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 5px; }
+    .info-box { background: #FFF; border: 1px solid #CFDDF0; border-radius: 4px; padding: 3px 6px; }
+    .info-label { font-size: 9.5px; color: #6B7A8F; display: block; line-height: 1.15; }
+    .info-val { font-size: 11.5px; font-weight: 700; }
     .order-note {
-      margin-top: 3px;
-      padding: 2px 5px;
+      margin-top: 4px;
+      padding: 3px 6px;
       background: #FFF;
-      border-right: 2.5px solid #1D4ED8;
+      border-right: 3px solid #1D4ED8;
       border-radius: 3px;
       color: #4F6178;
-      font-size: 9px;
+      font-size: 11px;
       overflow-wrap: anywhere;
     }
     .repeat-banner {
-      margin-top: 3px;
-      padding: 2px 5px;
+      margin-top: 4px;
+      padding: 3px 6px;
       background: #EEF4FF;
       border: 1px solid #C7D8FA;
       border-radius: 4px;
       color: #1D4ED8;
-      font-size: 9px;
+      font-size: 11px;
       break-inside: avoid;
     }
     .repeat-note { color: #4F6178; font-weight: 400; }
@@ -2099,11 +2053,11 @@ export class OrderPdfService {
     .section {
       border: 1px solid #CFDDF0;
       border-radius: 5px;
-      margin-bottom: 4px;
+      margin-bottom: 5px;
     }
-    .pair-sections { margin-bottom: 4px; }
+    .pair-sections { margin-bottom: 5px; }
     .pair-sections .section { margin-bottom: 0; height: 100%; }
-    .single-section { margin-bottom: 4px; }
+    .single-section { margin-bottom: 5px; }
     .single-section .section { margin-bottom: 0; }
 
     .hold-section { border-color: #C81E1E; }
@@ -2112,8 +2066,8 @@ export class OrderPdfService {
       display: flex;
       justify-content: space-between;
       align-items: center;
-      gap: 4px;
-      padding: 2.5px 6px;
+      gap: 5px;
+      padding: 3.5px 7px;
       background: #DBEAFF;
       border-bottom: 1px solid #CFDDF0;
       border-radius: 4px 4px 0 0;
@@ -2124,29 +2078,29 @@ export class OrderPdfService {
       display: flex;
       align-items: center;
       flex-wrap: wrap;
-      gap: 4px;
+      gap: 5px;
       min-width: 0;
     }
-    .section-head h2 { margin: 0; font-size: 10.5px; font-weight: 800; white-space: nowrap; }
+    .section-head h2 { margin: 0; font-size: 12.5px; font-weight: 800; white-space: nowrap; }
 
     /* Inline Progress inside section-head */
     .head-progress {
       display: inline-flex;
       align-items: center;
-      gap: 3px;
-      font-size: 8.5px;
+      gap: 4px;
+      font-size: 10px;
       color: #334155;
-      background: rgba(255, 255, 255, 0.78);
+      background: rgba(255, 255, 255, 0.8);
       border: 1px solid #C7D8FA;
-      border-radius: 3px;
-      padding: 0.5px 4px;
+      border-radius: 4px;
+      padding: 1px 5px;
       font-variant-numeric: tabular-nums;
     }
     .hp-text { color: #334155; }
     .hp-bar {
       display: inline-block;
-      width: 28px;
-      height: 3.5px;
+      width: 32px;
+      height: 4px;
       background: #DCE6F3;
       border-radius: 999px;
       overflow: hidden;
@@ -2163,8 +2117,8 @@ export class OrderPdfService {
     /* Up to 4-column mini-grid for unstarted / skipped steps */
     .compact-grid {
       display: grid;
-      gap: 4px;
-      margin-bottom: 4px;
+      gap: 5px;
+      margin-bottom: 5px;
       break-inside: avoid;
     }
     .compact-cols-1 { grid-template-columns: 1fr; }
@@ -2175,52 +2129,52 @@ export class OrderPdfService {
       border: 1px solid #DCE6F3;
       border-radius: 4px;
       background: #F8FAFD;
-      padding: 2.5px 5px;
+      padding: 3.5px 6px;
     }
     .compact-tile-top {
       display: flex;
       justify-content: space-between;
       align-items: center;
-      gap: 3px;
+      gap: 4px;
     }
-    .compact-title { font-size: 9.5px; font-weight: 800; color: #1E293B; }
-    .compact-msg { font-size: 8.5px; color: #6B7A8F; margin-top: 1px; }
+    .compact-title { font-size: 11px; font-weight: 800; color: #1E293B; }
+    .compact-msg { font-size: 10px; color: #6B7A8F; margin-top: 1px; }
 
-    .section-body { padding: 3.5px 4.5px; }
-    .pill { padding: 0.5px 5px; border-radius: 999px; font-size: 8px; font-weight: 700; white-space: nowrap; }
+    .section-body { padding: 4.5px 5.5px; }
+    .pill { padding: 1px 6px; border-radius: 999px; font-size: 9.5px; font-weight: 700; white-space: nowrap; }
     .pill-ok { background: #E2F3EB; color: #0F9D58; }
     .pill-wn { background: #FFF1E3; color: #b55b00; }
     .pill-bad { background: #F8E4E4; color: #9F1D25; }
     .pill-muted { background: #FFF; color: #6B7A8F; border: 1px solid #CFDDF0; }
 
     .step-note {
-      margin: 2.5px 4.5px 0;
-      padding: 2px 5px;
+      margin: 3.5px 5.5px 0;
+      padding: 2.5px 6px;
       background: #F8F9FD;
       border-radius: 3px;
       color: #334155;
-      font-size: 9px;
+      font-size: 10.5px;
       overflow-wrap: anywhere;
     }
     .rework-box {
-      margin: 2.5px 4.5px 0;
-      padding: 2.5px 5px;
+      margin: 3.5px 5.5px 0;
+      padding: 3px 6px;
       background: #F8E4E4;
       border-radius: 3px;
       color: #9F1D25;
-      font-size: 9px;
+      font-size: 10.5px;
       break-inside: avoid;
     }
-    .rework-line { overflow-wrap: anywhere; margin-bottom: 1px; }
+    .rework-line { overflow-wrap: anywhere; margin-bottom: 1.5px; }
     .rework-line:last-child { margin-bottom: 0; }
 
-    /* Rigid 2-column grid so paired items ALWAYS sit side-by-side */
+    /* Rigid 2-column grid so paired items sit side-by-side */
     .pair-grid {
       display: grid;
       grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-      gap: 4px;
+      gap: 5px;
       align-items: stretch;
-      margin-bottom: 4px;
+      margin-bottom: 5px;
     }
     .pair-grid.pair-keep {
       break-inside: avoid;
@@ -2237,15 +2191,15 @@ export class OrderPdfService {
       flex: 1;
       margin-bottom: 0;
     }
-    .single-row { margin-bottom: 4px; }
+    .single-row { margin-bottom: 5px; }
     .single-row:last-child { margin-bottom: 0; }
     .single-row > .subcard { margin-bottom: 0; }
 
     .subcard {
       border: 1px solid #E2EAF5;
       border-radius: 4px;
-      padding: 3.5px 4.5px;
-      margin-bottom: 4px;
+      padding: 4.5px 5.5px;
+      margin-bottom: 5px;
       break-inside: avoid;
     }
     .subcard.subcard-flow { break-inside: auto; }
@@ -2255,9 +2209,9 @@ export class OrderPdfService {
       justify-content: space-between;
       align-items: center;
       flex-wrap: wrap;
-      gap: 3px;
-      margin-bottom: 2px;
-      font-size: 9.5px;
+      gap: 4px;
+      margin-bottom: 2.5px;
+      font-size: 11.5px;
       break-after: avoid;
     }
 
@@ -2265,13 +2219,13 @@ export class OrderPdfService {
     .acc-card { display: flex; flex-direction: column; }
     .acc-head {
       display: flex;
-      gap: 4px;
+      gap: 5px;
       align-items: center;
-      margin-bottom: 2px;
+      margin-bottom: 3px;
     }
     .acc-thumb {
-      width: 30px;
-      height: 30px;
+      width: 34px;
+      height: 34px;
       flex-shrink: 0;
       border: 1px solid #CFDDF0;
       border-radius: 3px;
@@ -2279,7 +2233,7 @@ export class OrderPdfService {
     }
     .acc-thumb img { width: 100%; height: 100%; object-fit: cover; }
     .acc-head-text { flex: 1; min-width: 0; }
-    .acc-total { font-size: 9px; color: #1D4ED8; white-space: nowrap; }
+    .acc-total { font-size: 10.5px; color: #1D4ED8; white-space: nowrap; }
 
     .rolls-cell {
       vertical-align: middle;
@@ -2287,33 +2241,33 @@ export class OrderPdfService {
       color: #1D4ED8;
     }
     .zero { color: #B0BDCE; }
-    .sub-ord { color: #7C8CA3; font-size: 8px; font-weight: 400; }
-    .bad-tag { color: #C81E1E; font-size: 8px; font-weight: 700; margin-right: 2px; }
+    .sub-ord { color: #7C8CA3; font-size: 9px; font-weight: 400; }
+    .bad-tag { color: #C81E1E; font-size: 9px; font-weight: 700; margin-right: 2px; }
 
     .meta-inline {
       display: flex;
       flex-wrap: wrap;
-      gap: 5px;
-      font-size: 9px;
+      gap: 6px;
+      font-size: 10.5px;
       color: #4F6178;
-      margin-bottom: 1.5px;
+      margin-bottom: 2px;
     }
     .note-line {
       color: #4F6178;
-      font-size: 9px;
-      margin-bottom: 1px;
+      font-size: 10.5px;
+      margin-bottom: 2px;
       overflow-wrap: anywhere;
     }
-    .note-inline { color: #4F6178; font-size: 8.5px; }
+    .note-inline { color: #4F6178; font-size: 9.5px; }
     .files-block {
-      margin-top: 2px;
-      padding-top: 2px;
+      margin-top: 3px;
+      padding-top: 3px;
       border-top: 1px dashed #CFDDF0;
     }
     .file-line {
-      font-size: 9px;
+      font-size: 10.5px;
       color: #1D4ED8;
-      margin-bottom: 1px;
+      margin-bottom: 1.5px;
       overflow-wrap: anywhere;
     }
     .file-line:last-child { margin-bottom: 0; }
@@ -2323,17 +2277,17 @@ export class OrderPdfService {
       justify-content: space-between;
       align-items: center;
       flex-wrap: wrap;
-      gap: 3px;
+      gap: 4px;
       font-weight: 800;
-      font-size: 9.5px;
+      font-size: 11.5px;
       color: #334155;
-      margin: 3px 0 2px;
+      margin: 4px 0 3px;
       break-after: avoid;
     }
-    .inline-chips { display: flex; flex-wrap: wrap; gap: 2.5px; }
+    .inline-chips { display: flex; flex-wrap: wrap; gap: 3px; }
     .stat-chip {
-      font-size: 8.5px;
-      padding: 0.5px 4px;
+      font-size: 10px;
+      padding: 1px 5px;
       border-radius: 3px;
       background: #FFF;
       border: 1px solid #CFDDF0;
@@ -2345,27 +2299,27 @@ export class OrderPdfService {
     .stat-extra { background: #FFF; border-color: #D8E1EE; color: #4F6178; }
     .stat-bad { background: #F8E4E4; border-color: #E5B4B4; color: #9F1D25; }
 
-    .photo-grid { display: flex; flex-wrap: wrap; gap: 3px; margin: 2px 0 0; }
-    .photo-item { width: 42px; height: 34px; border: 1px solid #CFDDF0; border-radius: 3px; overflow: hidden; }
+    .photo-grid { display: flex; flex-wrap: wrap; gap: 4px; margin: 3px 0 0; }
+    .photo-item { width: 46px; height: 38px; border: 1px solid #CFDDF0; border-radius: 3px; overflow: hidden; }
     .photo-item img { width: 100%; height: 100%; object-fit: cover; }
 
-    /* Ultra-tight Tables */
+    /* Tables */
     table {
       width: 100%;
       table-layout: auto;
       border-collapse: collapse;
-      margin-top: 1.5px;
-      font-size: 9px;
+      margin-top: 2px;
+      font-size: 10.5px;
     }
     table.compact-table th,
     table.compact-table td {
-      padding: 1.5px 3.5px;
+      padding: 2px 4px;
     }
     thead { display: table-header-group; }
     tr { break-inside: avoid; page-break-inside: avoid; }
     th, td {
       border: 1px solid #CFDDF0;
-      padding: 1.5px 3.5px;
+      padding: 2.5px 4.5px;
       text-align: right;
       vertical-align: top;
       white-space: nowrap;
@@ -2374,7 +2328,7 @@ export class OrderPdfService {
       background: #F1F5FB;
       color: #334155;
       font-weight: 800;
-      font-size: 8.5px;
+      font-size: 10px;
     }
     tbody tr:nth-child(even) { background: #FAFBFD; }
     table.grouped-table tbody tr { background: #FFF; }
@@ -2394,30 +2348,30 @@ export class OrderPdfService {
     .num-bad { color: #C81E1E; font-weight: 700; }
     .color-cell {
       white-space: normal;
-      max-width: 78px;
+      max-width: 85px;
       overflow-wrap: anywhere;
       word-break: break-word;
     }
     .wrap-cell {
       white-space: normal;
-      line-height: 1.18;
+      line-height: 1.24;
       overflow-wrap: anywhere;
       word-break: break-word;
     }
     .cell-sub {
-      margin-top: 1px;
-      font-size: 8px;
+      margin-top: 1.5px;
+      font-size: 9.5px;
       color: #6B7A8F;
-      line-height: 1.15;
+      line-height: 1.2;
     }
-    .empty { margin: 0; color: #6B7A8F; font-size: 9px; }
+    .empty { margin: 0; color: #6B7A8F; font-size: 10.5px; }
   </style>
 </head>
 <body>
   <header class="header">
     <div class="header-top">
       <div class="header-title-row">
-        <h1 class="order-num">ssssتقرير الطلب ${esc(order.orderNumber)}</h1>
+        <h1 class="order-num">تقرير الطلب ${esc(order.orderNumber)}</h1>
         <span class="order-title">· ${esc(order.title || 'بدون عنوان')}</span>
       </div>
       <div class="export-date">تصدير: ${fmtDate(new Date(), true)}</div>
@@ -2451,11 +2405,11 @@ export class OrderPdfService {
         displayHeaderFooter: true,
         headerTemplate: '<div></div>',
         footerTemplate: `
-          <div style="width:100%;padding:0 5mm;font-family:'Cairo','Segoe UI',Tahoma,Arial,sans-serif;font-size:8.5px;color:#6B7A8F;display:flex;justify-content:space-between;align-items:center;" dir="rtl">
+          <div style="width:100%;padding:0 5mm;font-family:'Cairo','Segoe UI',Tahoma,Arial,sans-serif;font-size:10px;color:#6B7A8F;display:flex;justify-content:space-between;align-items:center;" dir="rtl">
             <span>طلب #${esc(order.orderNumber)} · موديل ${esc(modelCode)}${order.season?.trim() ? ` · ${esc(order.season.trim())}` : ''}</span>
             <span>صفحة <span class="pageNumber"></span> من <span class="totalPages"></span></span>
           </div>`,
-        margin: { top: '4mm', bottom: '8mm', left: '4mm', right: '4mm' },
+        margin: { top: '4mm', bottom: '9mm', left: '4mm', right: '4mm' },
       });
 
       const fileBaseName = this.toSafeFileName(
