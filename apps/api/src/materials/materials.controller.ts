@@ -79,6 +79,14 @@ export class MaterialsController {
     return this.materials.addOrderMaterial(orderId, dto, req.user.id);
   }
 
+  @Post('orders/:orderId/materials/sync-quantities')
+  syncQuantities(
+    @Param('orderId', ParseUUIDPipe) orderId: string,
+    @Req() req: { user: { id: string } },
+  ) {
+    return this.materials.syncAllOrderQuantities(orderId, req.user.id);
+  }
+
   @Get('orders/:orderId/materials')
   listOrderMaterials(
     @Param('orderId', ParseUUIDPipe) orderId: string,

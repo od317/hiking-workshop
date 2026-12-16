@@ -935,6 +935,9 @@ export default function FabricFormScreen() {
       qc.invalidateQueries({ queryKey: ["materials"] });
       qc.invalidateQueries({ queryKey: ["material-activity"] });
       qc.invalidateQueries({ queryKey: ["production", orderId] });
+      qc.invalidateQueries({ queryKey: ["workshop-summary", orderId] });
+      qc.invalidateQueries({ queryKey: ["order-batches", orderId] });
+      qc.invalidateQueries({ queryKey: ["workshops"] });
       qc.invalidateQueries({ queryKey: ["fulfillment", orderId] });
       qc.invalidateQueries({ queryKey: ["order", orderId] });
       qc.invalidateQueries({ queryKey: ["orders", "today"] });

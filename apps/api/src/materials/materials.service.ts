@@ -34,6 +34,21 @@ import { ReceiveAccessoryPrepBatchDto } from './dto/receive-accessory-prep-batch
 export class MaterialsService {
   constructor(private readonly prisma: PrismaService) {}
 
+  async syncAllOrderQuantities(orderId: string, userId: string) {
+    return this.prisma.$transaction(async (tx) => {
+      const order = await tx.order.findFirst({
+        where: { id: orderId, deletedAt: null },
+        select: { id: true },
+      });
+      if (!order) throw new NotFoundException('الطلب غير موجود');
+
+      await this.recalculateOrderAccessories(tx, orderId);
+      await this.syncOrderLinesFromFabrics(tx, orderId, userId);
+
+      return { synced: true };
+    });
+  }
+
   // ─────────────────────────────────────────────────────────────
   // Helpers
   // ─────────────────────────────────────────────────────────────
@@ -166,25 +181,15 @@ export class MaterialsService {
           orderedQty: line.orderedQty,
           version: { increment: 1 },
         },
-        include: {
-          cuttingRecords: { select: { quantity: true } },
-        },
       });
 
-      const currentCutQty = upsertedLine.cuttingRecords.reduce(
-        (sum, record) => sum + record.quantity,
-        0,
+      await this.clampOrderLineToOrderedQty(
+        tx,
+        orderId,
+        upsertedLine.id,
+        line.orderedQty,
+        userId,
       );
-      if (currentCutQty > line.orderedQty) {
-        await tx.cuttingRecord.create({
-          data: {
-            orderLineId: upsertedLine.id,
-            quantity: line.orderedQty - currentCutQty,
-            note: 'تعديل تلقائي بعد تخفيض كمية القماش',
-            createdById: userId,
-          },
-        });
-      }
     }
 
     const existingLines = await tx.orderLine.findMany({
@@ -286,6 +291,478 @@ export class MaterialsService {
         await syncStepCompletion(tx, orderId, st);
       }
     }
+  }
+
+  private async clampWorkshopSection(
+    tx: Prisma.TransactionClient,
+    orderLineId: string,
+    section: 'SEWING' | 'BUTTONHOLES',
+    maxSentQty: number,
+    userId: string,
+  ) {
+    const batches = await tx.workshopBatch.findMany({
+      where: { orderLineId, section },
+      include: {
+        receipts: { orderBy: { createdAt: 'desc' } },
+      },
+      orderBy: { createdAt: 'desc' },
+    });
+
+    const totalSent = batches.reduce((sum, batch) => sum + batch.sentQty, 0);
+    let excessSent = totalSent - maxSentQty;
+
+    for (const batch of batches) {
+      if (excessSent <= 0) break;
+
+      const reduceSent = Math.min(batch.sentQty, excessSent);
+      const nextSentQty = batch.sentQty - reduceSent;
+      excessSent -= reduceSent;
+
+      const batchReceived = batch.receipts.reduce(
+        (sum, receipt) => sum + receipt.quantity,
+        0,
+      );
+      let excessReceipts = Math.max(0, batchReceived - nextSentQty);
+      let trimmedReceiptPieces = 0;
+
+      for (const receipt of batch.receipts) {
+        if (excessReceipts <= 0) break;
+        const reduceReceipt = Math.min(receipt.quantity, excessReceipts);
+        const nextReceiptQty = receipt.quantity - reduceReceipt;
+        excessReceipts -= reduceReceipt;
+        trimmedReceiptPieces += reduceReceipt;
+
+        if (nextReceiptQty <= 0) {
+          await tx.workshopBatchReceipt.delete({
+            where: { id: receipt.id },
+          });
+        } else {
+          await tx.workshopBatchReceipt.update({
+            where: { id: receipt.id },
+            data: { quantity: nextReceiptQty },
+          });
+        }
+      }
+
+      if (nextSentQty <= 0) {
+        await tx.workshopLedgerEntry.deleteMany({
+          where: { batchId: batch.id },
+        });
+        await tx.workshopBatch.delete({
+          where: { id: batch.id },
+        });
+      } else {
+        await tx.workshopBatch.update({
+          where: { id: batch.id },
+          data: {
+            sentQty: nextSentQty,
+            version: { increment: 1 },
+          },
+        });
+
+        if (trimmedReceiptPieces > 0 && batch.ratePerPieceMinor > 0) {
+          await tx.workshopLedgerEntry.create({
+            data: {
+              workshopId: batch.workshopId,
+              type: WorkshopLedgerEntryType.ADJUST,
+              amountMinor: -(trimmedReceiptPieces * batch.ratePerPieceMinor),
+              batchId: batch.id,
+              note: 'تعديل تلقائي بعد تخفيض كمية القماش',
+              createdById: userId,
+            },
+          });
+        }
+      }
+    }
+  }
+
+  private async clampOrderLineToOrderedQty(
+    tx: Prisma.TransactionClient,
+    orderId: string,
+    orderLineId: string,
+    newOrderedQty: number,
+    userId: string,
+  ) {
+    const cutAgg = await tx.cuttingRecord.aggregate({
+      where: { orderLineId },
+      _sum: { quantity: true },
+    });
+    const currentCutQty = cutAgg._sum.quantity ?? 0;
+    if (currentCutQty > newOrderedQty) {
+      await tx.cuttingRecord.create({
+        data: {
+          orderLineId,
+          quantity: newOrderedQty - currentCutQty,
+          note: 'تعديل تلقائي بعد تخفيض كمية القماش',
+          createdById: userId,
+        },
+      });
+    }
+
+    await this.clampWorkshopSection(
+      tx,
+      orderLineId,
+      'SEWING',
+      newOrderedQty,
+      userId,
+    );
+    await this.clampWorkshopSection(
+      tx,
+      orderLineId,
+      'BUTTONHOLES',
+      newOrderedQty,
+      userId,
+    );
+
+    const [sewingRecAgg, buttonholesRecAgg, transfers] = await Promise.all([
+      tx.workshopBatchReceipt.aggregate({
+        where: { batch: { orderLineId, section: 'SEWING' } },
+        _sum: { quantity: true },
+      }),
+      tx.workshopBatchReceipt.aggregate({
+        where: { batch: { orderLineId, section: 'BUTTONHOLES' } },
+        _sum: { quantity: true },
+      }),
+      tx.workshopTransfer.findMany({
+        where: { orderLineId },
+        orderBy: { createdAt: 'desc' },
+      }),
+    ]);
+
+    const sewingReceived = sewingRecAgg._sum.quantity ?? 0;
+    const buttonholesReceived = buttonholesRecAgg._sum.quantity ?? 0;
+    const nextStepTransfers = transfers.filter(
+      (transfer) => transfer.toTarget === 'NEXT_STEP',
+    );
+    const totalNextStep = nextStepTransfers.reduce(
+      (sum, transfer) => sum + transfer.quantity,
+      0,
+    );
+    const sewingNextStep = nextStepTransfers
+      .filter((transfer) => transfer.fromSection === 'SEWING')
+      .reduce((sum, transfer) => sum + transfer.quantity, 0);
+    const bhNextStep = nextStepTransfers
+      .filter((transfer) => transfer.fromSection === 'BUTTONHOLES')
+      .reduce((sum, transfer) => sum + transfer.quantity, 0);
+
+    let excessTotalNext = Math.max(0, totalNextStep - newOrderedQty);
+    let excessSewingNext = Math.max(0, sewingNextStep - sewingReceived);
+    let excessBhNext = Math.max(0, bhNextStep - buttonholesReceived);
+
+    const remainingTransferQty = new Map(
+      transfers.map((transfer) => [transfer.id, transfer.quantity]),
+    );
+
+    for (const transfer of nextStepTransfers) {
+      const current = remainingTransferQty.get(transfer.id) ?? 0;
+      const sectionExcess =
+        transfer.fromSection === 'SEWING'
+          ? excessSewingNext
+          : excessBhNext;
+      const neededReduction = Math.max(excessTotalNext, sectionExcess);
+      if (neededReduction <= 0 || current <= 0) continue;
+
+      const reduceBy = Math.min(current, neededReduction);
+      remainingTransferQty.set(transfer.id, current - reduceBy);
+      excessTotalNext = Math.max(0, excessTotalNext - reduceBy);
+      if (transfer.fromSection === 'SEWING') {
+        excessSewingNext = Math.max(0, excessSewingNext - reduceBy);
+      } else {
+        excessBhNext = Math.max(0, excessBhNext - reduceBy);
+      }
+    }
+
+    const finalSewingNext = nextStepTransfers
+      .filter((transfer) => transfer.fromSection === 'SEWING')
+      .reduce(
+        (sum, transfer) =>
+          sum + (remainingTransferQty.get(transfer.id) ?? 0),
+        0,
+      );
+    const finalBhNext = nextStepTransfers
+      .filter((transfer) => transfer.fromSection === 'BUTTONHOLES')
+      .reduce(
+        (sum, transfer) =>
+          sum + (remainingTransferQty.get(transfer.id) ?? 0),
+        0,
+      );
+
+    const maxSewingReadyOut = Math.max(
+      0,
+      sewingReceived - finalSewingNext,
+    );
+    const maxBhReadyOut = Math.max(0, buttonholesReceived - finalBhNext);
+
+    for (const section of ['SEWING', 'BUTTONHOLES'] as const) {
+      const readyOutTransfers = transfers.filter(
+        (transfer) =>
+          transfer.fromSection === section &&
+          transfer.fromPool === 'READY' &&
+          transfer.toTarget !== 'NEXT_STEP',
+      );
+      let excessReadyOut = readyOutTransfers.reduce(
+        (sum, transfer) =>
+          sum + (remainingTransferQty.get(transfer.id) ?? 0),
+        0,
+      );
+      excessReadyOut -=
+        section === 'SEWING' ? maxSewingReadyOut : maxBhReadyOut;
+      excessReadyOut = Math.max(0, excessReadyOut);
+
+      for (const transfer of readyOutTransfers) {
+        if (excessReadyOut <= 0) break;
+        const current = remainingTransferQty.get(transfer.id) ?? 0;
+        const reduceBy = Math.min(current, excessReadyOut);
+        remainingTransferQty.set(transfer.id, current - reduceBy);
+        excessReadyOut -= reduceBy;
+      }
+    }
+
+    for (const section of ['SEWING', 'BUTTONHOLES'] as const) {
+      const availableTransfers = transfers.filter(
+        (transfer) =>
+          transfer.fromSection === section &&
+          transfer.fromPool === 'AVAILABLE',
+      );
+      let excessAvailable = availableTransfers.reduce(
+        (sum, transfer) =>
+          sum + (remainingTransferQty.get(transfer.id) ?? 0),
+        0,
+      );
+      excessAvailable = Math.max(0, excessAvailable - newOrderedQty);
+
+      for (const transfer of availableTransfers) {
+        if (excessAvailable <= 0) break;
+        const current = remainingTransferQty.get(transfer.id) ?? 0;
+        const reduceBy = Math.min(current, excessAvailable);
+        remainingTransferQty.set(transfer.id, current - reduceBy);
+        excessAvailable -= reduceBy;
+      }
+    }
+
+    for (const transfer of transfers) {
+      const nextQty =
+        remainingTransferQty.get(transfer.id) ?? transfer.quantity;
+      if (nextQty === transfer.quantity) continue;
+      if (nextQty <= 0) {
+        await tx.workshopTransfer.delete({ where: { id: transfer.id } });
+      } else {
+        await tx.workshopTransfer.update({
+          where: { id: transfer.id },
+          data: { quantity: nextQty },
+        });
+      }
+    }
+
+    const bhTransferredIn = transfers
+      .filter((transfer) => transfer.toTarget === 'BUTTONHOLES')
+      .reduce(
+        (sum, transfer) =>
+          sum + (remainingTransferQty.get(transfer.id) ?? 0),
+        0,
+      );
+    await this.clampWorkshopSection(
+      tx,
+      orderLineId,
+      'BUTTONHOLES',
+      Math.min(newOrderedQty, bhTransferredIn),
+      userId,
+    );
+
+    const steps = await tx.orderStep.findMany({
+      where: { orderId },
+      select: { type: true, status: true },
+    });
+    const isStepSkipped = (type: OrderStepType) =>
+      steps.find((step) => step.type === type)?.status ===
+      OrderStepStatus.SKIPPED;
+
+    const finalWorkshopOutput = nextStepTransfers.reduce(
+      (sum, transfer) =>
+        sum + (remainingTransferQty.get(transfer.id) ?? 0),
+      0,
+    );
+    const maxStageOutput = isStepSkipped(OrderStepType.WORKSHOP)
+      ? newOrderedQty
+      : Math.min(newOrderedQty, finalWorkshopOutput);
+
+    const trimRecords = async <T extends { id: string; quantity: number }>(
+      rows: T[],
+      maxAllowed: number,
+      onUpdate: (id: string, quantity: number) => Promise<unknown>,
+      onDelete: (id: string) => Promise<unknown>,
+    ) => {
+      const total = rows.reduce((sum, row) => sum + row.quantity, 0);
+      let excess = total - maxAllowed;
+      for (const row of rows) {
+        if (excess <= 0) break;
+        const reduceBy = Math.min(row.quantity, excess);
+        const nextQuantity = row.quantity - reduceBy;
+        excess -= reduceBy;
+        if (nextQuantity <= 0) {
+          await onDelete(row.id);
+        } else {
+          await onUpdate(row.id, nextQuantity);
+        }
+      }
+      return Math.min(total, maxAllowed);
+    };
+
+    const [ironingRows, packagingRows, fittingRows] = await Promise.all([
+      tx.ironingRecord.findMany({
+        where: { orderLineId },
+        orderBy: { createdAt: 'desc' },
+      }),
+      tx.packagingRecord.findMany({
+        where: { orderLineId },
+        orderBy: { createdAt: 'desc' },
+      }),
+      tx.accessoryFittingRecord.findMany({
+        where: { orderLineId },
+        orderBy: { createdAt: 'desc' },
+      }),
+    ]);
+
+    const finalIroned = await trimRecords(
+      ironingRows,
+      maxStageOutput,
+      (id, quantity) =>
+        tx.ironingRecord.update({ where: { id }, data: { quantity } }),
+      (id) => tx.ironingRecord.delete({ where: { id } }),
+    );
+    const finalPackaged = await trimRecords(
+      packagingRows,
+      maxStageOutput,
+      (id, quantity) =>
+        tx.packagingRecord.update({ where: { id }, data: { quantity } }),
+      (id) => tx.packagingRecord.delete({ where: { id } }),
+    );
+    const finalFitted = await trimRecords(
+      fittingRows,
+      maxStageOutput,
+      (id, quantity) =>
+        tx.accessoryFittingRecord.update({
+          where: { id },
+          data: { quantity },
+        }),
+      (id) => tx.accessoryFittingRecord.delete({ where: { id } }),
+    );
+
+    const qcGates: number[] = [];
+    if (!isStepSkipped(OrderStepType.IRONING)) {
+      qcGates.push(Math.max(finalIroned, finalPackaged));
+    }
+    if (!isStepSkipped(OrderStepType.ACCESSORY_FITTING)) {
+      qcGates.push(finalFitted);
+    }
+    const maxReadyForQc =
+      qcGates.length > 0 ? Math.min(...qcGates) : maxStageOutput;
+
+    const qcRows = await tx.qualityCheck.findMany({
+      where: { orderLineId },
+      orderBy: { createdAt: 'desc' },
+    });
+    const totalQc = qcRows.reduce(
+      (sum, qualityCheck) =>
+        sum + qualityCheck.passedQty + qualityCheck.rejectedQty,
+      0,
+    );
+    let excessQc = totalQc - maxReadyForQc;
+    let finalQcPassed = qcRows.reduce(
+      (sum, qualityCheck) => sum + qualityCheck.passedQty,
+      0,
+    );
+
+    for (const qualityCheck of qcRows) {
+      if (excessQc <= 0) break;
+      const rowTotal =
+        qualityCheck.passedQty + qualityCheck.rejectedQty;
+      const reduceBy = Math.min(rowTotal, excessQc);
+      excessQc -= reduceBy;
+
+      const reduceRejected = Math.min(
+        qualityCheck.rejectedQty,
+        reduceBy,
+      );
+      const reducePassed = reduceBy - reduceRejected;
+      const nextRejected =
+        qualityCheck.rejectedQty - reduceRejected;
+      const nextPassed = qualityCheck.passedQty - reducePassed;
+      finalQcPassed -= reducePassed;
+
+      if (nextPassed + nextRejected <= 0) {
+        await tx.qualityCheck.delete({
+          where: { id: qualityCheck.id },
+        });
+      } else {
+        await tx.qualityCheck.update({
+          where: { id: qualityCheck.id },
+          data: { passedQty: nextPassed, rejectedQty: nextRejected },
+        });
+      }
+    }
+
+    const deliveryItems = await tx.deliveryItem.findMany({
+      where: { orderLineId },
+      include: { delivery: { select: { id: true, createdAt: true } } },
+      orderBy: { delivery: { createdAt: 'desc' } },
+    });
+    const affectedDeliveryIds = new Set<string>();
+    const finalDelivered = await trimRecords(
+      deliveryItems,
+      Math.max(0, finalQcPassed),
+      (id, quantity) =>
+        tx.deliveryItem.update({ where: { id }, data: { quantity } }),
+      async (id) => {
+        const found = deliveryItems.find((item) => item.id === id);
+        if (found) affectedDeliveryIds.add(found.deliveryId);
+        await tx.deliveryItem.delete({ where: { id } });
+      },
+    );
+    for (const deliveryId of affectedDeliveryIds) {
+      const left = await tx.deliveryItem.count({
+        where: { deliveryId },
+      });
+      if (left === 0) {
+        await tx.delivery.delete({ where: { id: deliveryId } });
+      }
+    }
+
+    const returnItems = await tx.returnItem.findMany({
+      where: { orderLineId },
+      include: { return: { select: { id: true, createdAt: true } } },
+      orderBy: { return: { createdAt: 'desc' } },
+    });
+    const affectedReturnIds = new Set<string>();
+    await trimRecords(
+      returnItems,
+      Math.max(0, finalDelivered),
+      (id, quantity) =>
+        tx.returnItem.update({ where: { id }, data: { quantity } }),
+      async (id) => {
+        const found = returnItems.find((item) => item.id === id);
+        if (found) affectedReturnIds.add(found.returnId);
+        await tx.returnItem.delete({ where: { id } });
+      },
+    );
+    for (const returnId of affectedReturnIds) {
+      const left = await tx.returnItem.count({ where: { returnId } });
+      if (left === 0) {
+        await tx.return.delete({ where: { id: returnId } });
+      }
+    }
+
+    await tx.hold.updateMany({
+      where: {
+        orderLineId,
+        status: 'OPEN',
+        quantity: { gt: newOrderedQty },
+      },
+      data: {
+        quantity: newOrderedQty,
+        version: { increment: 1 },
+      },
+    });
   }
 
   private normalizeBreakdowns(

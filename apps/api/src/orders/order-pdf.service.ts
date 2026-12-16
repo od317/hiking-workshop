@@ -1706,6 +1706,7 @@ export class OrderPdfService {
               <thead>
                 <tr>
                   <th>التاريخ</th>
+                  <th>تاريخ التسليم</th>
                   <th>المشغل · البند</th>
                   <th class="num">مرسل</th>
                   <th class="num">مستلم</th>
@@ -1718,8 +1719,14 @@ export class OrderPdfService {
                   .map((b) => {
                     const rec = b.receipts.reduce((s, r) => s + r.quantity, 0);
                     const rem = Math.max(0, b.sentQty - rec);
+                    const receiptDates = [
+                      ...new Set(b.receipts.map((r) => fmtDate(r.createdAt))),
+                    ];
+                    const deliveryDate =
+                      receiptDates.length > 0 ? receiptDates.join('، ') : '—';
                     return `<tr>
                       <td class="num">${fmtDate(b.createdAt)}</td>
+                      <td class="num">${deliveryDate}</td>
                       <td class="single-cell"><b>${esc(b.workshop.name)}</b> · ${esc(b.orderLine.color)} (${esc(b.orderLine.size)})${b.note?.trim() ? ` <span class="cell-sub">· ${esc(b.note.trim())}</span>` : ''}</td>
                       <td class="num">${b.sentQty}</td>
                       <td class="num num-ok">${rec}</td>
@@ -1731,7 +1738,7 @@ export class OrderPdfService {
               </tbody>
               <tfoot>
                 <tr>
-                  <td colspan="2">الإجمالي</td>
+                  <td colspan="3">الإجمالي</td>
                   <td class="num">${totalWorkshopSent}</td>
                   <td class="num">${totalWorkshopRec}</td>
                   <td class="num">${Math.max(0, totalWorkshopSent - totalWorkshopRec)}</td>

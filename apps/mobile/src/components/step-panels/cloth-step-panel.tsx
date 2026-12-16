@@ -368,6 +368,32 @@ export function ClothStepPanel({ order }: { order: OrderDetail }) {
       ),
   });
 
+  const syncQuantities = useMutation({
+    mutationFn: () =>
+      apiFetch(`/orders/${orderId}/materials/sync-quantities`, {
+        method: "POST",
+      }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["production", orderId] });
+      qc.invalidateQueries({ queryKey: ["workshop-summary", orderId] });
+      qc.invalidateQueries({ queryKey: ["order-batches", orderId] });
+      qc.invalidateQueries({ queryKey: ["fulfillment", orderId] });
+      qc.invalidateQueries({ queryKey: ["order", orderId] });
+      qc.invalidateQueries({ queryKey: ["order-materials", orderId] });
+      qc.invalidateQueries({ queryKey: ["workshops"] });
+      qc.invalidateQueries({ queryKey: ["orders", "today"] });
+      Alert.alert(
+        "تمت المزامنة",
+        "تمت مطابقة جميع المراحل التالية مع كميات القماش.",
+      );
+    },
+    onError: (err) =>
+      Alert.alert(
+        "تعذرت المزامنة",
+        err instanceof ApiError ? err.message : "حدث خطأ",
+      ),
+  });
+
   const confirmRemove = (card: ColorCard) => {
     const hasActivity = card.rows.some(
       (r) => r.prepared > 0 || r.delivered > 0,
@@ -402,6 +428,25 @@ export function ClothStepPanel({ order }: { order: OrderDetail }) {
         <Text style={styles.sectionTitle}>الأقمشة المعتمدة</Text>
         <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
           <SendBackAction order={order} stepType="CLOTH" />
+          {cards.length > 0 ? (
+            <Pressable
+              style={[
+                styles.addBtn,
+                syncQuantities.isPending && styles.disabled,
+              ]}
+              disabled={syncQuantities.isPending}
+              onPress={() => syncQuantities.mutate()}
+            >
+              <Ionicons
+                name="sync-outline"
+                size={15}
+                color={colors.cloth.addText}
+              />
+              <Text style={styles.addBtnText}>
+                {syncQuantities.isPending ? "جاري..." : "مزامنة"}
+              </Text>
+            </Pressable>
+          ) : null}
           <Pressable style={styles.addBtn} onPress={() => openForm()}>
             <Ionicons
               name="add-circle-outline"
