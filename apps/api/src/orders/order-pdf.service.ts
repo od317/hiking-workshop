@@ -18,7 +18,7 @@ const STEP_LABELS: Record<OrderStepType, string> = {
   CLOTH: 'القماش',
   CUTTING: 'القص',
   WORKSHOP: 'الخياطة والتجميع',
-  IRONING: 'الكوي',
+  IRONING: 'كوي و امبلاج',
   ACCESSORY_FITTING: 'تركيب الإكسسوارات',
   FINAL_CHECK: 'الفحص النهائي',
   DELIVERY: 'التسليم والمرتجع',
@@ -70,12 +70,11 @@ interface StepProgress {
 interface PairCard {
   html: string;
   fullWidth?: boolean;
-  keepTogether?: boolean;
 }
 
 type LayoutBlock =
   | { kind: 'compact'; html: string }
-  | { kind: 'half'; html: string; keepTogether?: boolean }
+  | { kind: 'half'; html: string }
   | { kind: 'full'; html: string };
 
 const pad = (n: number) => String(n).padStart(2, '0');
@@ -92,6 +91,13 @@ function esc(value: unknown): string {
 function fmtNum(v: unknown): string {
   const n = Number(v);
   return Number.isFinite(n) ? String(n) : '0';
+}
+
+function isMeterUnit(unit?: string | null): boolean {
+  const u = (unit ?? '').trim().toLowerCase();
+  return (
+    u === 'متر' || u === 'م' || u === 'm' || u === 'meter' || u === 'meters'
+  );
 }
 
 function fmtDate(iso?: Date | string | null, withTime = false): string {
@@ -161,9 +167,8 @@ function renderPairGrid(cards: PairCard[]): string {
     if (pending.length === 1) {
       out.push(`<div class="single-row">${pending[0].html}</div>`);
     } else {
-      const keep = pending[0].keepTogether && pending[1].keepTogether;
       out.push(
-        `<div class="pair-grid${keep ? ' pair-keep' : ''}"><div class="pair-cell">${pending[0].html}</div><div class="pair-cell">${pending[1].html}</div></div>`,
+        `<div class="pair-grid"><div class="pair-cell">${pending[0].html}</div><div class="pair-cell">${pending[1].html}</div></div>`,
       );
     }
     pending = [];
@@ -186,7 +191,7 @@ function renderPairGrid(cards: PairCard[]): string {
 function packSectionBlocks(blocks: LayoutBlock[]): string {
   const out: string[] = [];
   let compactBuf: string[] = [];
-  let halfBuf: Array<{ html: string; keepTogether?: boolean }> = [];
+  let halfBuf: string[] = [];
 
   const flushCompact = () => {
     if (compactBuf.length === 0) return;
@@ -200,11 +205,10 @@ function packSectionBlocks(blocks: LayoutBlock[]): string {
   const flushHalf = () => {
     if (halfBuf.length === 0) return;
     if (halfBuf.length === 1) {
-      out.push(`<div class="single-section">${halfBuf[0].html}</div>`);
+      out.push(`<div class="single-section">${halfBuf[0]}</div>`);
     } else {
-      const keep = halfBuf[0].keepTogether && halfBuf[1].keepTogether;
       out.push(
-        `<div class="pair-grid pair-sections${keep ? ' pair-keep' : ''}"><div class="pair-cell">${halfBuf[0].html}</div><div class="pair-cell">${halfBuf[1].html}</div></div>`,
+        `<div class="pair-grid pair-sections"><div class="pair-cell">${halfBuf[0]}</div><div class="pair-cell">${halfBuf[1]}</div></div>`,
       );
     }
     halfBuf = [];
@@ -216,7 +220,7 @@ function packSectionBlocks(blocks: LayoutBlock[]): string {
       compactBuf.push(block.html);
     } else if (block.kind === 'half') {
       flushCompact();
-      halfBuf.push({ html: block.html, keepTogether: block.keepTogether });
+      halfBuf.push(block.html);
       if (halfBuf.length === 2) flushHalf();
     } else {
       flushCompact();
@@ -438,6 +442,9 @@ export class OrderPdfService {
         },
         samples: {
           where: { deletedAt: null },
+          include: {
+            createdBy: { select: { fullName: true } },
+          },
           orderBy: { attemptNum: 'desc' },
         },
         holds: {
@@ -504,6 +511,7 @@ export class OrderPdfService {
               id: true,
               name: true,
               unit: true,
+              rolls: true,
               variants: {
                 where: { deletedAt: null },
                 select: {
@@ -604,6 +612,7 @@ export class OrderPdfService {
       key: string;
       accessoryName: string;
       unit: string;
+      qtyPerPiece: number | null;
       accessoryColor: string;
       clothColor: string | null;
       neededQty: number;
@@ -620,6 +629,7 @@ export class OrderPdfService {
           key: k,
           accessoryName,
           unit: om.unit,
+          qtyPerPiece: null,
           accessoryColor: accColor,
           clothColor: null,
           neededQty: round3(Number(om.quantity || 0)),
@@ -656,6 +666,7 @@ export class OrderPdfService {
                 key: k,
                 accessoryName,
                 unit: om.unit,
+                qtyPerPiece: perPiece,
                 accessoryColor: accColor,
                 clothColor: cleanCloth,
                 neededQty: needed,
@@ -673,6 +684,7 @@ export class OrderPdfService {
               key: k,
               accessoryName,
               unit: om.unit,
+              qtyPerPiece: perPiece,
               accessoryColor: accColor,
               clothColor: null,
               neededQty: needed,
@@ -730,21 +742,27 @@ export class OrderPdfService {
         }
       }
 
-      const readyQty = round3(
-        directFromNotSent + directFromNeedsFix + recReady,
-      );
-      const inPrepQty = Math.max(
+      const rawReady = directFromNotSent + directFromNeedsFix + recReady;
+      const rawInPrep = Math.max(
         0,
-        round3(sentFromNotSent + sentFromNeedsFix - (recReady + recNeedsFix)),
+        sentFromNotSent + sentFromNeedsFix - (recReady + recNeedsFix),
       );
-      const needsFixQty = Math.max(
+      const rawNeedsFix = Math.max(
         0,
-        round3(recNeedsFix - sentFromNeedsFix - directFromNeedsFix),
+        recNeedsFix - sentFromNeedsFix - directFromNeedsFix,
       );
-      const notSentQty = Math.max(
+      const rawNotSent = Math.max(
         0,
-        round3(seed.neededQty - directFromNotSent - sentFromNotSent),
+        seed.neededQty - directFromNotSent - sentFromNotSent,
       );
+
+      // Convert meter-based accessories into piece quantities
+      const meterDivisor =
+        isMeterUnit(seed.unit) &&
+        seed.qtyPerPiece != null &&
+        seed.qtyPerPiece > 0
+          ? seed.qtyPerPiece
+          : 1;
 
       const processes = [
         ...new Set([
@@ -755,10 +773,11 @@ export class OrderPdfService {
 
       return {
         ...seed,
-        notSentQty,
-        inPrepQty,
-        readyQty,
-        needsFixQty,
+        neededQty: round3(seed.neededQty / meterDivisor),
+        notSentQty: round3(rawNotSent / meterDivisor),
+        inPrepQty: round3(rawInPrep / meterDivisor),
+        readyQty: round3(rawReady / meterDivisor),
+        needsFixQty: round3(rawNeedsFix / meterDivisor),
         processes,
       };
     });
@@ -774,7 +793,7 @@ export class OrderPdfService {
       needsFixQty: round3(prepItems.reduce((s, i) => s + i.needsFixQty, 0)),
     };
 
-    const getVariantRollsLeft = (
+    const getVariantRollsDisplay = (
       matVariants:
         | Array<{
             id: string;
@@ -785,22 +804,42 @@ export class OrderPdfService {
         | undefined,
       color: string,
       variantId?: string | null,
-    ): number | null => {
-      if (!matVariants?.length) return null;
+    ): string => {
+      if (!matVariants?.length) return '—';
       const matched =
         (variantId ? matVariants.find((v) => v.id === variantId) : null) ??
         matVariants.find(
           (v) => v.color.trim().toLowerCase() === color.trim().toLowerCase(),
         );
-      if (!matched) return null;
-      if (matched.rollsCount != null) {
-        const n = Number(matched.rollsCount);
-        if (Number.isFinite(n)) return Math.max(0, Math.round(n * 1000) / 1000);
+      if (!matched) return '—';
+
+      const originalRolls = Array.isArray(matched.rolls)
+        ? matched.rolls
+            .map((r) => round3(Number(r)))
+            .filter((r) => Number.isFinite(r) && r > 0)
+        : [];
+
+      const rollsCount =
+        matched.rollsCount != null &&
+        Number.isFinite(Number(matched.rollsCount))
+          ? Math.max(0, round3(Number(matched.rollsCount)))
+          : originalRolls.length > 0
+            ? originalRolls.length
+            : null;
+
+      if (originalRolls.length > 0) {
+        const rollsList = originalRolls.map(fmtNum).join(' + ');
+        if (rollsCount != null && rollsCount !== originalRolls.length) {
+          return `${fmtNum(rollsCount)} (${rollsList})`;
+        }
+        return `${rollsList} (${originalRolls.length})`;
       }
-      if (Array.isArray(matched.rolls)) {
-        return matched.rolls.filter((r) => Number(r) > 0).length;
+
+      if (rollsCount != null) {
+        return fmtNum(rollsCount);
       }
-      return null;
+
+      return '—';
     };
 
     const [patternAttachments, sampleLinks] = await Promise.all([
@@ -1094,10 +1133,10 @@ export class OrderPdfService {
                   ${order.holds
                     .map(
                       (h) => `<tr>
-                        <td class="wrap-cell"><b>${esc(h.orderLine.color)}</b> · ${esc(h.orderLine.size)}</td>
+                        <td class="single-cell"><b>${esc(h.orderLine.color)}</b> · ${esc(h.orderLine.size)}</td>
                         <td class="num"><b>${h.quantity}</b></td>
-                        <td class="wrap-cell">${h.fromStage ? esc(STEP_LABELS[h.fromStage]) : '—'} ← ${esc(STEP_LABELS[h.stage])}</td>
-                        <td class="wrap-cell">${esc(h.reason)}</td>
+                        <td class="single-cell">${h.fromStage ? esc(STEP_LABELS[h.fromStage]) : '—'} ← ${esc(STEP_LABELS[h.stage])}</td>
+                        <td class="single-cell">${esc(h.reason)}</td>
                       </tr>`,
                     )
                     .join('')}
@@ -1108,11 +1147,6 @@ export class OrderPdfService {
         : '';
 
     const stepBlocks: LayoutBlock[] = order.steps.map((step, idx) => {
-      const isNotStarted = step.status === OrderStepStatus.NOT_STARTED;
-      const stepTitle = isNotStarted
-        ? STEP_LABELS[step.type]
-        : `${idx + 1}. ${STEP_LABELS[step.type]}`;
-      const progress = getStepProgress(step.type, step.status);
       const stageHolds = order.holds.filter((h) => h.stage === step.type);
       const hasNoteOrHolds =
         Boolean(step.note?.trim()) || stageHolds.length > 0;
@@ -1120,7 +1154,6 @@ export class OrderPdfService {
       let body = '';
       let emptyMessage: string | null = null;
       let preferHalf = false;
-      let keepHalfTogether = true;
 
       if (step.status === OrderStepStatus.SKIPPED) {
         emptyMessage = 'متجاوزة';
@@ -1144,17 +1177,20 @@ export class OrderPdfService {
 
             return {
               fullWidth: order.patterns.length === 1,
-              keepTogether: imgs.length <= 4,
               html: `<div class="subcard">
                 <div class="subcard-head">
                   <strong>نسخة #${p.versionNum}</strong>
-                  <span>${esc(p.designerName || '—')} · ${fmtDate(p.receivedAt, true)}</span>
+                  <span class="subcard-meta">${esc(p.designerName || '—')} · ${fmtDate(p.receivedAt, true)}</span>
                 </div>
-                <div class="meta-inline">
-                  ${p.stepDate ? `<span><b>التاريخ:</b> ${fmtDate(p.stepDate)}</span>` : ''}
-                  ${p.spreadingLocation ? `<span><b>المد:</b> ${esc(p.spreadingLocation)}</span>` : ''}
-                  ${p.spreadingDate ? `<span><b>تاريخ المد:</b> ${fmtDate(p.spreadingDate)}</span>` : ''}
-                </div>
+                ${
+                  p.stepDate || p.spreadingLocation || p.spreadingDate
+                    ? `<div class="meta-inline">
+                        ${p.stepDate ? `<span><b>التاريخ:</b> ${fmtDate(p.stepDate)}</span>` : ''}
+                        ${p.spreadingLocation ? `<span><b>المد:</b> ${esc(p.spreadingLocation)}</span>` : ''}
+                        ${p.spreadingDate ? `<span><b>تاريخ المد:</b> ${fmtDate(p.spreadingDate)}</span>` : ''}
+                      </div>`
+                    : ''
+                }
                 ${p.note ? `<div class="note-line"><b>ملاحظة:</b> ${esc(p.note)}</div>` : ''}
                 ${filesHtml ? `<div class="files-block">${filesHtml}</div>` : ''}
                 ${photoGridHtml(imgs)}
@@ -1170,13 +1206,26 @@ export class OrderPdfService {
           preferHalf = order.samples.length <= 2;
           const sampleCards: PairCard[] = order.samples.map((s) => {
             const imgs = samplePhotoMap.get(s.id) ?? [];
+            const sRec = s as typeof s & {
+              makerName?: string | null;
+              tailorName?: string | null;
+              workerName?: string | null;
+              assignedTo?: string | null;
+            };
+            const sampleWorker =
+              sRec.makerName?.trim() ||
+              sRec.tailorName?.trim() ||
+              sRec.workerName?.trim() ||
+              sRec.assignedTo?.trim() ||
+              s.createdBy?.fullName?.trim() ||
+              '';
+
             return {
               fullWidth: order.samples.length === 1,
-              keepTogether: imgs.length <= 4,
               html: `<div class="subcard">
                 <div class="subcard-head">
                   <strong>محاولة #${s.attemptNum} — ${esc(SAMPLE_STATUS_AR[s.status] ?? s.status)}</strong>
-                  <span>${fmtDate(s.createdAt)}</span>
+                  <span class="subcard-meta">${sampleWorker ? `${esc(sampleWorker)} · ` : ''}${fmtDate(s.createdAt)}</span>
                 </div>
                 ${s.note ? `<div class="note-line"><b>الفحص:</b> ${esc(s.note)}</div>` : ''}
                 ${s.decisionNote ? `<div class="note-line"><b>الزبون:</b> ${esc(s.decisionNote)}</div>` : ''}
@@ -1197,6 +1246,19 @@ export class OrderPdfService {
                 0,
               );
               const heroUri = materialFirstPhotoMap.get(f.id);
+
+              const matRolls = Array.isArray(f.material?.rolls)
+                ? (f.material.rolls as unknown[])
+                    .map((r) => round3(Number(r)))
+                    .filter((r) => Number.isFinite(r) && r > 0)
+                : [];
+              const hasVariantRolls = (f.material?.variants ?? []).some(
+                (v) => Array.isArray(v.rolls) && v.rolls.length > 0,
+              );
+              const matRollsHeader =
+                !hasVariantRolls && matRolls.length > 0
+                  ? ` · رولات: ${matRolls.map(fmtNum).join(' + ')}`
+                  : '';
 
               const groupedByColor = new Map<string, typeof f.breakdowns>();
               const sizeSet = new Set<string>();
@@ -1233,13 +1295,11 @@ export class OrderPdfService {
                         rowSum += q;
                       }
 
-                      const rollsLeft = getVariantRollsLeft(
+                      const rollsText = getVariantRollsDisplay(
                         f.material?.variants,
                         first.color,
                         first.materialVariantId,
                       );
-                      const rollsText =
-                        rollsLeft != null ? fmtNum(rollsLeft) : '—';
 
                       return `<tr${rowClass}>
                         <td class="color-cell"><b>${esc(first.color)}</b></td>
@@ -1280,13 +1340,11 @@ export class OrderPdfService {
                       const rowClass =
                         groupIdx % 2 === 0 ? ' class="color-group-alt"' : '';
                       const first = group[0];
-                      const rollsLeft = getVariantRollsLeft(
+                      const rollsText = getVariantRollsDisplay(
                         f.material?.variants,
                         first.color,
                         first.materialVariantId,
                       );
-                      const rollsText =
-                        rollsLeft != null ? `${fmtNum(rollsLeft)}` : '—';
 
                       return group
                         .map(
@@ -1329,16 +1387,14 @@ export class OrderPdfService {
               return {
                 sizeCount: sizes.length,
                 fullWidth: fabrics.length === 1 || sizes.length > 7,
-                keepTogether: groupedByColor.size <= 8,
-                html: `<div class="subcard ${groupedByColor.size > 8 ? 'subcard-flow' : ''}">
+                html: `<div class="subcard">
                   <div class="acc-head">
                     ${heroUri ? `<div class="acc-thumb"><img src="${heroUri}" alt="" /></div>` : ''}
                     <div class="acc-head-text">
                       <div class="subcard-head" style="margin-bottom:0;">
-                        <strong>${esc(f.material?.name ?? f.customName ?? 'قماش')}</strong>
+                        <strong>${esc(f.material?.name ?? f.customName ?? 'قماش')}${f.note ? ` <span class="note-inline">· ${esc(f.note)}</span>` : ''}${matRollsHeader ? `<span class="note-inline">${esc(matRollsHeader)}</span>` : ''}</strong>
                         <span class="acc-total"><b>${fmtNum(f.quantity)}</b> ${esc(f.unit)}</span>
                       </div>
-                      ${f.note ? `<div class="note-line" style="margin:1px 0 0;">${esc(f.note)}</div>` : ''}
                     </div>
                   </div>
                   ${tableHtml}
@@ -1348,7 +1404,6 @@ export class OrderPdfService {
 
           preferHalf =
             fabrics.length === 1 && (fabricCards[0]?.sizeCount ?? 0) <= 6;
-          keepHalfTogether = Boolean(fabricCards[0]?.keepTogether);
           body = renderPairGrid(fabricCards);
         }
       } else if (step.type === OrderStepType.ACCESSORIES) {
@@ -1359,28 +1414,72 @@ export class OrderPdfService {
               : 'لا توجد إكسسوارات مرتبطة';
         } else {
           const accessoryCards: PairCard[] = accessories.map((a) => {
-            const totalBd = a.breakdowns.reduce(
-              (sum, b) => sum + Number(b.quantity || 0),
-              0,
-            );
+            const accInMeters = isMeterUnit(a.unit);
             const thumbUri = materialFirstPhotoMap.get(a.id);
+
+            const breakdownRows = a.breakdowns.map((b) => {
+              const linkedColors = (
+                b.clothColors?.length
+                  ? b.clothColors
+                  : b.clothColor
+                    ? [b.clothColor]
+                    : []
+              )
+                .map((c) => c.trim())
+                .filter((c) => c && orderFabricColors.has(c.toLowerCase()));
+              const linkedLabel = linkedColors.length
+                ? linkedColors.join('، ')
+                : b.clothColor || 'غير مرتبط';
+
+              let displayQty = round3(Number(b.quantity || 0));
+              let displayUnit = a.unit;
+
+              if (accInMeters) {
+                const perPiece =
+                  b.qtyPerPiece != null ? Number(b.qtyPerPiece) : null;
+                if (perPiece != null && perPiece > 0) {
+                  displayQty = round3(Number(b.quantity || 0) / perPiece);
+                } else if (linkedColors.length > 0) {
+                  const linkedPieces = linkedColors.reduce(
+                    (sum, c) =>
+                      sum + (piecesByClothColor.get(c.toLowerCase()) ?? 0),
+                    0,
+                  );
+                  if (linkedPieces > 0) displayQty = round3(linkedPieces);
+                }
+                displayUnit = 'قطعة';
+              }
+
+              return {
+                color: b.color,
+                linkedLabel,
+                displayQty,
+                displayUnit,
+              };
+            });
+
+            const totalDisplayQty =
+              breakdownRows.length > 0
+                ? round3(
+                    breakdownRows.reduce((sum, r) => sum + r.displayQty, 0),
+                  )
+                : round3(Number(a.quantity || 0));
+            const totalDisplayUnit = accInMeters ? 'قطعة' : a.unit;
 
             return {
               fullWidth: accessories.length === 1,
-              keepTogether: a.breakdowns.length <= 10,
-              html: `<div class="subcard acc-card ${a.breakdowns.length > 10 ? 'subcard-flow' : ''}">
+              html: `<div class="subcard acc-card">
                 <div class="acc-head">
                   ${thumbUri ? `<div class="acc-thumb"><img src="${thumbUri}" alt="" /></div>` : ''}
                   <div class="acc-head-text">
                     <div class="subcard-head" style="margin-bottom:0;">
-                      <strong>${esc(a.material?.name ?? a.customName ?? 'إكسسوار')}</strong>
-                      <span class="acc-total"><b>${fmtNum(a.quantity)}</b> ${esc(a.unit)}</span>
+                      <strong>${esc(a.material?.name ?? a.customName ?? 'إكسسوار')}${a.note ? ` <span class="note-inline">· ${esc(a.note)}</span>` : ''}</strong>
+                      <span class="acc-total"><b>${fmtNum(totalDisplayQty)}</b> ${esc(totalDisplayUnit)}</span>
                     </div>
-                    ${a.note ? `<div class="note-line" style="margin:1px 0 0;">${esc(a.note)}</div>` : ''}
                   </div>
                 </div>
                 ${
-                  a.breakdowns.length
+                  breakdownRows.length
                     ? `<table class="compact-table">
                         <thead>
                           <tr>
@@ -1390,36 +1489,20 @@ export class OrderPdfService {
                           </tr>
                         </thead>
                         <tbody>
-                          ${a.breakdowns
-                            .map((b) => {
-                              const linkedColors = (
-                                b.clothColors?.length
-                                  ? b.clothColors
-                                  : b.clothColor
-                                    ? [b.clothColor]
-                                    : []
-                              )
-                                .map((c) => c.trim())
-                                .filter(
-                                  (c) =>
-                                    c && orderFabricColors.has(c.toLowerCase()),
-                                );
-                              const linkedLabel = linkedColors.length
-                                ? linkedColors.join('، ')
-                                : b.clothColor || 'غير مرتبط';
-
-                              return `<tr>
-                                  <td class="wrap-cell">${esc(b.color)}</td>
-                                  <td class="wrap-cell">${esc(linkedLabel)}</td>
-                                  <td class="num"><b>${fmtNum(b.quantity)}</b> ${esc(a.unit)}</td>
-                                </tr>`;
-                            })
+                          ${breakdownRows
+                            .map(
+                              (r) => `<tr>
+                                  <td class="single-cell">${esc(r.color)}</td>
+                                  <td class="single-cell">${esc(r.linkedLabel)}</td>
+                                  <td class="num"><b>${fmtNum(r.displayQty)}</b> ${esc(r.displayUnit)}</td>
+                                </tr>`,
+                            )
                             .join('')}
                         </tbody>
                         <tfoot>
                           <tr>
                             <td colspan="2">المجموع</td>
-                            <td class="num">${fmtNum(totalBd)} ${esc(a.unit)}</td>
+                            <td class="num">${fmtNum(totalDisplayQty)} ${esc(totalDisplayUnit)}</td>
                           </tr>
                         </tfoot>
                       </table>`
@@ -1430,7 +1513,6 @@ export class OrderPdfService {
           });
 
           preferHalf = accessories.length === 1 && !hasAccessoryPrepActivity;
-          keepHalfTogether = Boolean(accessoryCards[0]?.keepTogether);
 
           const accessoriesListHtml = accessories.length
             ? renderPairGrid(accessoryCards)
@@ -1447,8 +1529,7 @@ export class OrderPdfService {
             if (prepItems.length > 0) {
               prepCards.push({
                 fullWidth: prepBatches.length === 0,
-                keepTogether: prepItems.length <= 10,
-                html: `<div class="subcard ${prepItems.length > 10 ? 'subcard-flow' : ''}">
+                html: `<div class="subcard">
                   <div class="sub-heading" style="margin-top:0;">
                     <span>تجهيز الإكسسوارات</span>
                     <span class="inline-chips">
@@ -1473,10 +1554,7 @@ export class OrderPdfService {
                       ${prepItems
                         .map(
                           (it) => `<tr>
-                            <td class="wrap-cell">
-                              <b>${esc(it.accessoryName)}</b> · ${esc(it.accessoryColor)}${it.clothColor ? ` <span class="note-inline">(${esc(it.clothColor)})</span>` : ''}
-                              ${it.processes.length ? `<div class="cell-sub">${esc(it.processes.join('، '))}</div>` : ''}
-                            </td>
+                            <td class="single-cell"><b>${esc(it.accessoryName)}</b> · ${esc(it.accessoryColor)}${it.clothColor ? ` <span class="note-inline">(${esc(it.clothColor)})</span>` : ''}${it.processes.length ? ` <span class="cell-sub">· ${esc(it.processes.join('، '))}</span>` : ''}</td>
                             <td class="num">${fmtNum(it.neededQty)}</td>
                             <td class="num">${fmtNum(it.notSentQty)}</td>
                             <td class="num ${it.inPrepQty > 0 ? 'num-wn' : ''}">${fmtNum(it.inPrepQty)}</td>
@@ -1504,13 +1582,12 @@ export class OrderPdfService {
             if (prepBatches.length > 0) {
               prepCards.push({
                 fullWidth: prepItems.length === 0,
-                keepTogether: prepBatches.length <= 10,
-                html: `<div class="subcard ${prepBatches.length > 10 ? 'subcard-flow' : ''}">
+                html: `<div class="subcard">
                   <div class="sub-heading" style="margin-top:0;">دفعات المشاغل (${prepBatches.length})</div>
                   <table class="compact-table">
                     <thead>
                       <tr>
-                        <th>المشغل / العملية</th>
+                        <th>المشغل · العملية</th>
                         <th>البند</th>
                         <th class="num">مرسل</th>
                         <th class="num">جاهز</th>
@@ -1544,11 +1621,8 @@ export class OrderPdfService {
                             : b.accessoryColor;
 
                           return `<tr>
-                            <td class="wrap-cell">
-                              <b>${esc(b.workshop.name)}</b> · ${esc(b.processName)}
-                              ${b.note?.trim() ? `<div class="cell-sub">${esc(b.note.trim())}</div>` : ''}
-                            </td>
-                            <td class="wrap-cell">${esc(accName)} · ${esc(colorLabel)}</td>
+                            <td class="single-cell"><b>${esc(b.workshop.name)}</b> · ${esc(b.processName)}${b.note?.trim() ? ` <span class="cell-sub">· ${esc(b.note.trim())}</span>` : ''}</td>
+                            <td class="single-cell">${esc(accName)} · ${esc(colorLabel)}</td>
                             <td class="num">${fmtNum(sent)}</td>
                             <td class="num num-ok">${fmtNum(ready)}${fix > 0 ? `<span class="num-bad">/${fmtNum(fix)}ت</span>` : ''}</td>
                             <td class="num ${rem > 0 ? 'num-wn' : ''}">${fmtNum(rem)}</td>
@@ -1563,10 +1637,10 @@ export class OrderPdfService {
             }
 
             prepHtml = prepCards.length
-              ? `<div style="margin-top:5px;">${renderPairGrid(prepCards)}</div>`
+              ? `<div style="margin-top:4px;">${renderPairGrid(prepCards)}</div>`
               : '';
           } else if (allAccessories.length > 0) {
-            prepHtml = `<p class="empty" style="margin-top:4px;">لم يتم تسجيل عمليات تجهيز إكسسوار بعد.</p>`;
+            prepHtml = `<p class="empty" style="margin-top:3px;">لم يتم تسجيل عمليات تجهيز إكسسوار بعد.</p>`;
           }
 
           body = `${accessoriesListHtml}${prepHtml}`;
@@ -1583,9 +1657,6 @@ export class OrderPdfService {
             badTag: '!',
           }));
           preferHalf = true;
-          keepHalfTogether = mat.usedMatrix
-            ? mat.colorCount <= 10
-            : lineStats.length <= 12;
 
           if (mat.usedMatrix) {
             body = mat.html;
@@ -1605,7 +1676,7 @@ export class OrderPdfService {
                   ${lineStats
                     .map(
                       (l, i) => `<tr${lineRowCls[i]}>
-                        <td class="wrap-cell"><b>${esc(l.color)}</b> · ${esc(l.size)}</td>
+                        <td class="single-cell"><b>${esc(l.color)}</b> · ${esc(l.size)}</td>
                         <td class="num">${l.orderedQty}</td>
                         <td class="num num-ok">${l.cutQty}</td>
                         <td class="num ${l.remainingToCut > 0 ? 'num-wn' : ''}">${l.remainingToCut}</td>
@@ -1631,10 +1702,10 @@ export class OrderPdfService {
           emptyMessage = 'لا توجد دفعات مشاغل';
         } else {
           preferHalf = true;
-          keepHalfTogether = allBatches.length <= 10;
           body = `<table class="compact-table">
               <thead>
                 <tr>
+                  <th>التاريخ</th>
                   <th>المشغل · البند</th>
                   <th class="num">مرسل</th>
                   <th class="num">مستلم</th>
@@ -1648,10 +1719,8 @@ export class OrderPdfService {
                     const rec = b.receipts.reduce((s, r) => s + r.quantity, 0);
                     const rem = Math.max(0, b.sentQty - rec);
                     return `<tr>
-                      <td class="wrap-cell">
-                        <b>${esc(b.workshop.name)}</b> · ${esc(b.orderLine.color)} (${esc(b.orderLine.size)})
-                        ${b.note?.trim() ? `<div class="cell-sub">${esc(b.note.trim())}</div>` : ''}
-                      </td>
+                      <td class="num">${fmtDate(b.createdAt)}</td>
+                      <td class="single-cell"><b>${esc(b.workshop.name)}</b> · ${esc(b.orderLine.color)} (${esc(b.orderLine.size)})${b.note?.trim() ? ` <span class="cell-sub">· ${esc(b.note.trim())}</span>` : ''}</td>
                       <td class="num">${b.sentQty}</td>
                       <td class="num num-ok">${rec}</td>
                       <td class="num ${rem > 0 ? 'num-wn' : ''}">${rem}</td>
@@ -1662,7 +1731,7 @@ export class OrderPdfService {
               </tbody>
               <tfoot>
                 <tr>
-                  <td>الإجمالي</td>
+                  <td colspan="2">الإجمالي</td>
                   <td class="num">${totalWorkshopSent}</td>
                   <td class="num">${totalWorkshopRec}</td>
                   <td class="num">${Math.max(0, totalWorkshopSent - totalWorkshopRec)}</td>
@@ -1679,16 +1748,13 @@ export class OrderPdfService {
         const totalDone = isIron ? totalIroned : totalFitted;
         if (totalDone === 0) {
           emptyMessage = isIron
-            ? 'لم يتم تسجيل كوي بعد'
+            ? 'لم يتم تسجيل كوي و امبلاج بعد'
             : 'لم يتم تسجيل تركيب بعد';
         } else {
           const mat = renderProductionMatrix(lineStats, (l) => ({
             done: isIron ? l.ironedQty : l.fittedQty,
           }));
           preferHalf = true;
-          keepHalfTogether = mat.usedMatrix
-            ? mat.colorCount <= 10
-            : lineStats.length <= 12;
 
           if (mat.usedMatrix) {
             body = mat.html;
@@ -1699,7 +1765,7 @@ export class OrderPdfService {
                     <th>اللون · المقاس</th>
                     <th class="num">مطلوب</th>
                     <th class="num">مشغل</th>
-                    <th class="num">${isIron ? 'مكوي' : 'مركّب'}</th>
+                    <th class="num">${isIron ? 'كوي و امبلاج' : 'مركّب'}</th>
                     <th class="num">متبقي</th>
                   </tr>
                 </thead>
@@ -1711,7 +1777,7 @@ export class OrderPdfService {
                         ? l.remainingToIron
                         : l.remainingToFit;
                       return `<tr${lineRowCls[i]}>
-                        <td class="wrap-cell"><b>${esc(l.color)}</b> · ${esc(l.size)}</td>
+                        <td class="single-cell"><b>${esc(l.color)}</b> · ${esc(l.size)}</td>
                         <td class="num">${l.orderedQty}</td>
                         <td class="num">${l.workshopReceived}</td>
                         <td class="num num-ok">${doneVal}</td>
@@ -1742,9 +1808,6 @@ export class OrderPdfService {
             badTag: '-',
           }));
           preferHalf = true;
-          keepHalfTogether = mat.usedMatrix
-            ? mat.colorCount <= 10
-            : lineStats.length <= 12;
 
           if (mat.usedMatrix) {
             body = mat.html;
@@ -1764,7 +1827,7 @@ export class OrderPdfService {
                   ${lineStats
                     .map(
                       (l, i) => `<tr${lineRowCls[i]}>
-                        <td class="wrap-cell"><b>${esc(l.color)}</b> · ${esc(l.size)}</td>
+                        <td class="single-cell"><b>${esc(l.color)}</b> · ${esc(l.size)}</td>
                         <td class="num">${l.orderedQty}</td>
                         <td class="num num-ok">${l.qcPassed}</td>
                         ${showRej ? `<td class="num ${l.qcRejected > 0 ? 'num-bad' : ''}">${l.qcRejected}</td>` : ''}
@@ -1817,7 +1880,7 @@ export class OrderPdfService {
                     ${lineStats
                       .map(
                         (l, i) => `<tr${lineRowCls[i]}>
-                          <td class="wrap-cell"><b>${esc(l.color)}</b> · ${esc(l.size)}</td>
+                          <td class="single-cell"><b>${esc(l.color)}</b> · ${esc(l.size)}</td>
                           <td class="num">${l.orderedQty}</td>
                           <td class="num num-ok">${l.deliveredQty}</td>
                           <td class="num ${l.remainingToDeliver > 0 ? 'num-wn' : ''}">${l.remainingToDeliver}</td>
@@ -1839,9 +1902,6 @@ export class OrderPdfService {
 
             deliveryCards.push({
               fullWidth: !hasLogs,
-              keepTogether: mat.usedMatrix
-                ? mat.colorCount <= 10
-                : lineStats.length <= 12,
               html: hasLogs
                 ? `<div class="subcard"><div class="sub-heading" style="margin-top:0;">ملخص التسليم</div>${summaryHtml}</div>`
                 : summaryHtml,
@@ -1850,8 +1910,7 @@ export class OrderPdfService {
 
           if (order.deliveries.length > 0) {
             deliveryCards.push({
-              keepTogether: order.deliveries.length <= 10,
-              html: `<div class="subcard ${order.deliveries.length > 10 ? 'subcard-flow' : ''}">
+              html: `<div class="subcard">
                 <div class="sub-heading" style="margin-top:0;">سجل التسليمات (${order.deliveries.length})</div>
                 <table class="compact-table">
                   <thead>
@@ -1873,10 +1932,7 @@ export class OrderPdfService {
                           .join('، ');
                         return `<tr>
                           <td class="num">${fmtDate(d.createdAt)}</td>
-                          <td class="wrap-cell">
-                            ${itemsText}
-                            ${d.note?.trim() ? `<div class="cell-sub">${esc(d.note.trim())}</div>` : ''}
-                          </td>
+                          <td class="single-cell">${itemsText}${d.note?.trim() ? ` <span class="cell-sub">· ${esc(d.note.trim())}</span>` : ''}</td>
                         </tr>`;
                       })
                       .join('')}
@@ -1888,8 +1944,7 @@ export class OrderPdfService {
 
           if (order.returns.length > 0) {
             deliveryCards.push({
-              keepTogether: order.returns.length <= 10,
-              html: `<div class="subcard ${order.returns.length > 10 ? 'subcard-flow' : ''}">
+              html: `<div class="subcard">
                 <div class="sub-heading" style="margin-top:0;">سجل المرتجعات (${order.returns.length})</div>
                 <table class="compact-table">
                   <thead>
@@ -1909,10 +1964,7 @@ export class OrderPdfService {
                           .join('، ');
                         return `<tr>
                           <td class="num">${fmtDate(r.createdAt)}</td>
-                          <td class="wrap-cell">
-                            ${itemsText}
-                            ${r.reason?.trim() ? `<div class="cell-sub">${esc(r.reason.trim())}</div>` : ''}
-                          </td>
+                          <td class="single-cell">${itemsText}${r.reason?.trim() ? ` <span class="cell-sub">· ${esc(r.reason.trim())}</span>` : ''}</td>
                         </tr>`;
                       })
                       .join('')}
@@ -1923,7 +1975,6 @@ export class OrderPdfService {
           }
 
           preferHalf = !hasLogs;
-          keepHalfTogether = Boolean(deliveryCards[0]?.keepTogether);
           body =
             deliveryCards.length === 1 && preferHalf
               ? deliveryCards[0].html
@@ -1931,13 +1982,24 @@ export class OrderPdfService {
         }
       }
 
+      const effectiveStatus: OrderStepStatus =
+        emptyMessage && step.status === OrderStepStatus.IN_PROGRESS
+          ? OrderStepStatus.NOT_STARTED
+          : step.status;
+
+      const isNotStarted = effectiveStatus === OrderStepStatus.NOT_STARTED;
+      const stepTitle = isNotStarted
+        ? STEP_LABELS[step.type]
+        : `${idx + 1}. ${STEP_LABELS[step.type]}`;
+      const progress = getStepProgress(step.type, effectiveStatus);
+
       if (emptyMessage && !hasNoteOrHolds) {
         return {
           kind: 'compact',
           html: `<div class="compact-tile">
             <div class="compact-tile-top">
               <span class="compact-title">${esc(stepTitle)}</span>
-              <span class="pill ${statusPillClass(step.status)}">${esc(STATUS_LABELS[step.status])}</span>
+              <span class="pill ${statusPillClass(effectiveStatus)}">${esc(STATUS_LABELS[effectiveStatus])}</span>
             </div>
             ${!isNotStarted ? `<div class="compact-msg">${esc(emptyMessage)}</div>` : ''}
           </div>`,
@@ -1964,7 +2026,7 @@ export class OrderPdfService {
             <h2>${esc(stepTitle)}</h2>
             ${progress && !emptyMessage ? renderInlineProgress(progress) : ''}
           </div>
-          <span class="pill ${statusPillClass(step.status)}">${esc(STATUS_LABELS[step.status])}</span>
+          <span class="pill ${statusPillClass(effectiveStatus)}">${esc(STATUS_LABELS[effectiveStatus])}</span>
         </div>
         ${step.note?.trim() ? `<div class="step-note"><b>ملاحظة:</b> ${esc(step.note.trim())}</div>` : ''}
         ${stageHoldsHtml}
@@ -1973,7 +2035,6 @@ export class OrderPdfService {
 
       return {
         kind: preferHalf ? 'half' : 'full',
-        keepTogether: keepHalfTogether,
         html: sectionHtml,
       };
     });
@@ -1985,67 +2046,74 @@ export class OrderPdfService {
 <head>
   <meta charset="utf-8" />
   <style>
-    @page { size: A4; margin: 0; }
+    @page { size: A4; margin: 4mm 4mm 10mm 4mm; }
     * { box-sizing: border-box; }
     body {
       margin: 0;
       font-family: "Cairo", "Segoe UI", Tahoma, Arial, sans-serif;
       color: #0F1A2F;
       background: #FFF;
-      font-size: 12px;
-      line-height: 1.3;
+      font-size: 11.5px;
+      line-height: 1.25;
       direction: rtl;
     }
 
     /* Header */
     .header {
       border: 1px solid #CFDDF0;
-      border-top: 3px solid #1D4ED8;
-      border-radius: 6px;
-      padding: 5px 8px;
+      border-top: 2.5px solid #1D4ED8;
+      border-radius: 5px;
+      padding: 4px 7px;
       background: #F8F9FD;
-      margin-bottom: 5px;
+      margin-bottom: 4px;
       break-inside: avoid;
     }
     .header-top {
       display: flex;
       justify-content: space-between;
-      align-items: baseline;
+      align-items: center;
       gap: 6px;
-      margin-bottom: 4px;
+      margin-bottom: 3px;
+      flex-wrap: nowrap;
     }
     .header-title-row {
       display: flex;
       align-items: baseline;
-      gap: 6px;
-      flex-wrap: wrap;
+      gap: 5px;
+      flex-wrap: nowrap;
+      min-width: 0;
+      overflow: hidden;
     }
-    .order-num { font-size: 15.5px; font-weight: 800; color: #1D4ED8; margin: 0; }
-    .order-title { font-size: 13px; font-weight: 700; color: #0F1A2F; }
-    .export-date { font-size: 10.5px; color: #6B7A8F; white-space: nowrap; }
-    .info-grid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 5px; }
-    .info-box { background: #FFF; border: 1px solid #CFDDF0; border-radius: 4px; padding: 3px 6px; }
-    .info-label { font-size: 9.5px; color: #6B7A8F; display: block; line-height: 1.15; }
-    .info-val { font-size: 11.5px; font-weight: 700; }
+    .order-num { font-size: 14.5px; font-weight: 800; color: #1D4ED8; margin: 0; white-space: nowrap; flex-shrink: 0; }
+    .order-title { font-size: 12px; font-weight: 700; color: #0F1A2F; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .export-date { font-size: 10px; color: #6B7A8F; white-space: nowrap; flex-shrink: 0; }
+    .info-grid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 4px; }
+    .info-box { background: #FFF; border: 1px solid #CFDDF0; border-radius: 4px; padding: 2.5px 5px; min-width: 0; overflow: hidden; }
+    .info-label { font-size: 9px; color: #6B7A8F; display: block; line-height: 1.1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .info-val { font-size: 11px; font-weight: 700; display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .order-note {
-      margin-top: 4px;
-      padding: 3px 6px;
+      margin-top: 3px;
+      padding: 2px 6px;
       background: #FFF;
-      border-right: 3px solid #1D4ED8;
+      border-right: 2.5px solid #1D4ED8;
       border-radius: 3px;
       color: #4F6178;
-      font-size: 11px;
-      overflow-wrap: anywhere;
+      font-size: 10.5px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
     }
     .repeat-banner {
-      margin-top: 4px;
-      padding: 3px 6px;
+      margin-top: 3px;
+      padding: 2px 6px;
       background: #EEF4FF;
       border: 1px solid #C7D8FA;
       border-radius: 4px;
       color: #1D4ED8;
-      font-size: 11px;
-      break-inside: avoid;
+      font-size: 10.5px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
     }
     .repeat-note { color: #4F6178; font-weight: 400; }
 
@@ -2053,11 +2121,11 @@ export class OrderPdfService {
     .section {
       border: 1px solid #CFDDF0;
       border-radius: 5px;
-      margin-bottom: 5px;
+      margin-bottom: 4px;
     }
-    .pair-sections { margin-bottom: 5px; }
+    .pair-sections { margin-bottom: 4px; }
     .pair-sections .section { margin-bottom: 0; height: 100%; }
-    .single-section { margin-bottom: 5px; }
+    .single-section { margin-bottom: 4px; }
     .single-section .section { margin-bottom: 0; }
 
     .hold-section { border-color: #C81E1E; }
@@ -2066,44 +2134,50 @@ export class OrderPdfService {
       display: flex;
       justify-content: space-between;
       align-items: center;
-      gap: 5px;
-      padding: 3.5px 7px;
+      gap: 4px;
+      padding: 3px 6px;
       background: #DBEAFF;
       border-bottom: 1px solid #CFDDF0;
       border-radius: 4px 4px 0 0;
+      flex-wrap: nowrap;
       break-after: avoid;
       page-break-after: avoid;
     }
     .head-title-group {
       display: flex;
       align-items: center;
-      flex-wrap: wrap;
+      flex-wrap: nowrap;
       gap: 5px;
       min-width: 0;
+      overflow: hidden;
     }
-    .section-head h2 { margin: 0; font-size: 12.5px; font-weight: 800; white-space: nowrap; }
+    .section-head h2 { margin: 0; font-size: 12px; font-weight: 800; white-space: nowrap; flex-shrink: 0; }
 
     /* Inline Progress inside section-head */
     .head-progress {
       display: inline-flex;
       align-items: center;
       gap: 4px;
-      font-size: 10px;
+      font-size: 9.5px;
       color: #334155;
       background: rgba(255, 255, 255, 0.8);
       border: 1px solid #C7D8FA;
-      border-radius: 4px;
-      padding: 1px 5px;
+      border-radius: 3px;
+      padding: 0.5px 4px;
       font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
     }
-    .hp-text { color: #334155; }
+    .hp-text { color: #334155; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .hp-bar {
       display: inline-block;
-      width: 32px;
+      width: 28px;
       height: 4px;
       background: #DCE6F3;
       border-radius: 999px;
       overflow: hidden;
+      flex-shrink: 0;
     }
     .hp-fill {
       display: block;
@@ -2112,13 +2186,13 @@ export class OrderPdfService {
       border-radius: 999px;
     }
     .hp-fill.fill-ok { background: #0F9D58; }
-    .hp-pct { font-weight: 800; color: #1D4ED8; }
+    .hp-pct { font-weight: 800; color: #1D4ED8; flex-shrink: 0; }
 
     /* Up to 4-column mini-grid for unstarted / skipped steps */
     .compact-grid {
       display: grid;
-      gap: 5px;
-      margin-bottom: 5px;
+      gap: 4px;
+      margin-bottom: 4px;
       break-inside: avoid;
     }
     .compact-cols-1 { grid-template-columns: 1fr; }
@@ -2129,56 +2203,57 @@ export class OrderPdfService {
       border: 1px solid #DCE6F3;
       border-radius: 4px;
       background: #F8FAFD;
-      padding: 3.5px 6px;
+      padding: 3px 6px;
+      min-width: 0;
+      overflow: hidden;
     }
     .compact-tile-top {
       display: flex;
       justify-content: space-between;
       align-items: center;
       gap: 4px;
+      flex-wrap: nowrap;
     }
-    .compact-title { font-size: 11px; font-weight: 800; color: #1E293B; }
-    .compact-msg { font-size: 10px; color: #6B7A8F; margin-top: 1px; }
+    .compact-title { font-size: 10.5px; font-weight: 800; color: #1E293B; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .compact-msg { font-size: 9.5px; color: #6B7A8F; margin-top: 1px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
-    .section-body { padding: 4.5px 5.5px; }
-    .pill { padding: 1px 6px; border-radius: 999px; font-size: 9.5px; font-weight: 700; white-space: nowrap; }
+    .section-body { padding: 4px 5px; }
+    .pill { padding: 0.5px 6px; border-radius: 999px; font-size: 9px; font-weight: 700; white-space: nowrap; flex-shrink: 0; }
     .pill-ok { background: #E2F3EB; color: #0F9D58; }
     .pill-wn { background: #FFF1E3; color: #b55b00; }
     .pill-bad { background: #F8E4E4; color: #9F1D25; }
     .pill-muted { background: #FFF; color: #6B7A8F; border: 1px solid #CFDDF0; }
 
     .step-note {
-      margin: 3.5px 5.5px 0;
-      padding: 2.5px 6px;
+      margin: 3px 5px 0;
+      padding: 2px 6px;
       background: #F8F9FD;
       border-radius: 3px;
       color: #334155;
-      font-size: 10.5px;
-      overflow-wrap: anywhere;
+      font-size: 10px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
     }
     .rework-box {
-      margin: 3.5px 5.5px 0;
-      padding: 3px 6px;
+      margin: 3px 5px 0;
+      padding: 2.5px 6px;
       background: #F8E4E4;
       border-radius: 3px;
       color: #9F1D25;
-      font-size: 10.5px;
+      font-size: 10px;
       break-inside: avoid;
     }
-    .rework-line { overflow-wrap: anywhere; margin-bottom: 1.5px; }
+    .rework-line { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-bottom: 1px; }
     .rework-line:last-child { margin-bottom: 0; }
 
-    /* Rigid 2-column grid so paired items sit side-by-side */
+    /* Rigid 2-column grid so paired items sit side-by-side without leaving blank page gaps */
     .pair-grid {
       display: grid;
       grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-      gap: 5px;
+      gap: 4px;
       align-items: stretch;
-      margin-bottom: 5px;
-    }
-    .pair-grid.pair-keep {
-      break-inside: avoid;
-      page-break-inside: avoid;
+      margin-bottom: 4px;
     }
     .pair-grid:last-child { margin-bottom: 0; }
     .pair-cell {
@@ -2191,28 +2266,38 @@ export class OrderPdfService {
       flex: 1;
       margin-bottom: 0;
     }
-    .single-row { margin-bottom: 5px; }
+    .single-row { margin-bottom: 4px; }
     .single-row:last-child { margin-bottom: 0; }
     .single-row > .subcard { margin-bottom: 0; }
 
     .subcard {
       border: 1px solid #E2EAF5;
       border-radius: 4px;
-      padding: 4.5px 5.5px;
-      margin-bottom: 5px;
-      break-inside: avoid;
+      padding: 4px 5px;
+      margin-bottom: 4px;
     }
-    .subcard.subcard-flow { break-inside: auto; }
     .subcard:last-child { margin-bottom: 0; }
     .subcard-head {
       display: flex;
       justify-content: space-between;
       align-items: center;
-      flex-wrap: wrap;
+      flex-wrap: nowrap;
       gap: 4px;
-      margin-bottom: 2.5px;
-      font-size: 11.5px;
+      margin-bottom: 2px;
+      font-size: 11px;
       break-after: avoid;
+    }
+    .subcard-head strong {
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      min-width: 0;
+    }
+    .subcard-meta {
+      white-space: nowrap;
+      flex-shrink: 0;
+      font-size: 10px;
+      color: #4F6178;
     }
 
     /* Compact card header with inline thumbnail */
@@ -2221,11 +2306,11 @@ export class OrderPdfService {
       display: flex;
       gap: 5px;
       align-items: center;
-      margin-bottom: 3px;
+      margin-bottom: 2px;
     }
     .acc-thumb {
-      width: 34px;
-      height: 34px;
+      width: 30px;
+      height: 30px;
       flex-shrink: 0;
       border: 1px solid #CFDDF0;
       border-radius: 3px;
@@ -2233,42 +2318,50 @@ export class OrderPdfService {
     }
     .acc-thumb img { width: 100%; height: 100%; object-fit: cover; }
     .acc-head-text { flex: 1; min-width: 0; }
-    .acc-total { font-size: 10.5px; color: #1D4ED8; white-space: nowrap; }
+    .acc-total { font-size: 10px; color: #1D4ED8; white-space: nowrap; flex-shrink: 0; }
 
     .rolls-cell {
       vertical-align: middle;
       font-weight: 700;
       color: #1D4ED8;
+      white-space: nowrap;
     }
     .zero { color: #B0BDCE; }
-    .sub-ord { color: #7C8CA3; font-size: 9px; font-weight: 400; }
-    .bad-tag { color: #C81E1E; font-size: 9px; font-weight: 700; margin-right: 2px; }
+    .sub-ord { color: #7C8CA3; font-size: 8.5px; font-weight: 400; }
+    .bad-tag { color: #C81E1E; font-size: 8.5px; font-weight: 700; margin-right: 2px; }
 
     .meta-inline {
       display: flex;
-      flex-wrap: wrap;
+      flex-wrap: nowrap;
       gap: 6px;
-      font-size: 10.5px;
+      font-size: 10px;
       color: #4F6178;
       margin-bottom: 2px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
     }
     .note-line {
       color: #4F6178;
-      font-size: 10.5px;
-      margin-bottom: 2px;
-      overflow-wrap: anywhere;
+      font-size: 10px;
+      margin-bottom: 1.5px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
     }
-    .note-inline { color: #4F6178; font-size: 9.5px; }
+    .note-inline { color: #4F6178; font-size: 9.5px; font-weight: 400; }
     .files-block {
-      margin-top: 3px;
-      padding-top: 3px;
+      margin-top: 2px;
+      padding-top: 2px;
       border-top: 1px dashed #CFDDF0;
     }
     .file-line {
-      font-size: 10.5px;
+      font-size: 10px;
       color: #1D4ED8;
-      margin-bottom: 1.5px;
-      overflow-wrap: anywhere;
+      margin-bottom: 1px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
     }
     .file-line:last-child { margin-bottom: 0; }
 
@@ -2276,40 +2369,42 @@ export class OrderPdfService {
       display: flex;
       justify-content: space-between;
       align-items: center;
-      flex-wrap: wrap;
+      flex-wrap: nowrap;
       gap: 4px;
       font-weight: 800;
-      font-size: 11.5px;
+      font-size: 11px;
       color: #334155;
-      margin: 4px 0 3px;
+      margin: 3px 0 2px;
       break-after: avoid;
+      white-space: nowrap;
     }
-    .inline-chips { display: flex; flex-wrap: wrap; gap: 3px; }
+    .inline-chips { display: flex; flex-wrap: nowrap; gap: 3px; flex-shrink: 0; }
     .stat-chip {
-      font-size: 10px;
-      padding: 1px 5px;
+      font-size: 9.5px;
+      padding: 0.5px 4px;
       border-radius: 3px;
       background: #FFF;
       border: 1px solid #CFDDF0;
       color: #334155;
       font-variant-numeric: tabular-nums;
+      white-space: nowrap;
     }
     .stat-done { background: #E2F3EB; border-color: #B7E4CE; color: #0B6B3B; }
     .stat-rem { background: #FFF1E3; border-color: #F6D2AE; color: #9A4A00; }
     .stat-extra { background: #FFF; border-color: #D8E1EE; color: #4F6178; }
     .stat-bad { background: #F8E4E4; border-color: #E5B4B4; color: #9F1D25; }
 
-    .photo-grid { display: flex; flex-wrap: wrap; gap: 4px; margin: 3px 0 0; }
-    .photo-item { width: 46px; height: 38px; border: 1px solid #CFDDF0; border-radius: 3px; overflow: hidden; }
+    .photo-grid { display: flex; flex-wrap: nowrap; gap: 3px; margin: 2px 0 0; overflow: hidden; }
+    .photo-item { width: 42px; height: 34px; border: 1px solid #CFDDF0; border-radius: 3px; overflow: hidden; flex-shrink: 0; }
     .photo-item img { width: 100%; height: 100%; object-fit: cover; }
 
-    /* Tables */
+    /* Single-Line Tables */
     table {
       width: 100%;
       table-layout: auto;
       border-collapse: collapse;
       margin-top: 2px;
-      font-size: 10.5px;
+      font-size: 10px;
     }
     table.compact-table th,
     table.compact-table td {
@@ -2319,16 +2414,18 @@ export class OrderPdfService {
     tr { break-inside: avoid; page-break-inside: avoid; }
     th, td {
       border: 1px solid #CFDDF0;
-      padding: 2.5px 4.5px;
+      padding: 2px 4px;
       text-align: right;
-      vertical-align: top;
+      vertical-align: middle;
       white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
     }
     th {
       background: #F1F5FB;
       color: #334155;
       font-weight: 800;
-      font-size: 10px;
+      font-size: 9.5px;
     }
     tbody tr:nth-child(even) { background: #FAFBFD; }
     table.grouped-table tbody tr { background: #FFF; }
@@ -2342,29 +2439,29 @@ export class OrderPdfService {
     .num {
       text-align: center;
       font-variant-numeric: tabular-nums;
+      white-space: nowrap;
     }
     .num-ok { color: #0F9D58; font-weight: 700; }
     .num-wn { color: #b55b00; font-weight: 700; }
     .num-bad { color: #C81E1E; font-weight: 700; }
     .color-cell {
-      white-space: normal;
-      max-width: 85px;
-      overflow-wrap: anywhere;
-      word-break: break-word;
+      max-width: 90px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
     }
-    .wrap-cell {
-      white-space: normal;
-      line-height: 1.24;
-      overflow-wrap: anywhere;
-      word-break: break-word;
+    .single-cell {
+      max-width: 170px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
     }
     .cell-sub {
-      margin-top: 1.5px;
-      font-size: 9.5px;
+      font-size: 9px;
       color: #6B7A8F;
-      line-height: 1.2;
+      font-weight: 400;
     }
-    .empty { margin: 0; color: #6B7A8F; font-size: 10.5px; }
+    .empty { margin: 0; color: #6B7A8F; font-size: 10px; white-space: nowrap; }
   </style>
 </head>
 <body>
@@ -2405,11 +2502,11 @@ export class OrderPdfService {
         displayHeaderFooter: true,
         headerTemplate: '<div></div>',
         footerTemplate: `
-          <div style="width:100%;padding:0 5mm;font-family:'Cairo','Segoe UI',Tahoma,Arial,sans-serif;font-size:10px;color:#6B7A8F;display:flex;justify-content:space-between;align-items:center;" dir="rtl">
+          <div style="width:100%;padding:0 5mm;font-family:'Cairo','Segoe UI',Tahoma,Arial,sans-serif;font-size:9.5px;color:#6B7A8F;display:flex;justify-content:space-between;align-items:center;" dir="rtl">
             <span>طلب #${esc(order.orderNumber)} · موديل ${esc(modelCode)}${order.season?.trim() ? ` · ${esc(order.season.trim())}` : ''}</span>
             <span>صفحة <span class="pageNumber"></span> من <span class="totalPages"></span></span>
           </div>`,
-        margin: { top: '4mm', bottom: '9mm', left: '4mm', right: '4mm' },
+        margin: { top: '4mm', bottom: '10mm', left: '4mm', right: '4mm' },
       });
 
       const fileBaseName = this.toSafeFileName(

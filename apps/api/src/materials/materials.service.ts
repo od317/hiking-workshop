@@ -108,6 +108,7 @@ export class MaterialsService {
   private async syncOrderLinesFromFabrics(
     tx: Prisma.TransactionClient,
     orderId: string,
+    userId: string,
   ) {
     const fabrics = await tx.orderMaterial.findMany({
       where: { orderId, kind: MaterialKind.FABRIC, deletedAt: null },
@@ -147,7 +148,7 @@ export class MaterialsService {
 
     for (const line of desired.values()) {
       if (line.orderedQty <= 0) continue;
-      await tx.orderLine.upsert({
+      const upsertedLine = await tx.orderLine.upsert({
         where: {
           orderId_color_size: {
             orderId,
@@ -165,7 +166,25 @@ export class MaterialsService {
           orderedQty: line.orderedQty,
           version: { increment: 1 },
         },
+        include: {
+          cuttingRecords: { select: { quantity: true } },
+        },
       });
+
+      const currentCutQty = upsertedLine.cuttingRecords.reduce(
+        (sum, record) => sum + record.quantity,
+        0,
+      );
+      if (currentCutQty > line.orderedQty) {
+        await tx.cuttingRecord.create({
+          data: {
+            orderLineId: upsertedLine.id,
+            quantity: line.orderedQty - currentCutQty,
+            note: 'تعديل تلقائي بعد تخفيض كمية القماش',
+            createdById: userId,
+          },
+        });
+      }
     }
 
     const existingLines = await tx.orderLine.findMany({
@@ -2269,7 +2288,7 @@ export class MaterialsService {
 
       await this.recalculateOrderAccessories(tx, orderId);
       if (dto.kind === MaterialKind.FABRIC) {
-        await this.syncOrderLinesFromFabrics(tx, orderId);
+        await this.syncOrderLinesFromFabrics(tx, orderId, userId);
       }
 
       await this.syncMaterialStepStatus(
@@ -2771,7 +2790,7 @@ export class MaterialsService {
 
       await this.recalculateOrderAccessories(tx, orderId);
       if (existing.kind === MaterialKind.FABRIC && hasBreakdowns) {
-        await this.syncOrderLinesFromFabrics(tx, orderId);
+        await this.syncOrderLinesFromFabrics(tx, orderId, userId);
       }
 
       await this.syncMaterialStepStatus(
@@ -2910,7 +2929,7 @@ export class MaterialsService {
 
       await this.recalculateOrderAccessories(tx, orderId);
       if (existing.kind === MaterialKind.FABRIC) {
-        await this.syncOrderLinesFromFabrics(tx, orderId);
+        await this.syncOrderLinesFromFabrics(tx, orderId, userId);
       }
 
       await this.syncMaterialStepStatus(

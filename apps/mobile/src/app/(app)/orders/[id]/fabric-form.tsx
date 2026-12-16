@@ -706,17 +706,8 @@ export default function FabricFormScreen() {
           );
         }
 
-        const colorKey = cleanColor.toLowerCase();
-
         for (const s of validSizes) {
           const pieceQty = Number(s.quantity);
-          const cutQty =
-            cutMap.get(`${colorKey}|${s.size.trim().toLowerCase()}`) ?? 0;
-          if (pieceQty < cutQty) {
-            throw new Error(
-              `كمية المقاس ${s.size} للون ${cleanColor} لا يمكن أن تقل عن الكمية المقصوصة (${cutQty})`,
-            );
-          }
 
           const rawPerPiece = s.perPiece.trim() || d.defaultPerPiece.trim();
           const perPieceBase = toBaseUnit(rawPerPiece, d.consumptionUnit);
@@ -964,8 +955,7 @@ export default function FabricFormScreen() {
   const fabricUnit =
     selectedWarehouseFabric?.unit ?? targetMaterial?.unit ?? "متر";
   const stockIsInMeters = isMeterUnit(fabricUnit);
-  const activeUnitLabel =
-    activeDraft.consumptionUnit === "cm" ? "سم" : "متر";
+  const activeUnitLabel = activeDraft.consumptionUnit === "cm" ? "سم" : "متر";
 
   const activeVariant =
     selectedWarehouseFabric?.variants?.find(
@@ -982,6 +972,15 @@ export default function FabricFormScreen() {
   }, [isEdit, targetMaterial, activeDraft.materialVariantId]);
 
   const activeReservedBase = computeDraftReservedBase(activeDraft);
+  const hasReducedCutSizes = useMemo(() => {
+    const colorKey = activeDraft.color.trim().toLowerCase();
+    return activeDraft.sizes.some((s) => {
+      const qty = Number(s.quantity) || 0;
+      const cutQty =
+        cutMap.get(`${colorKey}|${s.size.trim().toLowerCase()}`) ?? 0;
+      return cutQty > 0 && qty > 0 && qty < cutQty;
+    });
+  }, [activeDraft.color, activeDraft.sizes, cutMap]);
   const effectiveAvailable =
     activeVariant && stockIsInMeters
       ? round3(activeVariant.currentStock + prevReservedForActiveVariant)
@@ -1577,7 +1576,7 @@ export default function FabricFormScreen() {
             <Text style={[styles.sizeHeaderCol, { flex: 1 }]}>
               لكل قطعة ({activeUnitLabel})
             </Text>
-            <View style={{ width: 28 }} />
+            <View style={{ width: 42 }} />
           </View>
 
           {activeDraft.sizes.map((item, idx) => {
@@ -1626,9 +1625,22 @@ export default function FabricFormScreen() {
                   textAlign="center"
                 />
 
-                <View style={{ width: 28, alignItems: "center" }}>
+                <View style={{ width: 42, alignItems: "center" }}>
                   {cutQty > 0 ? (
-                    <Text style={styles.cutText}>{cutQty}</Text>
+                    (() => {
+                      const entered = Number(item.quantity) || 0;
+                      const willReduce = entered > 0 && entered < cutQty;
+                      return (
+                        <Text
+                          style={[
+                            styles.cutText,
+                            willReduce && { color: colors.warning.title },
+                          ]}
+                        >
+                          {willReduce ? `${cutQty} ← ${entered}` : cutQty}
+                        </Text>
+                      );
+                    })()
                   ) : (
                     <Pressable
                       style={styles.removeCircleBtn}
@@ -1676,6 +1688,24 @@ export default function FabricFormScreen() {
                   دون خصم تلقائي من {fabricUnit}
                 </Text>
               ) : null}
+            </View>
+          ) : null}
+          {hasReducedCutSizes ? (
+            <View style={styles.shrinkagePillRow}>
+              <Ionicons
+                name="information-circle-outline"
+                size={15}
+                color={colors.warning.title}
+              />
+              <Text
+                style={[
+                  styles.shrinkagePillText,
+                  { color: colors.warning.title, flex: 1 },
+                ]}
+              >
+                تقليل الكمية عن المقصوص سيعدّل الكمية المقصوصة تلقائياً لتطابق
+                العدد الجديد.
+              </Text>
             </View>
           ) : null}
         </View>
