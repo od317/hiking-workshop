@@ -502,6 +502,7 @@ export interface OrderAccessoryPrepItem {
   clothColor: string | null;
   neededQty: number;
   qtyPerPiece: number | null;
+  note?: string | null;
   attachment: Attachment | null;
   notSentQty: number;
   inPrepQty: number;

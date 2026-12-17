@@ -616,6 +616,7 @@ export class OrderPdfService {
       accessoryColor: string;
       clothColor: string | null;
       neededQty: number;
+      note: string | null;
     };
 
     const prepSeedMap = new Map<string, PdfPrepSeed>();
@@ -633,6 +634,7 @@ export class OrderPdfService {
           accessoryColor: accColor,
           clothColor: null,
           neededQty: round3(Number(om.quantity || 0)),
+          note: om.note?.trim() || null,
         });
         continue;
       }
@@ -670,6 +672,7 @@ export class OrderPdfService {
                 accessoryColor: accColor,
                 clothColor: cleanCloth,
                 neededQty: needed,
+                note: om.note?.trim() || null,
               });
             }
           }
@@ -688,6 +691,7 @@ export class OrderPdfService {
               accessoryColor: accColor,
               clothColor: null,
               neededQty: needed,
+              note: om.note?.trim() || null,
             });
           }
         }
@@ -793,6 +797,13 @@ export class OrderPdfService {
       needsFixQty: round3(prepItems.reduce((s, i) => s + i.needsFixQty, 0)),
     };
 
+    const formatRollUnit = (unit?: string | null): string => {
+      const u = (unit ?? '').trim().toLowerCase();
+      if (u === 'كغ' || u === 'كيلو' || u === 'kg') return 'كيلو';
+      if (isMeterUnit(u)) return 'متر';
+      return (unit ?? '').trim();
+    };
+
     const getVariantRollsDisplay = (
       matVariants:
         | Array<{
@@ -800,10 +811,13 @@ export class OrderPdfService {
             color: string;
             rolls: unknown;
             rollsCount: unknown;
+            meters?: unknown;
+            weight?: unknown;
           }>
         | undefined,
       color: string,
       variantId?: string | null,
+      unit?: string | null,
     ): string => {
       if (!matVariants?.length) return '—';
       const matched =
@@ -813,6 +827,8 @@ export class OrderPdfService {
         );
       if (!matched) return '—';
 
+      const unitLabel = formatRollUnit(unit);
+      const unitSuffix = unitLabel ? ` ${unitLabel}` : '';
       const originalRolls = Array.isArray(matched.rolls)
         ? matched.rolls
             .map((r) => round3(Number(r)))
@@ -828,15 +844,23 @@ export class OrderPdfService {
             : null;
 
       if (originalRolls.length > 0) {
-        const rollsList = originalRolls.map(fmtNum).join(' + ');
+        const rollsList = originalRolls
+          .map((r) => `${fmtNum(r)}${unitSuffix}`)
+          .join(' + ');
         if (rollsCount != null && rollsCount !== originalRolls.length) {
-          return `${fmtNum(rollsCount)} (${rollsList})`;
+          return `${fmtNum(rollsCount)} رول (${rollsList})`;
         }
         return `${rollsList} (${originalRolls.length})`;
       }
 
+      if (matched.weight != null && Number(matched.weight) > 0) {
+        return `${fmtNum(matched.weight)} كيلو`;
+      }
+      if (matched.meters != null && Number(matched.meters) > 0) {
+        return `${fmtNum(matched.meters)} متر`;
+      }
       if (rollsCount != null) {
-        return fmtNum(rollsCount);
+        return `${fmtNum(rollsCount)} رول`;
       }
 
       return '—';
@@ -1206,26 +1230,16 @@ export class OrderPdfService {
           preferHalf = order.samples.length <= 2;
           const sampleCards: PairCard[] = order.samples.map((s) => {
             const imgs = samplePhotoMap.get(s.id) ?? [];
-            const sRec = s as typeof s & {
-              makerName?: string | null;
-              tailorName?: string | null;
-              workerName?: string | null;
-              assignedTo?: string | null;
-            };
             const sampleWorker =
-              sRec.makerName?.trim() ||
-              sRec.tailorName?.trim() ||
-              sRec.workerName?.trim() ||
-              sRec.assignedTo?.trim() ||
-              s.createdBy?.fullName?.trim() ||
-              '';
+              s.performedBy?.trim() || s.createdBy?.fullName?.trim() || '';
+            const sampleWhen = fmtDate(s.sampleDate ?? s.createdAt);
 
             return {
               fullWidth: order.samples.length === 1,
               html: `<div class="subcard">
                 <div class="subcard-head">
                   <strong>محاولة #${s.attemptNum} — ${esc(SAMPLE_STATUS_AR[s.status] ?? s.status)}</strong>
-                  <span class="subcard-meta">${sampleWorker ? `${esc(sampleWorker)} · ` : ''}${fmtDate(s.createdAt)}</span>
+                  <span class="subcard-meta">${sampleWorker ? `${esc(sampleWorker)} · ` : ''}${sampleWhen}</span>
                 </div>
                 ${s.note ? `<div class="note-line"><b>الفحص:</b> ${esc(s.note)}</div>` : ''}
                 ${s.decisionNote ? `<div class="note-line"><b>الزبون:</b> ${esc(s.decisionNote)}</div>` : ''}
@@ -1252,12 +1266,15 @@ export class OrderPdfService {
                     .map((r) => round3(Number(r)))
                     .filter((r) => Number.isFinite(r) && r > 0)
                 : [];
+              const fabricUnit = f.material?.unit ?? f.unit;
+              const rollUnitLabel = formatRollUnit(fabricUnit);
+              const rollUnitSuffix = rollUnitLabel ? ` ${rollUnitLabel}` : '';
               const hasVariantRolls = (f.material?.variants ?? []).some(
                 (v) => Array.isArray(v.rolls) && v.rolls.length > 0,
               );
               const matRollsHeader =
                 !hasVariantRolls && matRolls.length > 0
-                  ? ` · رولات: ${matRolls.map(fmtNum).join(' + ')}`
+                  ? ` · رولات: ${matRolls.map((r) => `${fmtNum(r)}${rollUnitSuffix}`).join(' + ')} (${matRolls.length})`
                   : '';
 
               const groupedByColor = new Map<string, typeof f.breakdowns>();
@@ -1291,6 +1308,7 @@ export class OrderPdfService {
                         const sz = (b.size ?? '').trim() || '—';
                         const q = Number(b.quantity || 0);
                         bySize.set(sz, (bySize.get(sz) ?? 0) + q);
+
                         colTotals.set(sz, (colTotals.get(sz) ?? 0) + q);
                         rowSum += q;
                       }
@@ -1299,6 +1317,7 @@ export class OrderPdfService {
                         f.material?.variants,
                         first.color,
                         first.materialVariantId,
+                        fabricUnit,
                       );
 
                       return `<tr${rowClass}>
@@ -1344,6 +1363,7 @@ export class OrderPdfService {
                         f.material?.variants,
                         first.color,
                         first.materialVariantId,
+                        fabricUnit,
                       );
 
                       return group
@@ -1473,9 +1493,10 @@ export class OrderPdfService {
                   ${thumbUri ? `<div class="acc-thumb"><img src="${thumbUri}" alt="" /></div>` : ''}
                   <div class="acc-head-text">
                     <div class="subcard-head" style="margin-bottom:0;">
-                      <strong>${esc(a.material?.name ?? a.customName ?? 'إكسسوار')}${a.note ? ` <span class="note-inline">· ${esc(a.note)}</span>` : ''}</strong>
+                      <strong>${esc(a.material?.name ?? a.customName ?? 'إكسسوار')}</strong>
                       <span class="acc-total"><b>${fmtNum(totalDisplayQty)}</b> ${esc(totalDisplayUnit)}</span>
                     </div>
+                    ${a.note?.trim() ? `<div class="note-line" style="margin:1px 0 0;"><b>ملاحظة:</b> ${esc(a.note.trim())}</div>` : ''}
                   </div>
                 </div>
                 ${
@@ -1554,7 +1575,7 @@ export class OrderPdfService {
                       ${prepItems
                         .map(
                           (it) => `<tr>
-                            <td class="single-cell"><b>${esc(it.accessoryName)}</b> · ${esc(it.accessoryColor)}${it.clothColor ? ` <span class="note-inline">(${esc(it.clothColor)})</span>` : ''}${it.processes.length ? ` <span class="cell-sub">· ${esc(it.processes.join('، '))}</span>` : ''}</td>
+                            <td class="single-cell"><b>${esc(it.accessoryName)}</b> · ${esc(it.accessoryColor)}${it.clothColor ? ` <span class="note-inline">(${esc(it.clothColor)})</span>` : ''}${it.processes.length ? ` <span class="cell-sub">· ${esc(it.processes.join('، '))}</span>` : ''}${it.note ? ` <span class="note-inline">· ${esc(it.note)}</span>` : ''}</td>
                             <td class="num">${fmtNum(it.neededQty)}</td>
                             <td class="num">${fmtNum(it.notSentQty)}</td>
                             <td class="num ${it.inPrepQty > 0 ? 'num-wn' : ''}">${fmtNum(it.inPrepQty)}</td>
@@ -1579,62 +1600,62 @@ export class OrderPdfService {
               });
             }
 
-            if (prepBatches.length > 0) {
-              prepCards.push({
-                fullWidth: prepItems.length === 0,
-                html: `<div class="subcard">
-                  <div class="sub-heading" style="margin-top:0;">دفعات المشاغل (${prepBatches.length})</div>
-                  <table class="compact-table">
-                    <thead>
-                      <tr>
-                        <th>المشغل · العملية</th>
-                        <th>البند</th>
-                        <th class="num">مرسل</th>
-                        <th class="num">جاهز</th>
-                        <th class="num">متبقي</th>
-                        <th class="num">أجر</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      ${prepBatches
-                        .map((b) => {
-                          const sent = round3(Number(b.sentQty || 0));
-                          const ready = round3(
-                            b.receipts.reduce(
-                              (s, r) => s + Number(r.readyQty || 0),
-                              0,
-                            ),
-                          );
-                          const fix = round3(
-                            b.receipts.reduce(
-                              (s, r) => s + Number(r.needsFixQty || 0),
-                              0,
-                            ),
-                          );
-                          const rem = Math.max(0, round3(sent - ready - fix));
-                          const accName =
-                            b.orderMaterial.material?.name ??
-                            b.orderMaterial.customName ??
-                            'إكسسوار';
-                          const colorLabel = b.clothColor
-                            ? `${b.accessoryColor} (${b.clothColor})`
-                            : b.accessoryColor;
+            // if (prepBatches.length > 0) {
+            //   prepCards.push({
+            //     fullWidth: prepItems.length === 0,
+            //     html: `<div class="subcard">
+            //       <div class="sub-heading" style="margin-top:0;">دفعات المشاغل (${prepBatches.length})</div>
+            //       <table class="compact-table">
+            //         <thead>
+            //           <tr>
+            //             <th>المشغل · العملية</th>
+            //             <th>البند</th>
+            //             <th class="num">مرسل</th>
+            //             <th class="num">جاهز</th>
+            //             <th class="num">متبقي</th>
+            //             <th class="num">أجر</th>
+            //           </tr>
+            //         </thead>
+            //         <tbody>
+            //           ${prepBatches
+            //             .map((b) => {
+            //               const sent = round3(Number(b.sentQty || 0));
+            //               const ready = round3(
+            //                 b.receipts.reduce(
+            //                   (s, r) => s + Number(r.readyQty || 0),
+            //                   0,
+            //                 ),
+            //               );
+            //               const fix = round3(
+            //                 b.receipts.reduce(
+            //                   (s, r) => s + Number(r.needsFixQty || 0),
+            //                   0,
+            //                 ),
+            //               );
+            //               const rem = Math.max(0, round3(sent - ready - fix));
+            //               const accName =
+            //                 b.orderMaterial.material?.name ??
+            //                 b.orderMaterial.customName ??
+            //                 'إكسسوار';
+            //               const colorLabel = b.clothColor
+            //                 ? `${b.accessoryColor} (${b.clothColor})`
+            //                 : b.accessoryColor;
 
-                          return `<tr>
-                            <td class="single-cell"><b>${esc(b.workshop.name)}</b> · ${esc(b.processName)}${b.note?.trim() ? ` <span class="cell-sub">· ${esc(b.note.trim())}</span>` : ''}</td>
-                            <td class="single-cell">${esc(accName)} · ${esc(colorLabel)}</td>
-                            <td class="num">${fmtNum(sent)}</td>
-                            <td class="num num-ok">${fmtNum(ready)}${fix > 0 ? `<span class="num-bad">/${fmtNum(fix)}ت</span>` : ''}</td>
-                            <td class="num ${rem > 0 ? 'num-wn' : ''}">${fmtNum(rem)}</td>
-                            <td class="num">${b.ratePerPieceMinor > 0 ? `${b.ratePerPieceMinor}` : '—'}</td>
-                          </tr>`;
-                        })
-                        .join('')}
-                    </tbody>
-                  </table>
-                </div>`,
-              });
-            }
+            //               return `<tr>
+            //                 <td class="single-cell"><b>${esc(b.workshop.name)}</b> · ${esc(b.processName)}${b.note?.trim() ? ` <span class="cell-sub">· ${esc(b.note.trim())}</span>` : ''}</td>
+            //                 <td class="single-cell">${esc(accName)} · ${esc(colorLabel)}</td>
+            //                 <td class="num">${fmtNum(sent)}</td>
+            //                 <td class="num num-ok">${fmtNum(ready)}${fix > 0 ? `<span class="num-bad">/${fmtNum(fix)}ت</span>` : ''}</td>
+            //                 <td class="num ${rem > 0 ? 'num-wn' : ''}">${fmtNum(rem)}</td>
+            //                 <td class="num">${b.ratePerPieceMinor > 0 ? `${b.ratePerPieceMinor}` : '—'}</td>
+            //               </tr>`;
+            //             })
+            //             .join('')}
+            //         </tbody>
+            //       </table>
+            //     </div>`,
+            //   });
+            // }
 
             prepHtml = prepCards.length
               ? `<div style="margin-top:4px;">${renderPairGrid(prepCards)}</div>`

@@ -23,7 +23,7 @@ import { colorDot } from "@/lib/color-dot";
 import { styles as s } from "@/styles/accessory-prep.styles";
 import { colors } from "@/styles/theme";
 
-type CardActionMode = "READY" | "SEND";
+type CardActionMode = "READY" | "SEND" | "EDIT";
 
 interface CardDraft {
   mode: CardActionMode;
@@ -34,6 +34,12 @@ interface CardDraft {
   workshopInput: string;
   ratePerPiece: string;
   note: string;
+  editInitialized?: boolean;
+  editNotSent: string;
+  editInPrep: string;
+  editReady: string;
+  editNeedsFix: string;
+  accessoryNote: string;
 }
 
 const EMPTY_DRAFT: CardDraft = {
@@ -45,6 +51,12 @@ const EMPTY_DRAFT: CardDraft = {
   workshopInput: "",
   ratePerPiece: "",
   note: "",
+  editInitialized: false,
+  editNotSent: "",
+  editInPrep: "",
+  editReady: "",
+  editNeedsFix: "",
+  accessoryNote: "",
 };
 
 const QUICK_PROCESSES = [
@@ -54,6 +66,8 @@ const QUICK_PROCESSES = [
   "تنظيف",
   "جاهز من المستودع",
 ];
+
+const round3 = (n: number) => Math.round(n * 1000) / 1000;
 
 function decimalOnly(v: string) {
   let out = "";
@@ -111,6 +125,7 @@ export function AccessoryPrepTab({ orderId }: { orderId: string }) {
 
   const invalidate = () => {
     qc.invalidateQueries({ queryKey: ["order-accessory-prep", orderId] });
+    qc.invalidateQueries({ queryKey: ["order-materials", orderId] });
     qc.invalidateQueries({ queryKey: ["workshops"] });
     qc.invalidateQueries({ queryKey: ["order", orderId] });
   };
@@ -207,6 +222,40 @@ export function AccessoryPrepTab({ orderId }: { orderId: string }) {
     onError: (err) =>
       notifyError(
         "تعذر الإرسال",
+        err instanceof ApiError ? err.message : "حدث خطأ",
+      ),
+  });
+
+  const setPrepStatus = useMutation({
+    mutationFn: (vars: {
+      cardKey: string;
+      item: OrderAccessoryPrepItem;
+      notSentQty: number;
+      inPrepQty: number;
+      readyQty: number;
+      needsFixQty: number;
+      note: string;
+    }) =>
+      apiFetch(`/orders/${orderId}/accessory-prep/set-status`, {
+        method: "POST",
+        body: {
+          orderMaterialId: vars.item.orderMaterialId,
+          accessoryColor: vars.item.accessoryColor,
+          clothColor: vars.item.clothColor ?? "",
+          notSentQty: vars.notSentQty,
+          inPrepQty: vars.inPrepQty,
+          readyQty: vars.readyQty,
+          needsFixQty: vars.needsFixQty,
+          note: vars.note,
+        },
+      }),
+    onSuccess: (_res, vars) => {
+      updateDraft(vars.cardKey, { editInitialized: false });
+      invalidate();
+    },
+    onError: (err) =>
+      notifyError(
+        "تعذر تعديل الحالة",
         err instanceof ApiError ? err.message : "حدث خطأ",
       ),
   });
@@ -341,6 +390,58 @@ export function AccessoryPrepTab({ orderId }: { orderId: string }) {
           !fixLimitExceeded &&
           !sendBatch.isPending;
 
+        const eNotSent = round3(Number(draft.editNotSent) || 0);
+        const eInPrep = round3(Number(draft.editInPrep) || 0);
+        const eReady = round3(Number(draft.editReady) || 0);
+        const eNeedsFix = round3(Number(draft.editNeedsFix) || 0);
+        const editSum = round3(
+          eNotSent + eInPrep + eReady + eNeedsFix,
+        );
+        const editSumMatches =
+          Math.abs(editSum - item.neededQty) <= 0.01;
+        const canSubmitEdit =
+          editSumMatches && !setPrepStatus.isPending;
+
+        const handleSelectMode = (mode: CardActionMode) => {
+          if (mode === "EDIT" && !draft.editInitialized) {
+            updateDraft(item.key, {
+              mode,
+              editInitialized: true,
+              editNotSent: String(item.notSentQty),
+              editInPrep: String(item.inPrepQty),
+              editReady: String(item.readyQty),
+              editNeedsFix: String(item.needsFixQty),
+              accessoryNote: item.note ?? "",
+            });
+          } else {
+            updateDraft(item.key, { mode });
+          }
+        };
+
+        const updateBalancedField = (
+          field: "editReady" | "editInPrep" | "editNeedsFix",
+          rawVal: string,
+        ) => {
+          const clean = decimalOnly(rawVal);
+          const num = Number(clean) || 0;
+          const nextReady =
+            field === "editReady" ? num : Number(draft.editReady) || 0;
+          const nextInPrep =
+            field === "editInPrep" ? num : Number(draft.editInPrep) || 0;
+          const nextNeedsFix =
+            field === "editNeedsFix" ? num : Number(draft.editNeedsFix) || 0;
+          const autoNotSent = Math.max(
+            0,
+            round3(
+              item.neededQty - nextReady - nextInPrep - nextNeedsFix,
+            ),
+          );
+          updateDraft(item.key, {
+            [field]: clean,
+            editNotSent: String(autoNotSent),
+          });
+        };
+
         return (
           <View key={item.key} style={s.card}>
             {/* Card Header */}
@@ -364,6 +465,11 @@ export function AccessoryPrepTab({ orderId }: { orderId: string }) {
                     لون الإكسسوار: {item.accessoryColor}
                     {item.clothColor ? ` • لقماش ${item.clothColor}` : ""}
                   </Text>
+                  {item.note ? (
+                    <Text style={s.cardSub} numberOfLines={2}>
+                      ملاحظة: {item.note}
+                    </Text>
+                  ) : null}
                 </View>
               </View>
 
@@ -408,13 +514,170 @@ export function AccessoryPrepTab({ orderId }: { orderId: string }) {
             {/* Action Mode Switcher (shared TabSwitcher) */}
             <TabSwitcher
               value={draft.mode}
-              onChange={(mode) => updateDraft(item.key, { mode })}
+              onChange={handleSelectMode}
               tabs={[
                 { key: "SEND", label: "إرسال للتجهيز (مشغل)" },
                 { key: "READY", label: "تسجيل جاهز مباشرة" },
+                { key: "EDIT", label: "تعديل الحالة" },
               ]}
             />
 
+            {draft.mode === "EDIT" ? (
+              <View style={s.formBox}>
+                <View style={s.chipWrap}>
+                  <Pressable
+                    style={s.chip}
+                    onPress={() =>
+                      updateDraft(item.key, {
+                        editNotSent: "0",
+                        editInPrep: "0",
+                        editReady: String(item.neededQty),
+                        editNeedsFix: "0",
+                      })
+                    }
+                  >
+                    <Text style={s.chipText}>الكل جاهز</Text>
+                  </Pressable>
+                  <Pressable
+                    style={s.chip}
+                    onPress={() =>
+                      updateDraft(item.key, {
+                        editNotSent: "0",
+                        editInPrep: String(item.neededQty),
+                        editReady: "0",
+                        editNeedsFix: "0",
+                      })
+                    }
+                  >
+                    <Text style={s.chipText}>الكل قيد التجهيز</Text>
+                  </Pressable>
+                  <Pressable
+                    style={s.chip}
+                    onPress={() =>
+                      updateDraft(item.key, {
+                        editNotSent: "0",
+                        editInPrep: "0",
+                        editReady: "0",
+                        editNeedsFix: String(item.neededQty),
+                      })
+                    }
+                  >
+                    <Text style={s.chipText}>الكل يحتاج تعديل</Text>
+                  </Pressable>
+                  <Pressable
+                    style={s.chip}
+                    onPress={() =>
+                      updateDraft(item.key, {
+                        editNotSent: String(item.neededQty),
+                        editInPrep: "0",
+                        editReady: "0",
+                        editNeedsFix: "0",
+                      })
+                    }
+                  >
+                    <Text style={s.chipText}>الكل لم يُرسل</Text>
+                  </Pressable>
+                </View>
+
+                <View style={s.fieldRow}>
+                  <View style={s.field}>
+                    <Text style={s.label}>جاهز ({item.unit})</Text>
+                    <TextInput
+                      style={[s.input, s.inputCenter]}
+                      value={draft.editReady}
+                      onChangeText={(v) => updateBalancedField("editReady", v)}
+                      keyboardType="decimal-pad"
+                      textAlign="center"
+                    />
+                  </View>
+                  <View style={s.field}>
+                    <Text style={s.label}>قيد التجهيز ({item.unit})</Text>
+                    <TextInput
+                      style={[s.input, s.inputCenter]}
+                      value={draft.editInPrep}
+                      onChangeText={(v) => updateBalancedField("editInPrep", v)}
+                      keyboardType="decimal-pad"
+                      textAlign="center"
+                    />
+                  </View>
+                </View>
+
+                <View style={s.fieldRow}>
+                  <View style={s.field}>
+                    <Text style={s.label}>يحتاج تعديل ({item.unit})</Text>
+                    <TextInput
+                      style={[s.input, s.inputCenter]}
+                      value={draft.editNeedsFix}
+                      onChangeText={(v) =>
+                        updateBalancedField("editNeedsFix", v)
+                      }
+                      keyboardType="decimal-pad"
+                      textAlign="center"
+                    />
+                  </View>
+                  <View style={s.field}>
+                    <Text style={s.label}>لم يُرسل ({item.unit})</Text>
+                    <TextInput
+                      style={[s.input, s.inputCenter]}
+                      value={draft.editNotSent}
+                      onChangeText={(v) =>
+                        updateDraft(item.key, { editNotSent: decimalOnly(v) })
+                      }
+                      keyboardType="decimal-pad"
+                      textAlign="center"
+                    />
+                  </View>
+                </View>
+
+                {!editSumMatches ? (
+                  <Text style={s.errorText}>
+                    المجموع الحالي ({editSum}) يجب أن يساوي المطلوب (
+                    {item.neededQty} {item.unit})
+                  </Text>
+                ) : null}
+
+                <View style={s.fieldBlock}>
+                  <Text style={s.label}>ملاحظة الإكسسوار (تظهر في التقرير)</Text>
+                  <TextInput
+                    style={s.input}
+                    placeholder="أضف ملاحظة خاصة بهذا الإكسسوار..."
+                    placeholderTextColor={colors.textMuted}
+                    value={draft.accessoryNote}
+                    onChangeText={(v) =>
+                      updateDraft(item.key, { accessoryNote: v })
+                    }
+                  />
+                </View>
+
+                <Pressable
+                  style={[s.primaryBtn, !canSubmitEdit && s.btnDisabled]}
+                  disabled={!canSubmitEdit}
+                  onPress={() =>
+                    setPrepStatus.mutate({
+                      cardKey: item.key,
+                      item,
+                      notSentQty: eNotSent,
+                      inPrepQty: eInPrep,
+                      readyQty: eReady,
+                      needsFixQty: eNeedsFix,
+                      note: draft.accessoryNote,
+                    })
+                  }
+                >
+                  <Ionicons
+                    name="save-outline"
+                    size={15}
+                    color={colors.onPrimary}
+                  />
+                  <Text style={s.primaryBtnText}>
+                    {setPrepStatus.isPending
+                      ? "جاري الحفظ..."
+                      : "حفظ الحالة والكميات"}
+                  </Text>
+                </Pressable>
+              </View>
+            ) : (
+              <>
             {/* Source Pool Switcher (only if needsFixQty > 0) */}
             {item.needsFixQty > 0 ? (
               <View style={s.chipWrap}>
@@ -679,6 +942,8 @@ export function AccessoryPrepTab({ orderId }: { orderId: string }) {
                 </Pressable>
               )}
             </View>
+              </>
+            )}
 
             {/* Sent Batches List + Receive Form */}
             {item.batches.length > 0 ? (

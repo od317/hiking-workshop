@@ -29,6 +29,7 @@ import {
 import { RecordAccessoryReadyDto } from './dto/record-accessory-ready.dto';
 import { CreateAccessoryPrepBatchDto } from './dto/create-accessory-prep-batch.dto';
 import { ReceiveAccessoryPrepBatchDto } from './dto/receive-accessory-prep-batch.dto';
+import { SetAccessoryPrepStatusDto } from './dto/set-accessory-prep-status.dto';
 
 @Injectable()
 export class MaterialsService {
@@ -958,6 +959,7 @@ export class MaterialsService {
       clothColor: string | null;
       neededQty: number;
       qtyPerPiece: number | null;
+      note: string | null;
       attachment: ReturnType<MaterialsService['withAttachmentUrl']>;
     };
 
@@ -978,6 +980,7 @@ export class MaterialsService {
           clothColor: null,
           neededQty: round3(Number(om.quantity)),
           qtyPerPiece: null,
+          note: om.note?.trim() || null,
           attachment: null,
         });
         continue;
@@ -1017,6 +1020,7 @@ export class MaterialsService {
                 clothColor: cleanCloth,
                 neededQty: neededForColor,
                 qtyPerPiece: perPiece,
+                note: om.note?.trim() || null,
                 attachment: this.withAttachmentUrl(b.attachment),
               });
             }
@@ -1037,6 +1041,7 @@ export class MaterialsService {
               clothColor: null,
               neededQty: needed,
               qtyPerPiece: perPiece,
+              note: om.note?.trim() || null,
               attachment: this.withAttachmentUrl(b.attachment),
             });
           }
@@ -1421,6 +1426,239 @@ export class MaterialsService {
 
       return receipt;
     });
+  }
+
+  async setAccessoryPrepStatus(
+    orderId: string,
+    dto: SetAccessoryPrepStatusDto,
+    userId: string,
+  ) {
+    const round3 = (n: number) => Math.round(n * 1000) / 1000;
+    const cleanAccColor = dto.accessoryColor.trim();
+    const cleanClothColor = dto.clothColor?.trim() ?? '';
+    const targetKey = this.prepKey(
+      dto.orderMaterialId,
+      cleanAccColor,
+      cleanClothColor,
+    );
+
+    const targetNotSent = round3(Math.max(0, Number(dto.notSentQty || 0)));
+    const targetInPrep = round3(Math.max(0, Number(dto.inPrepQty || 0)));
+    const targetReady = round3(Math.max(0, Number(dto.readyQty || 0)));
+    const targetNeedsFix = round3(
+      Math.max(0, Number(dto.needsFixQty || 0)),
+    );
+
+    return this.prisma.$transaction(async (tx) => {
+      const om = await tx.orderMaterial.findFirst({
+        where: { id: dto.orderMaterialId, orderId, deletedAt: null },
+        include: { breakdowns: true },
+      });
+      if (!om) {
+        throw new NotFoundException('الإكسسوار غير موجود في هذا الطلب');
+      }
+
+      if (dto.note !== undefined) {
+        await tx.orderMaterial.update({
+          where: { id: om.id },
+          data: {
+            note: dto.note.trim() || null,
+            version: { increment: 1 },
+          },
+        });
+      }
+
+      const fabrics = await tx.orderMaterial.findMany({
+        where: { orderId, kind: MaterialKind.FABRIC, deletedAt: null },
+        include: { breakdowns: { select: { color: true, quantity: true } } },
+      });
+      const piecesByClothColor = new Map<string, number>();
+      for (const fabric of fabrics) {
+        for (const breakdown of fabric.breakdowns) {
+          const key = breakdown.color.trim().toLowerCase();
+          piecesByClothColor.set(
+            key,
+            (piecesByClothColor.get(key) ?? 0) +
+              Number(breakdown.quantity || 0),
+          );
+        }
+      }
+
+      let neededQty = 0;
+      if (om.breakdowns.length === 0) {
+        neededQty = round3(Number(om.quantity || 0));
+      } else {
+        for (const breakdown of om.breakdowns) {
+          const accessoryColor = breakdown.color.trim();
+          const perPiece =
+            breakdown.qtyPerPiece != null
+              ? Number(breakdown.qtyPerPiece)
+              : null;
+          const linkedClothColors = breakdown.clothColors?.length
+            ? breakdown.clothColors
+            : breakdown.clothColor
+              ? [breakdown.clothColor]
+              : [];
+
+          if (linkedClothColors.length > 0) {
+            for (const clothColor of linkedClothColors) {
+              const cleanCloth = clothColor.trim();
+              if (
+                !cleanCloth ||
+                this.prepKey(om.id, accessoryColor, cleanCloth) !==
+                  targetKey
+              ) {
+                continue;
+              }
+              const clothPieces =
+                piecesByClothColor.get(cleanCloth.toLowerCase()) ?? 0;
+              neededQty = round3(
+                neededQty +
+                  (perPiece != null
+                    ? clothPieces * perPiece
+                    : Number(breakdown.quantity || 0) /
+                      linkedClothColors.length),
+              );
+            }
+          } else if (
+            this.prepKey(om.id, accessoryColor, '') === targetKey
+          ) {
+            neededQty = round3(
+              neededQty + Number(breakdown.quantity || 0),
+            );
+          }
+        }
+      }
+
+      const sumTarget = round3(
+        targetNotSent + targetInPrep + targetReady + targetNeedsFix,
+      );
+      if (Math.abs(sumTarget - neededQty) > 0.01) {
+        throw new BadRequestException(
+          `مجموع الكميات (${sumTarget}) يجب أن يساوي الكمية المطلوبة (${neededQty})`,
+        );
+      }
+
+      await tx.accessoryPrepRecord.deleteMany({
+        where: {
+          orderId,
+          orderMaterialId: om.id,
+          accessoryColor: cleanAccColor,
+          clothColor: cleanClothColor,
+        },
+      });
+
+      const matchingBatches = await tx.accessoryPrepBatch.findMany({
+        where: {
+          orderId,
+          orderMaterialId: om.id,
+          accessoryColor: cleanAccColor,
+          clothColor: cleanClothColor,
+        },
+        select: { id: true },
+      });
+      if (matchingBatches.length > 0) {
+        await tx.accessoryPrepReceipt.deleteMany({
+          where: {
+            batchId: { in: matchingBatches.map((batch) => batch.id) },
+          },
+        });
+        await tx.workshopLedgerEntry.updateMany({
+          where: {
+            accessoryPrepBatchId: {
+              in: matchingBatches.map((batch) => batch.id),
+            },
+          },
+          data: { accessoryPrepBatchId: null },
+        });
+        await tx.accessoryPrepBatch.deleteMany({
+          where: { id: { in: matchingBatches.map((batch) => batch.id) } },
+        });
+      }
+
+      if (targetReady > 0) {
+        await tx.accessoryPrepRecord.create({
+          data: {
+            orderId,
+            orderMaterialId: om.id,
+            accessoryColor: cleanAccColor,
+            clothColor: cleanClothColor,
+            sourcePool: AccessoryPrepSourcePool.NOT_SENT,
+            quantity: new Prisma.Decimal(targetReady),
+            processName: 'تعديل حالة',
+            note: dto.note?.trim() || null,
+            createdById: userId,
+          },
+        });
+      }
+
+      const ensureDefaultWorkshop = async () => {
+        const existing = await tx.workshop.findFirst({
+          where: { deletedAt: null },
+          orderBy: { createdAt: 'asc' },
+          select: { id: true },
+        });
+        if (existing) return existing.id;
+        const created = await tx.workshop.create({
+          data: {
+            name: 'تجهيز داخلي',
+            createdById: userId,
+          },
+          select: { id: true },
+        });
+        return created.id;
+      };
+
+      if (targetInPrep > 0) {
+        const workshopId = await ensureDefaultWorkshop();
+        await tx.accessoryPrepBatch.create({
+          data: {
+            orderId,
+            orderMaterialId: om.id,
+            accessoryColor: cleanAccColor,
+            clothColor: cleanClothColor,
+            workshopId,
+            processName: 'تعديل حالة',
+            sourcePool: AccessoryPrepSourcePool.NOT_SENT,
+            sentQty: new Prisma.Decimal(targetInPrep),
+            ratePerPieceMinor: 0,
+            note: dto.note?.trim() || null,
+            createdById: userId,
+          },
+        });
+      }
+
+      if (targetNeedsFix > 0) {
+        const workshopId = await ensureDefaultWorkshop();
+        const batch = await tx.accessoryPrepBatch.create({
+          data: {
+            orderId,
+            orderMaterialId: om.id,
+            accessoryColor: cleanAccColor,
+            clothColor: cleanClothColor,
+            workshopId,
+            processName: 'تعديل حالة',
+            sourcePool: AccessoryPrepSourcePool.NEEDS_FIX,
+            sentQty: new Prisma.Decimal(targetNeedsFix),
+            ratePerPieceMinor: 0,
+            note: dto.note?.trim() || null,
+            createdById: userId,
+          },
+          select: { id: true },
+        });
+        await tx.accessoryPrepReceipt.create({
+          data: {
+            batchId: batch.id,
+            readyQty: new Prisma.Decimal(0),
+            needsFixQty: new Prisma.Decimal(targetNeedsFix),
+            note: dto.note?.trim() || 'تعديل حالة',
+            createdById: userId,
+          },
+        });
+      }
+    });
+
+    return this.getOrderAccessoryPrep(orderId);
   }
 
   private async syncMaterialStepStatus(

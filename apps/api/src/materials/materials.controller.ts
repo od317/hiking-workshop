@@ -24,6 +24,7 @@ import { CreateMaterialAdjustmentDto } from './dto/create-adjustment.dto';
 import { RecordAccessoryReadyDto } from './dto/record-accessory-ready.dto';
 import { CreateAccessoryPrepBatchDto } from './dto/create-accessory-prep-batch.dto';
 import { ReceiveAccessoryPrepBatchDto } from './dto/receive-accessory-prep-batch.dto';
+import { SetAccessoryPrepStatusDto } from './dto/set-accessory-prep-status.dto';
 
 @Controller()
 export class MaterialsController {
@@ -189,5 +190,14 @@ export class MaterialsController {
     @Req() req: { user: { id: string } },
   ) {
     return this.materials.receiveAccessoryPrepBatch(batchId, dto, req.user.id);
+  }
+
+  @Post('orders/:orderId/accessory-prep/set-status')
+  setAccessoryPrepStatus(
+    @Param('orderId', ParseUUIDPipe) orderId: string,
+    @Body() dto: SetAccessoryPrepStatusDto,
+    @Req() req: { user: { id: string } },
+  ) {
+    return this.materials.setAccessoryPrepStatus(orderId, dto, req.user.id);
   }
 }
