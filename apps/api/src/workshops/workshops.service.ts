@@ -27,6 +27,64 @@ import { syncStepCompletion } from '../orders/order-step-auto-complete';
 export class WorkshopsService {
   constructor(private readonly prisma: PrismaService) {}
 
+  private round3(n: number): number {
+    return Math.round(n * 1000) / 1000;
+  }
+
+  private buildActiveSteps(
+    batches: Array<{ section: WorkshopSection; remainingQty: number }>,
+    prepBatches: Array<{ processName: string; remainingQty: number }>,
+  ) {
+    const map = new Map<
+      string,
+      { key: string; label: string; remainingQty: number; batchCount: number }
+    >();
+
+    const add = (key: string, label: string, qty: number) => {
+      if (qty <= 0) return;
+      const prev = map.get(key);
+      if (prev) {
+        prev.remainingQty = this.round3(prev.remainingQty + qty);
+        prev.batchCount += 1;
+      } else {
+        map.set(key, {
+          key,
+          label,
+          remainingQty: this.round3(qty),
+          batchCount: 1,
+        });
+      }
+    };
+
+    for (const b of batches) {
+      if (b.remainingQty <= 0) continue;
+      if (b.section === WorkshopSection.BUTTONHOLES) {
+        add('BUTTONHOLES', 'عراوي', b.remainingQty);
+      } else {
+        add('SEWING', 'خياطة وتجميع', b.remainingQty);
+      }
+    }
+
+    for (const pb of prepBatches) {
+      if (pb.remainingQty <= 0) continue;
+      const proc = pb.processName?.trim() || '';
+      const key = `ACCESSORY_PREP:${proc.toLowerCase()}`;
+      const label = proc ? `تجهيز إكسسوار · ${proc}` : 'تجهيز إكسسوار';
+      add(key, label, pb.remainingQty);
+    }
+
+    const activeSteps = [...map.values()];
+    const activeBatchesCount = activeSteps.reduce(
+      (sum, st) => sum + st.batchCount,
+      0,
+    );
+    const activeRemainingQty = this.round3(
+      activeSteps.reduce((sum, st) => sum + st.remainingQty, 0),
+    );
+
+    return { activeSteps, activeBatchesCount, activeRemainingQty };
+  }
+
   create(dto: CreateWorkshopDto, userId: string) {
     return this.prisma.workshop.create({
       data: {
@@ -122,19 +180,86 @@ export class WorkshopsService {
 
     if (workshops.length === 0) return [];
 
-    const sums = await this.prisma.workshopLedgerEntry.groupBy({
-      by: ['workshopId'],
-      where: { workshopId: { in: workshops.map((w) => w.id) } },
-      _sum: { amountMinor: true },
-    });
+    const workshopIds = workshops.map((w) => w.id);
+
+    const [sums, workshopBatches, prepBatches] = await Promise.all([
+      this.prisma.workshopLedgerEntry.groupBy({
+        by: ['workshopId'],
+        where: { workshopId: { in: workshopIds } },
+        _sum: { amountMinor: true },
+      }),
+      this.prisma.workshopBatch.findMany({
+        where: {
+          workshopId: { in: workshopIds },
+          order: { deletedAt: null },
+        },
+        select: {
+          workshopId: true,
+          section: true,
+          sentQty: true,
+          receipts: { select: { quantity: true } },
+        },
+      }),
+      this.prisma.accessoryPrepBatch.findMany({
+        where: {
+          workshopId: { in: workshopIds },
+          order: { deletedAt: null },
+          orderMaterial: { deletedAt: null },
+        },
+        select: {
+          workshopId: true,
+          processName: true,
+          sentQty: true,
+          receipts: { select: { readyQty: true, needsFixQty: true } },
+        },
+      }),
+    ]);
+
     const balanceMap = new Map(
       sums.map((s) => [s.workshopId, s._sum.amountMinor ?? 0]),
     );
 
-    return workshops.map((w) => ({
-      ...w,
-      balanceMinor: balanceMap.get(w.id) ?? 0,
-    }));
+    const batchesByWorkshop = new Map<
+      string,
+      Array<{ section: WorkshopSection; remainingQty: number }>
+    >();
+    for (const b of workshopBatches) {
+      const received = b.receipts.reduce((s, r) => s + r.quantity, 0);
+      const remainingQty = Math.max(0, b.sentQty - received);
+      const list = batchesByWorkshop.get(b.workshopId) ?? [];
+      list.push({ section: b.section, remainingQty });
+      batchesByWorkshop.set(b.workshopId, list);
+    }
+
+    const prepByWorkshop = new Map<
+      string,
+      Array<{ processName: string; remainingQty: number }>
+    >();
+    for (const pb of prepBatches) {
+      const sent = this.round3(Number(pb.sentQty || 0));
+      const rec = this.round3(
+        pb.receipts.reduce(
+          (s, r) => s + Number(r.readyQty || 0) + Number(r.needsFixQty || 0),
+          0,
+        ),
+      );
+      const remainingQty = Math.max(0, this.round3(sent - rec));
+      const list = prepByWorkshop.get(pb.workshopId) ?? [];
+      list.push({ processName: pb.processName, remainingQty });
+      prepByWorkshop.set(pb.workshopId, list);
+    }
+
+    return workshops.map((w) => {
+      const stepSummary = this.buildActiveSteps(
+        batchesByWorkshop.get(w.id) ?? [],
+        prepByWorkshop.get(w.id) ?? [],
+      );
+      return {
+        ...w,
+        balanceMinor: balanceMap.get(w.id) ?? 0,
+        ...stepSummary,
+      };
+    });
   }
 
   async findOne(id: string) {
@@ -143,11 +268,30 @@ export class WorkshopsService {
       include: {
         ledgerEntries: { orderBy: { createdAt: 'desc' }, take: 50 },
         batches: {
+          where: { order: { deletedAt: null } },
           orderBy: { createdAt: 'desc' },
           include: {
             order: { select: { id: true, orderNumber: true, title: true } },
             orderLine: { select: { id: true, color: true, size: true } },
-            receipts: true,
+            receipts: { orderBy: { createdAt: 'desc' } },
+          },
+        },
+        accessoryPrepBatches: {
+          where: {
+            order: { deletedAt: null },
+            orderMaterial: { deletedAt: null },
+          },
+          orderBy: { createdAt: 'desc' },
+          include: {
+            order: { select: { id: true, orderNumber: true, title: true } },
+            orderMaterial: {
+              select: {
+                customName: true,
+                unit: true,
+                material: { select: { name: true } },
+              },
+            },
+            receipts: { orderBy: { createdAt: 'desc' } },
           },
         },
       },
@@ -159,17 +303,68 @@ export class WorkshopsService {
       _sum: { amountMinor: true },
     });
 
+    const formattedBatches = workshop.batches.map((b) => {
+      const receivedQty = b.receipts.reduce((sum, r) => sum + r.quantity, 0);
+      return {
+        ...b,
+        receivedQty,
+        remainingQty: Math.max(0, b.sentQty - receivedQty),
+      };
+    });
+
+    const formattedPrepBatches = workshop.accessoryPrepBatches.map((pb) => {
+      const sentQty = this.round3(Number(pb.sentQty || 0));
+      const receivedReadyQty = this.round3(
+        pb.receipts.reduce((s, r) => s + Number(r.readyQty || 0), 0),
+      );
+      const receivedNeedsFixQty = this.round3(
+        pb.receipts.reduce((s, r) => s + Number(r.needsFixQty || 0), 0),
+      );
+      const receivedQty = this.round3(receivedReadyQty + receivedNeedsFixQty);
+      const remainingQty = Math.max(0, this.round3(sentQty - receivedQty));
+
+      return {
+        id: pb.id,
+        orderId: pb.orderId,
+        orderMaterialId: pb.orderMaterialId,
+        accessoryName:
+          pb.orderMaterial.material?.name ??
+          pb.orderMaterial.customName ??
+          'إكسسوار',
+        accessoryColor: pb.accessoryColor,
+        clothColor: pb.clothColor || null,
+        unit: pb.orderMaterial.unit,
+        processName: pb.processName,
+        sentQty,
+        receivedReadyQty,
+        receivedNeedsFixQty,
+        receivedQty,
+        remainingQty,
+        ratePerPieceMinor: pb.ratePerPieceMinor,
+        note: pb.note ?? null,
+        createdAt: pb.createdAt,
+        order: pb.order,
+        receipts: pb.receipts.map((r) => ({
+          id: r.id,
+          readyQty: this.round3(Number(r.readyQty || 0)),
+          needsFixQty: this.round3(Number(r.needsFixQty || 0)),
+          note: r.note ?? null,
+          createdAt: r.createdAt,
+        })),
+      };
+    });
+
+    const stepSummary = this.buildActiveSteps(
+      formattedBatches,
+      formattedPrepBatches,
+    );
+
     return {
       ...workshop,
       balanceMinor: agg._sum.amountMinor ?? 0,
-      batches: workshop.batches.map((b) => {
-        const receivedQty = b.receipts.reduce((sum, r) => sum + r.quantity, 0);
-        return {
-          ...b,
-          receivedQty,
-          remainingQty: Math.max(0, b.sentQty - receivedQty),
-        };
-      }),
+      ...stepSummary,
+      batches: formattedBatches,
+      accessoryPrepBatches: formattedPrepBatches,
     };
   }
 

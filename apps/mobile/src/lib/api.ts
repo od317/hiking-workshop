@@ -165,6 +165,13 @@ export interface ProductionBoard {
   openHolds: ProductionHold[];
 }
 
+export interface WorkshopActiveStep {
+  key: string;
+  label: string;
+  remainingQty: number;
+  batchCount: number;
+}
+
 export interface Workshop {
   id: string;
   name: string;
@@ -172,6 +179,9 @@ export interface Workshop {
   address?: string | null;
   note?: string | null;
   balanceMinor: number;
+  activeSteps?: WorkshopActiveStep[];
+  activeBatchesCount?: number;
+  activeRemainingQty?: number;
 }
 
 export interface WorkshopBatch {
@@ -192,6 +202,66 @@ export interface WorkshopBatch {
     note?: string | null;
     createdAt: string;
   }>;
+}
+
+
+
+export interface WorkshopLedgerEntry {
+  id: string;
+  workshopId: string;
+  type: "CHARGE" | "PAYMENT" | "ADJUST";
+  amountMinor: number;
+  batchId?: string | null;
+  accessoryPrepBatchId?: string | null;
+  note?: string | null;
+  createdAt: string;
+}
+
+export interface WorkshopDetailBatch extends WorkshopBatch {
+  section?: WorkshopSection;
+  createdAt: string;
+  order: {
+    id: string;
+    orderNumber: string;
+    title?: string | null;
+  };
+}
+
+export interface WorkshopDetailAccessoryBatch {
+  id: string;
+  orderId: string;
+  orderMaterialId: string;
+  accessoryName: string;
+  accessoryColor: string;
+  clothColor: string | null;
+  unit: string;
+  processName: string;
+  sentQty: number;
+  receivedReadyQty: number;
+  receivedNeedsFixQty: number;
+  receivedQty: number;
+  remainingQty: number;
+  ratePerPieceMinor: number;
+  note?: string | null;
+  createdAt: string;
+  order: {
+    id: string;
+    orderNumber: string;
+    title?: string | null;
+  };
+  receipts: Array<{
+    id: string;
+    readyQty: number;
+    needsFixQty: number;
+    note?: string | null;
+    createdAt: string;
+  }>;
+}
+
+export interface WorkshopDetail extends Workshop {
+  ledgerEntries: WorkshopLedgerEntry[];
+  batches: WorkshopDetailBatch[];
+  accessoryPrepBatches?: WorkshopDetailAccessoryBatch[];
 }
 
 export interface FulfillmentLine {

@@ -1,0 +1,725 @@
+import { Platform, StyleSheet } from "react-native";
+
+import { fonts, rtl } from "@/styles/theme";
+
+const cardShadow = Platform.select({
+  ios: {
+    shadowColor: "#3A302A",
+    shadowOpacity: 0.04,
+    shadowRadius: 12,
+    shadowOffset: { width: 0, height: 2 },
+  },
+  default: { elevation: 2 },
+});
+
+export const styles = StyleSheet.create({
+  container: {
+    flex: 1,
+    backgroundColor: "#F7F9FC",
+  },
+
+  // ── Top Header Bar ────────────────────────────────────────
+  header: {
+    backgroundColor: "#F7F9FC",
+    paddingHorizontal: 16,
+    paddingBottom: 10,
+    borderBottomWidth: 1,
+    borderBottomColor: "#E3E8EF",
+    flexDirection: rtl.row,
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 8,
+  },
+  headerRight: {
+    flex: 1,
+    minWidth: 0,
+    flexDirection: rtl.row,
+    alignItems: "center",
+    gap: 8,
+  },
+  backBtn: {
+    width: 32,
+    height: 32,
+    borderRadius: 8,
+    backgroundColor: "#F1F5F9",
+    borderWidth: 1,
+    borderColor: "#E3E8EF",
+    alignItems: "center",
+    justifyContent: "center",
+    flexShrink: 0,
+  },
+  screenTitle: {
+    flexShrink: 1,
+    fontFamily: fonts.bold,
+    fontSize: 15,
+    lineHeight: 22,
+    color: "#334155",
+    writingDirection: "rtl",
+  },
+  addBtn: {
+    minWidth: 88,
+    minHeight: 32,
+    paddingVertical: 5,
+    paddingHorizontal: 12,
+    borderRadius: 6,
+    backgroundColor: "#1D4ED8",
+    flexDirection: rtl.row,
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 4,
+    flexShrink: 0,
+    ...Platform.select({
+      ios: {
+        shadowColor: "#000000",
+        shadowOpacity: 0.05,
+        shadowRadius: 2,
+        shadowOffset: { width: 0, height: 1 },
+      },
+      default: { elevation: 1 },
+    }),
+  },
+  addBtnText: {
+    fontFamily: fonts.bold,
+    fontSize: 9,
+    lineHeight: 17,
+    color: "#FFFFFF",
+  },
+
+  // ── Switcher & Search ─────────────────────────────────────
+  controlsWrap: {
+    paddingHorizontal: 16,
+    paddingTop: 10,
+    paddingBottom: 6,
+    gap: 10,
+  },
+  searchWrap: {
+    minHeight: 44,
+    borderRadius: 10,
+    backgroundColor: "#DBEAFE",
+    borderWidth: 1,
+    borderColor: "rgba(52, 125, 181, 0.1)",
+    paddingHorizontal: 12,
+    flexDirection: rtl.row,
+    alignItems: "center",
+    gap: 8,
+  },
+  searchInput: {
+    flex: 1,
+    minWidth: 0,
+    paddingVertical: 8,
+    minHeight: 40,
+    fontFamily: fonts.regular,
+    fontSize: 12,
+    color: "#3A302A",
+    textAlign: "right",
+    writingDirection: "rtl",
+    textAlignVertical: "center",
+  },
+
+  // ── List & Cards ──────────────────────────────────────────
+  listContent: {
+    paddingHorizontal: 16,
+    paddingTop: 6,
+    paddingBottom: 100,
+    gap: 10,
+  },
+  card: {
+    backgroundColor: "#FFFFFF",
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: "rgba(216, 208, 200, 0.6)",
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+    gap: 2,
+    ...cardShadow,
+  },
+  cardPressed: {
+    opacity: 0.9,
+    backgroundColor: "#FAFCFF",
+  },
+  cardHeaderGroup: {
+    gap: 1,
+  },
+  cardHeadRow: {
+    flexDirection: rtl.row,
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 8,
+  },
+  cardTitleRow: {
+    flex: 1,
+    minWidth: 0,
+    flexDirection: rtl.row,
+    alignItems: "center",
+    gap: 8,
+  },
+  avatarCircle: {
+    width: 34,
+    height: 34,
+    borderRadius: 8,
+    backgroundColor: "#DBEAFE",
+    borderWidth: 1,
+    borderColor: "rgba(52, 125, 181, 0.22)",
+    alignItems: "center",
+    justifyContent: "center",
+    flexShrink: 0,
+  },
+  cardTitle: {
+    flex: 1,
+    minWidth: 0,
+    fontFamily: fonts.bold,
+    fontSize: 11,
+    lineHeight: 20,
+    color: "#3A302A",
+    writingDirection: "rtl",
+  },
+  sectionHeading: {
+    fontFamily: fonts.bold,
+    fontSize: 13,
+    lineHeight: 19,
+    color: "#334155",
+    writingDirection: "rtl",
+    paddingHorizontal: 2,
+  },
+
+  // ── Status & Balance Pills ────────────────────────────────
+  kindPill: {
+    minHeight: 22,
+    paddingVertical: 2,
+    paddingHorizontal: 10,
+    borderRadius: 11,
+    backgroundColor: "#DBEAFE",
+    alignItems: "center",
+    justifyContent: "center",
+    flexShrink: 0,
+  },
+  kindPillText: {
+    fontFamily: fonts.bold,
+    fontSize: 10,
+    lineHeight: 15,
+    color: "#334155",
+  },
+  pillOk: {
+    backgroundColor: "#DCFCE7",
+  },
+  pillOkText: {
+    color: "#15803D",
+  },
+  pillWarn: {
+    backgroundColor: "#FEF3C7",
+  },
+  pillWarnText: {
+    color: "#B45309",
+  },
+  pillDanger: {
+    backgroundColor: "#FEE2E2",
+  },
+  pillDangerText: {
+    color: "#B91C1C",
+  },
+
+  // ── Meta Rows ─────────────────────────────────────────────
+  metaRow: {
+    flexDirection: rtl.row,
+    alignItems: "center",
+    gap: 5,
+  },
+  metaText: {
+    flex: 1,
+    minWidth: 0,
+    fontFamily: fonts.regular,
+    fontSize: 11,
+    lineHeight: 17,
+    color: "#605850",
+    writingDirection: "rtl",
+  },
+  contactRow: {
+    flexDirection: rtl.row,
+    alignItems: "center",
+    gap: 12,
+  },
+  contactItem: {
+    flex: 1,
+    minWidth: 0,
+    flexDirection: rtl.row,
+    alignItems: "center",
+    gap: 5,
+  },
+  contactText: {
+    flex: 1,
+    minWidth: 0,
+    fontFamily: fonts.regular,
+    fontSize: 9,
+    lineHeight: 16,
+    color: "#605850",
+    writingDirection: "rtl",
+  },
+  noteText: {
+    fontFamily: fonts.regular,
+    fontSize: 11,
+    lineHeight: 17,
+    color: "#605850",
+    writingDirection: "rtl",
+  },
+
+  // ── Grouped #DBEAFE Tinted Info / Stats Box ───────────────
+  tintBox: {
+    backgroundColor: "#DBEAFE",
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: "rgba(52, 125, 181, 0.22)",
+    overflow: "hidden",
+  },
+  statsRow: {
+    flexDirection: rtl.row,
+    alignItems: "center",
+    paddingVertical: 5,
+    paddingHorizontal: 6,
+  },
+  statCell: {
+    flex: 1,
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 0,
+    paddingHorizontal: 4,
+  },
+  statDivider: {
+    width: 1,
+    height: 26,
+    backgroundColor: "rgba(52, 125, 181, 0.22)",
+  },
+  statLabel: {
+    fontFamily: fonts.regular,
+    fontSize: 8,
+    lineHeight: 14,
+    color: "#605850",
+    textAlign: "center",
+  },
+  statValue: {
+    fontFamily: fonts.bold,
+    fontSize: 12,
+    lineHeight: 17,
+    color: "#3A302A",
+    textAlign: "center",
+  },
+  statValueOk: {
+    color: "#15803D",
+  },
+  statValueDanger: {
+    fontSize: 10,
+    color: "#DC2626",
+  },
+  statValuePrimary: {
+    fontSize: 10,
+    color: "#1D4ED8",
+  },
+
+  // ── Card Footer ───────────────────────────────────────────
+  cardFooter: {
+    flexDirection: rtl.row,
+    alignItems: "center",
+    justifyContent: "flex-end",
+    gap: 8,
+    paddingTop: 2,
+  },
+  historyPillBtn: {
+    flexShrink: 1,
+    minHeight: 28,
+    paddingVertical: 4,
+    paddingHorizontal: 10,
+    borderRadius: 6,
+    backgroundColor: "#EFF6FF",
+    borderWidth: 1,
+    borderColor: "rgba(29, 78, 216, 0.18)",
+    flexDirection: rtl.row,
+    alignItems: "center",
+    gap: 4,
+  },
+  historyPillText: {
+    flexShrink: 1,
+    fontFamily: fonts.medium,
+    fontSize: 10.5,
+    lineHeight: 16,
+    color: "#1D4ED8",
+  },
+  linkBtn: {
+    flexDirection: rtl.row,
+    alignItems: "center",
+    gap: 3,
+    paddingVertical: 4,
+    flexShrink: 0,
+  },
+  linkBtnText: {
+    fontFamily: fonts.bold,
+    fontSize: 10,
+    lineHeight: 18,
+    color: "#1D4ED8",
+  },
+
+  // ── Forms, Inputs & Chips (Order Batches + Add Modal) ─────
+  label: {
+    fontFamily: fonts.medium,
+    fontSize: 11,
+    lineHeight: 16,
+    color: "#64748B",
+    writingDirection: "rtl",
+  },
+  input: {
+    borderWidth: 1,
+    borderColor: "#DBE5EE",
+    borderRadius: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 9,
+    minHeight: 42,
+    backgroundColor: "#FFFFFF",
+    fontFamily: fonts.regular,
+    fontSize: 12,
+    color: "#1F2937",
+    textAlign: "right",
+    writingDirection: "rtl",
+  },
+  textarea: {
+    minHeight: 88,
+    textAlignVertical: "top",
+  },
+  row: {
+    flexDirection: rtl.row,
+    gap: 8,
+    alignItems: "center",
+  },
+  rowBetween: {
+    flexDirection: rtl.row,
+    justifyContent: "space-between",
+    alignItems: "center",
+    gap: 8,
+  },
+  flex1: {
+    flex: 1,
+    minWidth: 0,
+  },
+  chipWrap: {
+    flexDirection: rtl.row,
+    flexWrap: "wrap",
+    gap: 6,
+  },
+  chip: {
+    minHeight: 28,
+    paddingVertical: 5,
+    paddingHorizontal: 11,
+    borderRadius: 6,
+    backgroundColor: "#DBEAFE",
+    borderWidth: 1,
+    borderColor: "rgba(203, 213, 225, 0.7)",
+    flexDirection: rtl.row,
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 4,
+  },
+  chipActive: {
+    backgroundColor: "#1D4ED8",
+    borderColor: "#1D4ED8",
+  },
+  chipAdd: {
+    backgroundColor: "#EFF6FF",
+    borderColor: "rgba(29, 78, 216, 0.25)",
+  },
+  chipText: {
+    fontFamily: fonts.medium,
+    fontSize: 11,
+    lineHeight: 16,
+    color: "#334155",
+  },
+  chipTextActive: {
+    fontFamily: fonts.bold,
+    color: "#FFFFFF",
+  },
+  chipAddText: {
+    fontFamily: fonts.bold,
+    color: "#1D4ED8",
+  },
+
+  // ── Action Buttons ────────────────────────────────────────
+  primaryBtn: {
+    minHeight: 42,
+    borderRadius: 10,
+    backgroundColor: "#1D4ED8",
+    flexDirection: rtl.row,
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 6,
+    paddingHorizontal: 14,
+  },
+  primaryBtnSuccess: {
+    backgroundColor: "#15803D",
+  },
+  primaryBtnText: {
+    fontFamily: fonts.bold,
+    fontSize: 12,
+    color: "#FFFFFF",
+  },
+  confirmBtn: {
+    minHeight: 42,
+    borderRadius: 10,
+    backgroundColor: "#1D4ED8",
+    paddingHorizontal: 16,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  btnDisabled: {
+    opacity: 0.5,
+  },
+
+  // ── Receipts / History Rows ───────────────────────────────
+  receiptsBox: {
+    backgroundColor: "#F7F9FC",
+    borderRadius: 8,
+    padding: 10,
+    gap: 6,
+    borderWidth: 1,
+    borderColor: "#E3E8EF",
+  },
+  receiptsTitle: {
+    fontFamily: fonts.bold,
+    fontSize: 11,
+    color: "#334155",
+    writingDirection: "rtl",
+  },
+  receiptRow: {
+    flexDirection: rtl.row,
+    gap: 10,
+    alignItems: "flex-start",
+    paddingTop: 6,
+    borderTopWidth: 1,
+    borderTopColor: "#E3E8EF",
+  },
+  receiptRowFirst: {
+    paddingTop: 0,
+    borderTopWidth: 0,
+  },
+  receiptQty: {
+    fontFamily: fonts.bold,
+    fontSize: 12.5,
+    color: "#15803D",
+    minWidth: 44,
+    textAlign: "center",
+  },
+  receiptDate: {
+    fontFamily: fonts.regular,
+    fontSize: 10.5,
+    color: "#64748B",
+    writingDirection: "rtl",
+  },
+  receiptNote: {
+    fontFamily: fonts.regular,
+    fontSize: 11,
+    color: "#334155",
+    writingDirection: "rtl",
+  },
+
+  // ── Ledger Rows (Inside Workshop History) ─────────────────
+  ledgerRow: {
+    flexDirection: rtl.row,
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 10,
+  },
+  ledgerInfo: {
+    flex: 1,
+    minWidth: 0,
+    alignItems: rtl.alignStart,
+    gap: 2,
+  },
+  ledgerType: {
+    fontFamily: fonts.bold,
+    fontSize: 12,
+    color: "#3A302A",
+    writingDirection: "rtl",
+  },
+  ledgerAmount: {
+    fontFamily: fonts.bold,
+    fontSize: 12.5,
+    flexShrink: 0,
+  },
+
+  // ── Modals (Add Workshop & Workshop History) ──────────────
+  modalBackdrop: {
+    flex: 1,
+    backgroundColor: "rgba(15, 23, 42, 0.4)",
+    justifyContent: "center",
+    padding: 16,
+  },
+  modalSheet: {
+    backgroundColor: "#F7F9FC",
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: "#DBE5EE",
+    overflow: "hidden",
+    maxHeight: "90%",
+    ...cardShadow,
+  },
+  modalHeader: {
+    backgroundColor: "#FFFFFF",
+    paddingHorizontal: 16,
+    paddingVertical: 12,
+    borderBottomWidth: 1,
+    borderBottomColor: "#E3E8EF",
+    flexDirection: rtl.row,
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 8,
+  },
+  modalTitle: {
+    flex: 1,
+    fontFamily: fonts.bold,
+    fontSize: 14,
+    color: "#334155",
+    writingDirection: "rtl",
+  },
+  modalBody: {
+    padding: 16,
+    gap: 10,
+  },
+  fieldBlock: {
+    gap: 5,
+  },
+  bottomBar: {
+    flexDirection: rtl.row,
+    alignItems: "center",
+    gap: 10,
+    paddingHorizontal: 16,
+    paddingTop: 12,
+    backgroundColor: "#FFFFFF",
+    borderTopWidth: 1,
+    borderTopColor: "#E3E8EF",
+  },
+  cancelSquareBtn: {
+    width: 48,
+    height: 48,
+    borderRadius: 10,
+    backgroundColor: "#EFF6FF",
+    borderWidth: 1,
+    borderColor: "rgba(29, 78, 216, 0.18)",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  saveBarBtn: {
+    flex: 1,
+    height: 48,
+    borderRadius: 10,
+    backgroundColor: "#1D4ED8",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+
+  // ── Full-Screen History Modal ─────────────────────────────
+  historyScreen: {
+    flex: 1,
+    backgroundColor: "#F7F9FC",
+  },
+  historySummaryWrap: {
+    paddingHorizontal: 16,
+    paddingTop: 12,
+    gap: 10,
+  },
+
+  // ── Loader / Empty / Error ────────────────────────────────
+  loader: {
+    marginTop: 32,
+  },
+  empty: {
+    fontFamily: fonts.regular,
+    fontSize: 12,
+    lineHeight: 18,
+    color: "#9A9088",
+    textAlign: "center",
+    marginTop: 36,
+  },
+  errorText: {
+    fontFamily: fonts.medium,
+    fontSize: 12,
+    color: "#B91C1C",
+    textAlign: "center",
+    marginTop: 20,
+  },
+
+  // ── Active Steps Chips & Badges ───────────────────────────
+  activeStepsBlock: {
+    gap: 5,
+    paddingTop: 6,
+    borderTopWidth: 1,
+    borderTopColor: "#E3E8EF",
+  },
+  activeStepsLabel: {
+    fontFamily: fonts.medium,
+    fontSize: 10.5,
+    lineHeight: 15,
+    color: "#64748B",
+    writingDirection: "rtl",
+  },
+  activeStepsWrap: {
+    flexDirection: rtl.row,
+    flexWrap: "wrap",
+    gap: 6,
+  },
+  stepChip: {
+    flexDirection: rtl.row,
+    alignItems: "center",
+    gap: 5,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 6,
+    backgroundColor: "#EFF6FF",
+    borderWidth: 1,
+    borderColor: "rgba(29, 78, 216, 0.22)",
+  },
+  stepChipDot: {
+    width: 6,
+    height: 6,
+    borderRadius: 3,
+    backgroundColor: "#1D4ED8",
+    flexShrink: 0,
+  },
+  stepChipText: {
+    fontFamily: fonts.bold,
+    fontSize: 10.5,
+    lineHeight: 15,
+    color: "#1D4ED8",
+  },
+  stepChipQty: {
+    fontFamily: fonts.medium,
+    fontSize: 10,
+    lineHeight: 15,
+    color: "#334155",
+  },
+  stepIdleText: {
+    fontFamily: fonts.regular,
+    fontSize: 10.5,
+    lineHeight: 15,
+    color: "#94A3B8",
+    writingDirection: "rtl",
+  },
+  stepBadgeRow: {
+    flexDirection: rtl.row,
+    flexWrap: "wrap",
+    gap: 6,
+  },
+  stepBadge: {
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+    borderRadius: 6,
+    backgroundColor: "#EFF6FF",
+    borderWidth: 1,
+    borderColor: "rgba(29, 78, 216, 0.2)",
+  },
+  stepBadgeText: {
+    fontFamily: fonts.bold,
+    fontSize: 10,
+    lineHeight: 15,
+    color: "#1D4ED8",
+  },
+  filterRow: {
+    flexDirection: rtl.row,
+    alignItems: "center",
+    gap: 6,
+  },
+});
