@@ -68,6 +68,7 @@ export const colors = {
   headerText: palette.txTitle,
   border: palette.bd,
   borderStrong: palette.pb,
+  borderGray: "#d8d0c8b7",
   homeCard: palette.homeCard,
   addButtonbg: "#EAF2F9",
   // Brand & primary

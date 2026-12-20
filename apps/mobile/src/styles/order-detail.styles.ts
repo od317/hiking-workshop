@@ -178,7 +178,8 @@ export const styles = StyleSheet.create({
     flexShrink: 1,
   },
   dateMetaText: {
-    ...typography.smallMeta,
+    fontFamily: fonts.regular,
+    fontSize: 7,
     color: colors.textSecondary,
   },
 

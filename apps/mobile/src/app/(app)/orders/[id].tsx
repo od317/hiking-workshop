@@ -793,23 +793,9 @@ export default function OrderDetailScreen() {
               </Text>
             </View>
 
-            <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-              <Pressable
-                style={[
-                  styles.reorderBtn,
-                  { paddingHorizontal: 10, paddingVertical: 6 },
-                ]}
-                hitSlop={6}
-                onPress={() => openEditModal(false)}
-              >
-                <Ionicons
-                  name="create-outline"
-                  size={15}
-                  color={colors.primary}
-                />
-                <Text style={styles.reorderBtnText}>تعديل</Text>
-              </Pressable>
-
+            <View
+              style={{ flexDirection: "row", alignItems: "center", gap: 8 }}
+            >
               <View ref={moreBtnRef} collapsable={false}>
                 <Pressable style={styles.moreBtn} onPress={openMoreMenu}>
                   <Ionicons
@@ -1231,9 +1217,7 @@ export default function OrderDetailScreen() {
                       <Text
                         style={{
                           fontSize: 12,
-                          color: active
-                            ? colors.onPrimary
-                            : colors.textPrimary,
+                          color: active ? colors.onPrimary : colors.textPrimary,
                         }}
                       >
                         {preset}
@@ -1267,7 +1251,9 @@ export default function OrderDetailScreen() {
               />
             </View>
 
-            <View style={{ flexDirection: "row-reverse", gap: 8, marginTop: 4 }}>
+            <View
+              style={{ flexDirection: "row-reverse", gap: 8, marginTop: 4 }}
+            >
               <Pressable
                 style={[
                   styles.confirmBtn,

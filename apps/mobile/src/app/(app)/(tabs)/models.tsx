@@ -86,7 +86,7 @@ export default function ModelsScreen() {
           <TextInput
             style={styles.searchInput}
             placeholder="ابحث برقم الموديل، الاسم، الزبون، أو القماش..."
-            placeholderTextColor="#9A9088"
+            placeholderTextColor="#64748B"
             value={search}
             onChangeText={setSearch}
             returnKeyType="search"
