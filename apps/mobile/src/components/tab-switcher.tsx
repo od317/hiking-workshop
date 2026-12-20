@@ -3,6 +3,7 @@ import {
   StyleProp,
   StyleSheet,
   Text,
+  TextStyle,
   View,
   ViewStyle,
 } from "react-native";
@@ -21,6 +22,7 @@ interface TabSwitcherProps<T extends string> {
   /** Apply screen-level horizontal/vertical padding (matches home screen `outer`). */
   padded?: boolean;
   style?: StyleProp<ViewStyle>;
+  textStyle?: StyleProp<TextStyle>;
 }
 
 export function TabSwitcher<T extends string>({
@@ -29,6 +31,7 @@ export function TabSwitcher<T extends string>({
   onChange,
   padded = false,
   style,
+  textStyle,
 }: TabSwitcherProps<T>) {
   return (
     <View style={[padded && switchStyles.outer, style]}>
@@ -42,7 +45,11 @@ export function TabSwitcher<T extends string>({
               onPress={() => onChange(tab.key)}
             >
               <Text
-                style={[switchStyles.text, active && switchStyles.textActive]}
+                style={[
+                  switchStyles.text,
+                  textStyle,
+                  active && switchStyles.textActive,
+                ]}
                 numberOfLines={1}
               >
                 {tab.label}

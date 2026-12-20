@@ -592,3 +592,120 @@ export interface OrderAccessoryPrepSummary {
   };
   items: OrderAccessoryPrepItem[];
 }
+
+
+export interface ModelSummary {
+  id: string;
+  orderNumber: string;
+  title?: string | null;
+  season?: string | null;
+  note?: string | null;
+  createdAt: string;
+  customer: Pick<Customer, "id" | "name" | "phone">;
+  imageUrl?: string | null;
+  images: string[];
+  colors: string[];
+  fabricNames: string[];
+  accessoryCount: number;
+  patternCount: number;
+  sampleCount: number;
+  totalOrderedPieces: number;
+  totalCutPieces: number;
+  totalDeliveredPieces: number;
+  doneStepsCount: number;
+  totalStepsCount: number;
+  repeatCount: number;
+  totalRuns: number;
+  lastRunAt: string;
+  lastRunNumber: string;
+  latestRepeatSeason?: string | null;
+}
+
+export interface ModelsResponse {
+  seasons: string[];
+  models: ModelSummary[];
+}
+
+export interface ModelDetailMaterial {
+  id: string;
+  kind: MaterialKind;
+  name: string;
+  unit: string;
+  quantity: number;
+  note?: string | null;
+  imageUrl?: string | null;
+  breakdowns: Array<{
+    id: string;
+    color: string;
+    size?: string | null;
+    quantity: number;
+    qtyPerPiece?: number | null;
+    clothColors: string[];
+  }>;
+}
+
+export interface ModelDetailRun {
+  id: string;
+  orderNumber: string;
+  title?: string | null;
+  season?: string | null;
+  note?: string | null;
+  repeatNote?: string | null;
+  repeatIndex: number | null;
+  sourceOrder?: SourceOrderRef | null;
+  customer: Pick<Customer, "id" | "name" | "phone">;
+  createdAt: string;
+  images: string[];
+  imageUrl?: string | null;
+  orderedQty: number;
+  cutQty: number;
+  deliveredQty: number;
+  returnedQty: number;
+  colors: string[];
+  sizes: string[];
+  doneStepsCount: number;
+  totalStepsCount: number;
+  steps: Array<{
+    id: string;
+    type: OrderStepType;
+    status: OrderStepStatus;
+    sortOrder: number;
+    note?: string | null;
+  }>;
+  patterns: Array<{
+    id: string;
+    versionNum: number;
+    designerName?: string | null;
+    receivedAt?: string | null;
+    stepDate?: string | null;
+    spreadingLocation?: string | null;
+    spreadingDate?: string | null;
+    note?: string | null;
+    attachmentCount: number;
+  }>;
+  samples: Array<{
+    id: string;
+    attemptNum: number;
+    status: "PENDING" | "APPROVED" | "REJECTED";
+    performedBy?: string | null;
+    sampleDate?: string | null;
+    note?: string | null;
+    decisionNote?: string | null;
+    createdAt: string;
+  }>;
+  materials: ModelDetailMaterial[];
+}
+
+export interface ModelDetailResponse {
+  baseModel: ModelDetailRun;
+  repeats: ModelDetailRun[];
+  totals: {
+    totalRuns: number;
+    repeatCount: number;
+    totalOrderedAllRuns: number;
+    totalCutAllRuns: number;
+    totalDeliveredAllRuns: number;
+    distinctCustomers: Array<{ id: string; name: string }>;
+    distinctSeasons: string[];
+  };
+}

@@ -41,6 +41,25 @@ export class OrdersController {
     return this.orders.findAll({ customerId, search });
   }
 
+  @Get('today')
+  getTodayBoard() {
+    return this.orders.getTodayBoard();
+  }
+
+  @Get('models')
+  getModels(
+    @Query('search') search?: string,
+    @Query('season') season?: string,
+    @Query('customerId') customerId?: string,
+  ) {
+    return this.orders.getModels({ search, season, customerId });
+  }
+
+  @Get('models/:id')
+  getModelDetail(@Param('id', ParseUUIDPipe) id: string) {
+    return this.orders.getModelDetail(id);
+  }
+
   @Get(':id')
   findOne(@Param('id', ParseUUIDPipe) id: string) {
     return this.orders.findOne(id);
@@ -78,11 +97,6 @@ export class OrdersController {
   ) {
     return this.orders.updateStepNote(id, stepType, dto.note);
   }
-  @Get('today')
-  getTodayBoard() {
-    return this.orders.getTodayBoard(); // replace `this.orders` with whatever your constructor uses
-  }
-
   @Get(':orderId/pdf')
   @Header('Content-Type', 'application/pdf')
   @Header('Cache-Control', 'no-store')

@@ -904,7 +904,7 @@ export default function OrderWorkshopsScreen() {
                     <Text style={styles.noteText}>{activeDetail.note}</Text>
                   ) : null}
 
-                  <View style={styles.tintBox}>
+                  <View>
                     <View style={styles.statsRow}>
                       <View style={styles.statCell}>
                         <Text style={styles.statLabel}>دفعات</Text>

@@ -5,6 +5,7 @@ import {
 } from '@nestjs/common';
 import {
   HoldStatus,
+  MaterialKind,
   OrderStepStatus,
   OrderStepType,
   SampleStatus,
@@ -736,6 +737,477 @@ export class OrdersService {
       verb: st.verb,
       rows: buckets.get(st.key) ?? [],
     }));
+  }
+
+  private resolveRootOrderId(
+    orderId: string,
+    parentMap: Map<string, string | null>,
+  ): string {
+    let curr = orderId;
+    const visited = new Set<string>([curr]);
+    while (true) {
+      const parentId = parentMap.get(curr) ?? null;
+      if (!parentId || !parentMap.has(parentId) || visited.has(parentId)) {
+        return curr;
+      }
+      visited.add(parentId);
+      curr = parentId;
+    }
+  }
+
+  async getModels(filters?: {
+    search?: string;
+    season?: string;
+    customerId?: string;
+  }) {
+    const orders = await this.prisma.order.findMany({
+      where: { deletedAt: null },
+      include: {
+        customer: { select: { id: true, name: true, phone: true } },
+        attachments: {
+          where: { attachment: { deletedAt: null } },
+          include: { attachment: { select: { id: true, key: true } } },
+          orderBy: { createdAt: 'asc' },
+          take: 4,
+        },
+        steps: {
+          select: { type: true, status: true },
+          orderBy: { sortOrder: 'asc' },
+        },
+        lines: {
+          select: {
+            color: true,
+            orderedQty: true,
+            cuttingRecords: { select: { quantity: true } },
+            deliveryItems: { select: { quantity: true } },
+          },
+        },
+        materials: {
+          where: { deletedAt: null },
+          select: {
+            kind: true,
+            customName: true,
+            material: { select: { name: true } },
+            breakdowns: {
+              where: { attachmentId: { not: null } },
+              select: { attachment: { select: { key: true } } },
+              take: 1,
+            },
+          },
+        },
+        _count: {
+          select: {
+            patterns: { where: { deletedAt: null } },
+            samples: { where: { deletedAt: null } },
+          },
+        },
+      },
+      orderBy: { createdAt: 'asc' },
+    });
+
+    const parentMap = new Map<string, string | null>(
+      orders.map((o) => [o.id, o.sourceOrderId]),
+    );
+    const groups = new Map<string, typeof orders>();
+
+    for (const o of orders) {
+      const rootId = this.resolveRootOrderId(o.id, parentMap);
+      const list = groups.get(rootId) ?? [];
+      list.push(o);
+      groups.set(rootId, list);
+    }
+
+    const allSeasons = new Set<string>();
+    const searchLower = filters?.search?.trim().toLowerCase() ?? '';
+    const seasonLower = filters?.season?.trim().toLowerCase() ?? '';
+    const customerIdFilter = filters?.customerId?.trim() || '';
+
+    const models = [...groups.entries()]
+      .map(([rootId, family]) => {
+        const base = family.find((o) => o.id === rootId) ?? family[0];
+        const repeats = family.filter((o) => o.id !== base.id);
+        const latestRun = family[family.length - 1];
+
+        for (const run of family) {
+          const s = run.season?.trim();
+          if (s) allSeasons.add(s);
+        }
+
+        const images: string[] = [];
+        const seenKeys = new Set<string>();
+        const pushKey = (key?: string | null) => {
+          if (!key || seenKeys.has(key)) return;
+          seenKeys.add(key);
+          images.push(`/uploads/${key}`);
+        };
+        for (const a of base.attachments) pushKey(a.attachment?.key);
+        if (images.length === 0) {
+          for (const m of base.materials) {
+            for (const b of m.breakdowns) pushKey(b.attachment?.key);
+          }
+        }
+        if (images.length === 0) {
+          for (const run of repeats) {
+            for (const a of run.attachments) pushKey(a.attachment?.key);
+          }
+        }
+
+        const fabricNames = [
+          ...new Set(
+            base.materials
+              .filter((m) => m.kind === MaterialKind.FABRIC)
+              .map((m) => (m.material?.name ?? m.customName ?? '').trim())
+              .filter(Boolean),
+          ),
+        ];
+
+        const accessoryCount = base.materials.filter(
+          (m) =>
+            m.kind === MaterialKind.ACCESSORY ||
+            m.kind === MaterialKind.ACCESSORY_ASSEMBLY,
+        ).length;
+
+        const colors = [
+          ...new Set(
+            base.lines.map((l) => l.color.trim()).filter(Boolean),
+          ),
+        ];
+
+        const sumPieces = (list: typeof family) =>
+          list.reduce(
+            (acc, o) => {
+              for (const l of o.lines) {
+                acc.ordered += l.orderedQty;
+                acc.cut += l.cuttingRecords.reduce((s, r) => s + r.quantity, 0);
+                acc.delivered += l.deliveryItems.reduce(
+                  (s, d) => s + d.quantity,
+                  0,
+                );
+              }
+              return acc;
+            },
+            { ordered: 0, cut: 0, delivered: 0 },
+          );
+
+        const totals = sumPieces(family);
+        const doneStepsCount = base.steps.filter(
+          (s) => s.status === OrderStepStatus.DONE,
+        ).length;
+
+        return {
+          id: base.id,
+          orderNumber: base.orderNumber,
+          title: base.title,
+          season: base.season,
+          note: base.note,
+          createdAt: base.createdAt,
+          customer: base.customer,
+          imageUrl: images[0] ?? null,
+          images,
+          colors,
+          fabricNames,
+          accessoryCount,
+          patternCount: base._count.patterns,
+          sampleCount: base._count.samples,
+          totalOrderedPieces: totals.ordered,
+          totalCutPieces: totals.cut,
+          totalDeliveredPieces: totals.delivered,
+          doneStepsCount,
+          totalStepsCount: base.steps.length,
+          repeatCount: repeats.length,
+          totalRuns: family.length,
+          lastRunAt: latestRun.createdAt,
+          lastRunNumber: latestRun.orderNumber,
+          latestRepeatSeason:
+            repeats.length > 0
+              ? (repeats[repeats.length - 1].season ?? null)
+              : null,
+          _family: family,
+        };
+      })
+      .filter((m) => {
+        if (
+          customerIdFilter &&
+          !m._family.some((o) => o.customerId === customerIdFilter)
+        ) {
+          return false;
+        }
+        if (
+          seasonLower &&
+          !m._family.some(
+            (o) => (o.season ?? '').trim().toLowerCase() === seasonLower,
+          )
+        ) {
+          return false;
+        }
+        if (searchLower) {
+          const hit =
+            m._family.some(
+              (o) =>
+                o.orderNumber.toLowerCase().includes(searchLower) ||
+                (o.title ?? '').toLowerCase().includes(searchLower) ||
+                (o.season ?? '').toLowerCase().includes(searchLower) ||
+                o.customer.name.toLowerCase().includes(searchLower),
+            ) ||
+            m.fabricNames.some((n) => n.toLowerCase().includes(searchLower)) ||
+            m.colors.some((c) => c.toLowerCase().includes(searchLower));
+          if (!hit) return false;
+        }
+        return true;
+      })
+      .map(({ _family: _, ...rest }) => rest)
+      .sort(
+        (a, b) =>
+          new Date(b.lastRunAt).getTime() - new Date(a.lastRunAt).getTime(),
+      );
+
+    return {
+      seasons: [...allSeasons].sort((a, b) => a.localeCompare(b, 'ar')),
+      models,
+    };
+  }
+
+  async getModelDetail(modelId: string) {
+    const allRefs = await this.prisma.order.findMany({
+      where: { deletedAt: null },
+      select: { id: true, sourceOrderId: true },
+    });
+    const parentMap = new Map<string, string | null>(
+      allRefs.map((o) => [o.id, o.sourceOrderId]),
+    );
+    if (!parentMap.has(modelId)) {
+      throw new NotFoundException('الموديل غير موجود');
+    }
+
+    const rootId = this.resolveRootOrderId(modelId, parentMap);
+    const childrenMap = new Map<string, string[]>();
+    for (const ref of allRefs) {
+      if (!ref.sourceOrderId) continue;
+      const list = childrenMap.get(ref.sourceOrderId) ?? [];
+      list.push(ref.id);
+      childrenMap.set(ref.sourceOrderId, list);
+    }
+
+    const familyIds: string[] = [];
+    const queue = [rootId];
+    const visited = new Set<string>();
+    while (queue.length > 0) {
+      const curr = queue.shift()!;
+      if (visited.has(curr)) continue;
+      visited.add(curr);
+      familyIds.push(curr);
+      for (const childId of childrenMap.get(curr) ?? []) {
+        if (!visited.has(childId)) queue.push(childId);
+      }
+    }
+
+    const familyOrders = await this.prisma.order.findMany({
+      where: { id: { in: familyIds }, deletedAt: null },
+      include: {
+        customer: { select: { id: true, name: true, phone: true } },
+        sourceOrder: {
+          select: { id: true, orderNumber: true, title: true },
+        },
+        steps: { orderBy: { sortOrder: 'asc' } },
+        attachments: {
+          where: { attachment: { deletedAt: null } },
+          include: { attachment: { select: { id: true, key: true } } },
+          orderBy: { createdAt: 'asc' },
+        },
+        patterns: {
+          where: { deletedAt: null },
+          orderBy: { versionNum: 'desc' },
+          include: {
+            attachments: {
+              where: { attachment: { deletedAt: null } },
+              include: { attachment: { select: { id: true, key: true } } },
+            },
+          },
+        },
+        samples: {
+          where: { deletedAt: null },
+          orderBy: { attemptNum: 'desc' },
+          include: {
+            attachments: {
+              where: { attachment: { deletedAt: null } },
+              include: { attachment: { select: { id: true, key: true } } },
+            },
+          },
+        },
+        materials: {
+          where: { deletedAt: null },
+          orderBy: { createdAt: 'asc' },
+          include: {
+            material: { select: { id: true, name: true, unit: true } },
+            customAttachment: { select: { key: true } },
+            breakdowns: {
+              include: {
+                attachment: { select: { key: true } },
+                materialVariant: {
+                  select: { attachment: { select: { key: true } } },
+                },
+              },
+            },
+          },
+        },
+        lines: {
+          orderBy: [{ color: 'asc' }, { size: 'asc' }],
+          include: {
+            cuttingRecords: { select: { quantity: true } },
+            deliveryItems: { select: { quantity: true } },
+            returnItems: { select: { quantity: true } },
+          },
+        },
+      },
+      orderBy: { createdAt: 'asc' },
+    });
+
+    const formatRun = (
+      o: (typeof familyOrders)[number],
+      repeatIndex: number | null,
+    ) => {
+      const images = o.attachments
+        .map((a) => (a.attachment?.key ? `/uploads/${a.attachment.key}` : null))
+        .filter((u): u is string => Boolean(u));
+
+      const orderedQty = o.lines.reduce((s, l) => s + l.orderedQty, 0);
+      const cutQty = o.lines.reduce(
+        (s, l) => s + l.cuttingRecords.reduce((x, r) => x + r.quantity, 0),
+        0,
+      );
+      const deliveredQty = o.lines.reduce(
+        (s, l) => s + l.deliveryItems.reduce((x, d) => x + d.quantity, 0),
+        0,
+      );
+      const returnedQty = o.lines.reduce(
+        (s, l) => s + l.returnItems.reduce((x, r) => x + r.quantity, 0),
+        0,
+      );
+
+      const colors = [
+        ...new Set(o.lines.map((l) => l.color.trim()).filter(Boolean)),
+      ];
+      const sizes = [
+        ...new Set(o.lines.map((l) => l.size.trim()).filter(Boolean)),
+      ];
+      const doneStepsCount = o.steps.filter(
+        (s) => s.status === OrderStepStatus.DONE,
+      ).length;
+
+      return {
+        id: o.id,
+        orderNumber: o.orderNumber,
+        title: o.title,
+        season: o.season,
+        note: o.note,
+        repeatNote: o.repeatNote,
+        repeatIndex,
+        sourceOrder: o.sourceOrder,
+        customer: o.customer,
+        createdAt: o.createdAt,
+        images,
+        imageUrl: images[0] ?? null,
+        orderedQty,
+        cutQty,
+        deliveredQty,
+        returnedQty,
+        colors,
+        sizes,
+        doneStepsCount,
+        totalStepsCount: o.steps.length,
+        steps: o.steps.map((s) => ({
+          id: s.id,
+          type: s.type,
+          status: s.status,
+          sortOrder: s.sortOrder,
+          note: s.note,
+        })),
+        patterns: o.patterns.map((p) => ({
+          id: p.id,
+          versionNum: p.versionNum,
+          designerName: p.designerName,
+          receivedAt: p.receivedAt,
+          stepDate: p.stepDate,
+          spreadingLocation: p.spreadingLocation,
+          spreadingDate: p.spreadingDate,
+          note: p.note,
+          attachmentCount: p.attachments.length,
+        })),
+        samples: o.samples.map((s) => ({
+          id: s.id,
+          attemptNum: s.attemptNum,
+          status: s.status,
+          performedBy: s.performedBy,
+          sampleDate: s.sampleDate,
+          note: s.note,
+          decisionNote: s.decisionNote,
+          createdAt: s.createdAt,
+        })),
+        materials: o.materials.map((m) => {
+          const heroKey =
+            m.breakdowns.find((b) => b.attachment?.key)?.attachment?.key ??
+            m.breakdowns.find((b) => b.materialVariant?.attachment?.key)
+              ?.materialVariant?.attachment?.key ??
+            m.customAttachment?.key ??
+            null;
+          return {
+            id: m.id,
+            kind: m.kind,
+            name: m.material?.name ?? m.customName ?? 'مادة',
+            unit: m.unit,
+            quantity: Number(m.quantity),
+            note: m.note,
+            imageUrl: heroKey ? `/uploads/${heroKey}` : null,
+            breakdowns: m.breakdowns.map((b) => ({
+              id: b.id,
+              color: b.color,
+              size: b.size,
+              quantity: Number(b.quantity),
+              qtyPerPiece:
+                b.qtyPerPiece != null ? Number(b.qtyPerPiece) : null,
+              clothColors: b.clothColors?.length
+                ? b.clothColors
+                : b.clothColor
+                  ? [b.clothColor]
+                  : [],
+            })),
+          };
+        }),
+      };
+    };
+
+    const baseRaw = familyOrders.find((o) => o.id === rootId) ?? familyOrders[0];
+    const repeatsRaw = familyOrders.filter((o) => o.id !== baseRaw.id);
+
+    const baseModel = formatRun(baseRaw, null);
+    const repeats = repeatsRaw
+      .map((r, idx) => formatRun(r, idx + 1))
+      .reverse();
+
+    const allRuns = [baseModel, ...repeats];
+    const customerMap = new Map<string, { id: string; name: string }>();
+    const seasonSet = new Set<string>();
+    for (const run of allRuns) {
+      customerMap.set(run.customer.id, {
+        id: run.customer.id,
+        name: run.customer.name,
+      });
+      if (run.season?.trim()) seasonSet.add(run.season.trim());
+    }
+
+    return {
+      baseModel,
+      repeats,
+      totals: {
+        totalRuns: allRuns.length,
+        repeatCount: repeats.length,
+        totalOrderedAllRuns: allRuns.reduce((s, r) => s + r.orderedQty, 0),
+        totalCutAllRuns: allRuns.reduce((s, r) => s + r.cutQty, 0),
+        totalDeliveredAllRuns: allRuns.reduce((s, r) => s + r.deliveredQty, 0),
+        distinctCustomers: [...customerMap.values()],
+        distinctSeasons: [...seasonSet],
+      },
+    };
   }
 
   private attachRepeatMeta<

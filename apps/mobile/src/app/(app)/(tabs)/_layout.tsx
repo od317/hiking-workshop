@@ -43,6 +43,20 @@ export default function TabsLayout() {
         }}
       />
       <Tabs.Screen
+        name="models"
+        options={{
+          title: "الموديلات",
+          headerShown: false,
+          tabBarIcon: ({ color, focused }) => (
+            <Ionicons
+              name={focused ? "shirt" : "shirt-outline"}
+              size={22}
+              color={color}
+            />
+          ),
+        }}
+      />
+      <Tabs.Screen
         name="materials"
         options={{
           title: "المخزون",

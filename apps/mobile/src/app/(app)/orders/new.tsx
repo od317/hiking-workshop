@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
@@ -10,7 +10,7 @@ import {
   View,
   useWindowDimensions,
 } from "react-native";
-import { useRouter } from "expo-router";
+import { useLocalSearchParams, useRouter } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -39,6 +39,14 @@ const SEASON_PRESETS = [
 
 export default function NewOrderScreen() {
   const router = useRouter();
+  const params = useLocalSearchParams<{
+    sourceOrderId?: string;
+    sourceOrderNumber?: string;
+    title?: string;
+    season?: string;
+    customerId?: string;
+  }>();
+  const prefilledRef = useRef(false);
   const qc = useQueryClient();
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
@@ -56,6 +64,20 @@ export default function NewOrderScreen() {
   const [isRepeatedModel, setIsRepeatedModel] = useState(false);
   const [sourceOrderId, setSourceOrderId] = useState<string | null>(null);
   const [repeatNote, setRepeatNote] = useState("");
+  useEffect(() => {
+    if (prefilledRef.current || !params.sourceOrderId) return;
+    prefilledRef.current = true;
+    setIsRepeatedModel(true);
+    setSourceOrderId(params.sourceOrderId);
+    if (params.customerId) setCustomerId(params.customerId);
+    if (params.title) setTitle(params.title);
+    if (params.season) setSeason(params.season);
+  }, [
+    params.sourceOrderId,
+    params.customerId,
+    params.title,
+    params.season,
+  ]);
   const { data: customers } = useQuery({
     queryKey: ["customers"],
     queryFn: () => apiFetch<Customer[]>("/customers"),
@@ -117,6 +139,8 @@ export default function NewOrderScreen() {
     },
     onSuccess: ({ order, failed }) => {
       qc.invalidateQueries({ queryKey: ["orders"] });
+      qc.invalidateQueries({ queryKey: ["models"] });
+      qc.invalidateQueries({ queryKey: ["model-detail"] });
       if (failed > 0) {
         Alert.alert("تم إنشاء الطلب", `لكن تعذر رفع ${failed} من الصور.`);
       }
@@ -137,7 +161,13 @@ export default function NewOrderScreen() {
 
   return (
     <View style={styles.screen}>
-      <ScreenHeader title="طلب جديد" />
+      <ScreenHeader
+        title={
+          params.sourceOrderNumber
+            ? `طلب من موديل #${params.sourceOrderNumber}`
+            : "طلب جديد"
+        }
+      />
 
       <ScrollView
         contentContainerStyle={styles.content}

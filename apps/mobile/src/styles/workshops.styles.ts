@@ -273,7 +273,7 @@ export const styles = StyleSheet.create({
   statsRow: {
     flexDirection: rtl.row,
     alignItems: "center",
-    paddingVertical: 5,
+    paddingVertical: 3,
     paddingHorizontal: 6,
   },
   statCell: {
