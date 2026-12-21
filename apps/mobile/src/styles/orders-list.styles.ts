@@ -2,6 +2,7 @@ import { StyleSheet } from "react-native";
 
 import {
   colors,
+  fonts,
   radius,
   rtl,
   shadows,
@@ -50,10 +51,15 @@ export const styles = StyleSheet.create({
   },
   searchInput: {
     flex: 1,
-    height: "100%",
-    ...typography.body,
+    minWidth: 0,
+    paddingVertical: 8,
+    minHeight: 40,
+    fontFamily: fonts.regular,
     fontSize: 10,
-    color: colors.textPrimary,
+    color: "#3A302A",
+    textAlign: "right",
+    writingDirection: "rtl",
+    textAlignVertical: "center",
   },
 
   // ── Filter chips ──────────────────────────────────────────

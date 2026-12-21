@@ -109,7 +109,7 @@ export const styles = StyleSheet.create({
     paddingVertical: 8,
     minHeight: 40,
     fontFamily: fonts.regular,
-    fontSize: 12,
+    fontSize: 10,
     color: "#3A302A",
     textAlign: "right",
     writingDirection: "rtl",
