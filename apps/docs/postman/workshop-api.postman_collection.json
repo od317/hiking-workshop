@@ -2,6 +2,7 @@
   "info": {
     "_postman_id": "workshop-api-collection-v1",
     "name": "Workshop API",
+    "description": "Import the companion Workshop API Local environment, set username/password, then run Login. IDs created by requests are saved automatically. The Orders folder includes PDF export for the supplier/layout workflow.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "auth": {
@@ -16,6 +17,8 @@
   },
   "variable": [
     { "key": "baseUrl", "value": "http://localhost:3000" },
+    { "key": "username", "value": "" },
+    { "key": "password", "value": "" },
     { "key": "accessToken", "value": "" },
     { "key": "refreshToken", "value": "" },
     { "key": "customerId", "value": "" },
@@ -76,7 +79,7 @@
             "header": [{ "key": "Content-Type", "value": "application/json" }],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"username\": \"admin\",\n  \"password\": \"o12345678\"\n}"
+              "raw": "{\n  \"username\": \"{{username}}\",\n  \"password\": \"{{password}}\"\n}"
             },
             "url": "{{baseUrl}}/auth/login"
           }
@@ -333,6 +336,31 @@
           }
         },
         {
+          "name": "Download Order PDF",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('PDF download returns 200', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "});",
+                  "pm.test('Response is a PDF', function () {",
+                  "  pm.expect(pm.response.headers.get('Content-Type')).to.include('application/pdf');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "description": "Downloads the generated order PDF. The API terminal prints PDF_FABRICS_DEBUG when this request generates the document.",
+            "method": "GET",
+            "header": [{ "key": "Accept", "value": "application/pdf" }],
+            "url": "{{baseUrl}}/orders/{{orderId}}/pdf"
+          }
+        },
+        {
           "name": "Update Step (CLOTH -> DONE)",
           "request": {
             "method": "PATCH",
@@ -363,7 +391,7 @@
             "header": [{ "key": "Content-Type", "value": "application/json" }],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"order\": [\n    \"CLOTH\",\n    \"ACCESSORIES\",\n    \"PATTERN\",\n    \"SAMPLE\",\n    \"CUTTING\",\n    \"WORKSHOP\",\n    \"FINISHING\",\n    \"FINAL_CHECK\",\n    \"DELIVERY\"\n  ]\n}"
+              "raw": "{\n  \"order\": [\n    \"CLOTH\",\n    \"ACCESSORIES\",\n    \"PATTERN\",\n    \"SAMPLE\",\n    \"CUTTING\",\n    \"WORKSHOP\",\n    \"IRONING\",\n    \"FINAL_CHECK\",\n    \"DELIVERY\"\n  ]\n}"
             },
             "url": "{{baseUrl}}/orders/{{orderId}}/steps/reorder"
           }
@@ -529,7 +557,7 @@
                 ],
                 "body": {
                   "mode": "raw",
-                  "raw": "{\n  \"kind\": \"FABRIC\",\n  \"name\": \"قطن تركي\",\n  \"color\": \"أبيض\",\n  \"unit\": \"متر\",\n  \"unitCostMinor\": 50000\n}"
+                  "raw": "{\n  \"kind\": \"FABRIC\",\n  \"name\": \"قطن تركي\",\n  \"color\": \"أبيض\",\n  \"unit\": \"متر\",\n  \"supplier\": \"مورد النسيج\",\n  \"unitCostMinor\": 50000\n}"
                 },
                 "url": "{{baseUrl}}/materials"
               }
@@ -788,7 +816,7 @@
       "name": "Delivery, Finishing & Returns",
       "item": [
         {
-          "name": "Record Finishing (25 pcs)",
+          "name": "Record Ironing (25 pcs)",
           "request": {
             "method": "POST",
             "header": [{ "key": "Content-Type", "value": "application/json" }],
@@ -796,7 +824,31 @@
               "mode": "raw",
               "raw": "{\n  \"orderLineId\": \"{{orderLineId}}\",\n  \"quantity\": 25,\n  \"note\": \"كوي وتركيب الأزرار\"\n}"
             },
-            "url": "{{baseUrl}}/orders/{{orderId}}/finishing"
+            "url": "{{baseUrl}}/orders/{{orderId}}/ironing"
+          }
+        },
+        {
+          "name": "Record Packaging (25 pcs)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"orderLineId\": \"{{orderLineId}}\",\n  \"quantity\": 25,\n  \"note\": \"تغليف الدفعة الأولى\"\n}"
+            },
+            "url": "{{baseUrl}}/orders/{{orderId}}/packaging"
+          }
+        },
+        {
+          "name": "Record Accessory Fitting (25 pcs)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"orderLineId\": \"{{orderLineId}}\",\n  \"quantity\": 25,\n  \"note\": \"تركيب الأزرار\"\n}"
+            },
+            "url": "{{baseUrl}}/orders/{{orderId}}/accessory-fitting"
           }
         },
         {

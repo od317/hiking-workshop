@@ -137,6 +137,20 @@ function sampleStatusPillClass(status: string): string {
   return 'pill-muted';
 }
 
+function isPackagingRecord(rec: Record<string, unknown>): boolean {
+  const raw = String(
+    rec.type ?? rec.kind ?? rec.stage ?? rec.subStage ?? rec.note ?? '',
+  )
+    .trim()
+    .toLowerCase();
+  return (
+    raw.includes('pack') ||
+    raw.includes('امبلاج') ||
+    raw.includes('أمبلاج') ||
+    raw.includes('تغليف')
+  );
+}
+
 function extractPatternAttachmentMeta(
   uri: string,
   rawNote?: string | null,
@@ -451,7 +465,8 @@ function renderProductionMatrix<
  * Always keeps a fixed 50/50 RTL two-column layout (right & left), measures
  * each step inside a real hidden .col-right container using the full printable
  * area (207mm x 292mm), fills each column top-to-bottom, and splits the
- * Workshop table cleanly between size groups (or rows inside a large group).
+ * Workshop table cleanly between size groups (or rows inside a large group
+ * while preserving the merged rowspan size column).
  */
 const PACK_COLUMNS_SCRIPT = `(async () => {
   if (document.fonts && document.fonts.ready) {
@@ -491,26 +506,9 @@ const PACK_COLUMNS_SCRIPT = `(async () => {
 
   const populateCol = (colEl, items) => {
     colEl.innerHTML = '';
-    let compactBuf = [];
-    const flushCompact = () => {
-      if (compactBuf.length === 0) return;
-      const grid = document.createElement('div');
-      grid.className = 'compact-grid compact-cols-' + (compactBuf.length === 1 ? 1 : 2);
-      for (const c of compactBuf) {
-        grid.insertAdjacentHTML('beforeend', c.html);
-      }
-      colEl.appendChild(grid);
-      compactBuf = [];
-    };
     for (const item of items) {
-      if (item.kind === 'compact') {
-        compactBuf.push(item);
-      } else {
-        flushCompact();
-        colEl.insertAdjacentHTML('beforeend', item.html);
-      }
+      colEl.insertAdjacentHTML('beforeend', item.html);
     }
-    flushCompact();
   };
 
   const measureItemsHeight = (items) => {
@@ -605,18 +603,22 @@ const PACK_COLUMNS_SCRIPT = `(async () => {
       }
     }
 
-    // 2. If even the first size group doesn't fit completely, split between batch rows (min 2 rows)
+    // 2. If even the first size group doesn't fit completely, split between batch rows (preserving rowspan)
     const firstBody = tbodies[0];
-    const headTr = firstBody.querySelector('tr.size-group-head');
     const batchTrs = Array.from(firstBody.querySelectorAll('tr.ws-batch-row'));
-    if (headTr && batchTrs.length >= 3) {
+    const origSizeTd = batchTrs.length > 0 ? batchTrs[0].querySelector('td.ws-size-cell') : null;
+    if (origSizeTd && batchTrs.length >= 3) {
       let bestRows = 0;
       for (let r = 2; r < batchTrs.length; r++) {
         const partBody = document.createElement('tbody');
-        partBody.className = 'ws-group';
-        partBody.appendChild(headTr.cloneNode(true));
+        partBody.className = firstBody.className;
         for (let j = 0; j < r; j++) {
-          partBody.appendChild(batchTrs[j].cloneNode(true));
+          const trClone = batchTrs[j].cloneNode(true);
+          if (j === 0) {
+            const szCell = trClone.querySelector('td.ws-size-cell');
+            if (szCell) szCell.setAttribute('rowspan', String(r));
+          }
+          partBody.appendChild(trClone);
         }
         const candidate = makeChunk([partBody], {
           includeNotes: !block.isContinuation,
@@ -632,22 +634,27 @@ const PACK_COLUMNS_SCRIPT = `(async () => {
 
       if (bestRows >= 2) {
         const headBody = document.createElement('tbody');
-        headBody.className = 'ws-group';
-        headBody.appendChild(headTr.cloneNode(true));
+        headBody.className = firstBody.className;
         for (let j = 0; j < bestRows; j++) {
-          headBody.appendChild(batchTrs[j].cloneNode(true));
+          const trClone = batchTrs[j].cloneNode(true);
+          if (j === 0) {
+            const szCell = trClone.querySelector('td.ws-size-cell');
+            if (szCell) szCell.setAttribute('rowspan', String(bestRows));
+          }
+          headBody.appendChild(trClone);
         }
 
         const contBody = document.createElement('tbody');
-        contBody.className = 'ws-group';
-        const contHead = headTr.cloneNode(true);
-        const bEl = contHead.querySelector('b');
-        if (bEl && !bEl.textContent.includes('(تابع)')) {
-          bEl.textContent = bEl.textContent + ' (تابع)';
-        }
-        contBody.appendChild(contHead);
+        contBody.className = firstBody.className;
+        const remainingCount = batchTrs.length - bestRows;
         for (let j = bestRows; j < batchTrs.length; j++) {
-          contBody.appendChild(batchTrs[j].cloneNode(true));
+          const trClone = batchTrs[j].cloneNode(true);
+          if (j === bestRows) {
+            const contSizeTd = origSizeTd.cloneNode(true);
+            contSizeTd.setAttribute('rowspan', String(remainingCount));
+            trClone.insertBefore(contSizeTd, trClone.firstChild);
+          }
+          contBody.appendChild(trClone);
         }
 
         return {
@@ -811,7 +818,7 @@ export class OrderPdfService {
               },
               orderBy: { createdAt: 'desc' },
             },
-            ironingRecords: { select: { quantity: true } },
+            ironingRecords: true,
             accessoryFittingRecords: { select: { quantity: true } },
             qualityChecks: { select: { passedQty: true, rejectedQty: true } },
             deliveryItems: { select: { quantity: true } },
@@ -860,6 +867,7 @@ export class OrderPdfService {
               id: true,
               name: true,
               unit: true,
+              supplier: true,
               rolls: true,
               variants: {
                 where: { deletedAt: null },
@@ -886,7 +894,14 @@ export class OrderPdfService {
           },
           customAttachment: { select: { key: true } },
           breakdowns: {
-            include: { attachment: { select: { key: true } } },
+            include: {
+              attachment: { select: { key: true } },
+              materialVariant: {
+                select: {
+                  material: { select: { supplier: true } },
+                },
+              },
+            },
           },
         },
         orderBy: { createdAt: 'asc' },
@@ -920,9 +935,68 @@ export class OrderPdfService {
     ]);
 
     const fabrics = materials.filter((m) => m.kind === 'FABRIC');
+    const fabricsMissingSupplierNames = [
+      ...new Set(
+        fabrics
+          .filter(
+            (f) =>
+              !f.material?.supplier?.trim() &&
+              !f.breakdowns.some((b) =>
+                b.materialVariant?.material?.supplier?.trim(),
+              ),
+          )
+          .map((f) => (f.material?.name ?? f.customName ?? '').trim())
+          .filter(Boolean),
+      ),
+    ];
+
+    const activeSupplierByName = new Map<string, string>();
+    if (fabricsMissingSupplierNames.length > 0) {
+      const matchedActiveFabrics = await this.prisma.material.findMany({
+        where: {
+          kind: 'FABRIC',
+          deletedAt: null,
+          supplier: { not: null },
+          name: { in: fabricsMissingSupplierNames },
+        },
+        select: { name: true, supplier: true },
+        orderBy: { updatedAt: 'desc' },
+      });
+
+      for (const m of matchedActiveFabrics) {
+        const key = m.name.trim().toLowerCase();
+        const sup = m.supplier?.trim();
+        if (sup && !activeSupplierByName.has(key)) {
+          activeSupplierByName.set(key, sup);
+        }
+      }
+    }
+
     const allAccessories = materials.filter(
       (m) => m.kind === 'ACCESSORY' || m.kind === 'ACCESSORY_ASSEMBLY',
     );
+
+    const clothSuppliers = [
+      ...new Set(
+        fabrics
+          .flatMap((f) => {
+            const direct = f.material?.supplier?.trim();
+            if (direct) return [direct];
+
+            const fromVariants = f.breakdowns
+              .map((b) => b.materialVariant?.material?.supplier?.trim() || '')
+              .filter(Boolean);
+            if (fromVariants.length > 0) return fromVariants;
+
+            const nameKey = (f.material?.name ?? f.customName ?? '')
+              .trim()
+              .toLowerCase();
+            const fallback = activeSupplierByName.get(nameKey);
+            return fallback ? [fallback] : [];
+          })
+          .filter(Boolean),
+      ),
+    ].join('، ');
 
     const orderFabricColors = new Set(
       fabrics
@@ -1147,9 +1221,6 @@ export class OrderPdfService {
           it.hasItemActivity
         );
       });
-
-    const hasAccessoryPrepActivity =
-      prepRecords.length > 0 || prepBatches.length > 0;
 
     const prepTotals = {
       neededQty: round3(allPrepItems.reduce((s, i) => s + i.neededQty, 0)),
@@ -1430,14 +1501,10 @@ export class OrderPdfService {
             .join('')}</div>`
         : '';
 
-    // Pattern photos: clean white background with info always underneath the image
+    // Tightly hugging photo cards with zero left/right empty bars around the image
     const patternPhotosHtml = (photos: PatternPhotoMeta[]) => {
       if (photos.length === 0) return '';
-      const gridCls =
-        photos.length === 1
-          ? 'pattern-photo-grid pattern-photo-grid-1'
-          : 'pattern-photo-grid';
-      return `<div class="${gridCls}">${photos
+      return `<div class="pattern-photo-flex">${photos
         .map(
           (ph) => `<div class="pattern-photo-card">
             <div class="pattern-photo-thumb"><img src="${ph.uri}" alt="" /></div>
@@ -1476,7 +1543,18 @@ export class OrderPdfService {
         (a, b) => a + b.receipts.reduce((x, r) => x + r.quantity, 0),
         0,
       );
-      const ironedQty = l.ironingRecords.reduce((a, r) => a + r.quantity, 0);
+
+      let ironOnlyQty = 0;
+      let packagingQty = 0;
+      for (const r of l.ironingRecords) {
+        if (isPackagingRecord(r as unknown as Record<string, unknown>)) {
+          packagingQty += r.quantity;
+        } else {
+          ironOnlyQty += r.quantity;
+        }
+      }
+      const ironedQty = ironOnlyQty;
+
       const fittedQty = l.accessoryFittingRecords.reduce(
         (a, r) => a + r.quantity,
         0,
@@ -1500,7 +1578,9 @@ export class OrderPdfService {
         remainingToCut: Math.max(0, l.orderedQty - cutQty),
         workshopReceived,
         ironedQty,
+        packagingQty,
         remainingToIron: Math.max(0, l.orderedQty - ironedQty),
+        remainingToPack: Math.max(0, l.orderedQty - packagingQty),
         fittedQty,
         remainingToFit: Math.max(0, l.orderedQty - fittedQty),
         qcPassed,
@@ -1527,6 +1607,7 @@ export class OrderPdfService {
       return s + Math.max(0, b.sentQty - rec);
     }, 0);
     const totalIroned = lineStats.reduce((s, l) => s + l.ironedQty, 0);
+    const totalPackaged = lineStats.reduce((s, l) => s + l.packagingQty, 0);
     const totalFitted = lineStats.reduce((s, l) => s + l.fittedQty, 0);
     const totalQcPassed = lineStats.reduce((s, l) => s + l.qcPassed, 0);
     const totalQcRejected = lineStats.reduce((s, l) => s + l.qcRejected, 0);
@@ -1575,6 +1656,17 @@ export class OrderPdfService {
             extra: `${fabrics.length} صنف`,
           };
         case OrderStepType.ACCESSORIES: {
+          if (prepTotals.neededQty > 0) {
+            return {
+              done: prepTotals.readyQty,
+              remaining: Math.max(
+                0,
+                round3(prepTotals.neededQty - prepTotals.readyQty),
+              ),
+              total: prepTotals.neededQty,
+              unit: 'قطعة',
+            };
+          }
           const distinctAccCount = new Set(
             allPrepItems.map((it) => it.orderMaterialId),
           ).size;
@@ -1582,9 +1674,7 @@ export class OrderPdfService {
             done: 0,
             remaining: 1,
             total: 1,
-            extra: hasAccessoryPrepActivity
-              ? `${distinctAccCount} صنف · جاهز ${prepTotals.readyQty}/${prepTotals.neededQty}`
-              : `${distinctAccCount} صنف`,
+            extra: `${distinctAccCount} صنف`,
           };
         }
         case OrderStepType.CUTTING:
@@ -1716,7 +1806,6 @@ export class OrderPdfService {
         if (order.samples.length === 0) {
           emptyMessage = 'لا توجد محاولات مساطر';
         } else {
-          // Removed inner date, status pill on the left, "الفحص" renamed to "ملاحظة"
           body = order.samples
             .map((s) => {
               const imgs = samplePhotoMap.get(s.id) ?? [];
@@ -1740,17 +1829,16 @@ export class OrderPdfService {
         if (fabrics.length === 0) {
           emptyMessage = 'لا توجد أقمشة';
         } else {
+          // Removed thumbnail and "84 متر" header line; fabric type & source appear in step title
           body = fabrics
             .map((f) => {
               const fabricUnit = f.material?.unit ?? f.unit;
               const rollUnitLabel = formatRollUnit(fabricUnit);
-              const rollUnitSuffix = rollUnitLabel ? ` ${rollUnitLabel}` : '';
 
               const totalBd = f.breakdowns.reduce(
                 (sum, b) => sum + Number(b.quantity || 0),
                 0,
               );
-              const heroUri = materialFirstPhotoMap.get(f.id);
 
               const matRolls = parseStoredRolls(f.material?.rolls);
               const matRollsTotal = round3(
@@ -1765,10 +1853,6 @@ export class OrderPdfService {
                   v.height != null ||
                   (v.adjustments?.length ?? 0) > 0,
               );
-              const matRollsHeader =
-                !hasVariantRollData && matRolls.length > 0
-                  ? ` · ${matRolls.length} رول · ${fmtNum(matRollsTotal)}${rollUnitSuffix}`
-                  : '';
 
               const groupedByColor = new Map<string, typeof f.breakdowns>();
               const sizeSet = new Set<string>();
@@ -2007,19 +2091,9 @@ export class OrderPdfService {
                 }
               }
 
-              return `<div class="subcard">
-                <div class="acc-head">
-                  ${heroUri ? `<div class="acc-thumb"><img src="${heroUri}" alt="" /></div>` : ''}
-                  <div class="acc-head-text">
-                    <div class="subcard-head" style="margin-bottom:0;">
-                      <strong>${esc(f.material?.name ?? f.customName ?? 'قماش')}${f.note ? ` <span class="note-inline">· ${esc(f.note)}</span>` : ''}${matRollsHeader ? `<span class="note-inline">${esc(matRollsHeader)}</span>` : ''}</strong>
-                      <span class="acc-total"><b>${fmtNum(f.quantity)}</b> ${esc(f.unit)}</span>
-                    </div>
-                  </div>
-                </div>
-                ${tableHtml}
-              </div>`;
+              return tableHtml;
             })
+            .filter(Boolean)
             .join('');
         }
       } else if (step.type === OrderStepType.ACCESSORIES) {
@@ -2055,13 +2129,12 @@ export class OrderPdfService {
           }
 
           const groupedAccRows = [...byMaterial.entries()]
-            .map(([omId, group], gIdx) => {
+            .map(([omId, group]) => {
               const first = group[0];
               const thumbUri = materialFirstPhotoMap.get(omId);
               const groupNeeded = round3(
                 group.reduce((s, r) => s + r.neededQty, 0),
               );
-              const rowCls = gIdx % 2 === 1 ? ' class="color-group-alt"' : '';
 
               const headRow = `<tr class="acc-group-head">
                 <td colspan="${colSpan}">
@@ -2077,7 +2150,9 @@ export class OrderPdfService {
               </tr>`;
 
               const itemRows = group
-                .map((it) => {
+                .map((it, rIdx) => {
+                  const rowCls =
+                    rIdx % 2 === 0 ? ' class="color-group-alt"' : '';
                   const label = `${esc(it.accessoryColor)}${it.clothColor ? ` <span class="note-inline">(${esc(it.clothColor)})</span>` : ''}${it.processes.length ? ` <span class="cell-sub">· ${esc(it.processes.join('، '))}</span>` : ''}`;
                   return `<tr${rowCls}>
                     <td class="acc-item-cell">${label}</td>
@@ -2093,20 +2168,8 @@ export class OrderPdfService {
             })
             .join('');
 
-          const chipsHtml = hasAccessoryPrepActivity
-            ? `<div class="sub-heading" style="margin-top:0;">
-                <span>ملخص التجهيز${hiddenDonePrepCount > 0 ? ` <span class="note-inline">(+${hiddenDonePrepCount} مكتمل)</span>` : ''}</span>
-                <span class="inline-chips">
-                  <span class="stat-chip stat-rem">مرسل: <b>${prepTotals.inPrepQty}</b></span>
-                  <span class="stat-chip stat-done">جاهز: <b>${prepTotals.readyQty}</b></span>
-                  ${prepTotals.needsFixQty > 0 ? `<span class="stat-chip stat-bad">تعديل: <b>${prepTotals.needsFixQty}</b></span>` : ''}
-                </span>
-              </div>`
-            : '';
-
-          body = `<div class="subcard">
-            ${chipsHtml}
-            <table class="grouped-table compact-table">
+          // Removed "ملخص التجهيز" and "مرسل / جاهز" chips from above the table
+          body = `<table class="grouped-table compact-table">
               <thead>
                 <tr>
                   <th>اللون · القماش</th>
@@ -2127,8 +2190,7 @@ export class OrderPdfService {
                 </tr>
               </tfoot>
             </table>
-            ${doneSummaryHtml}
-          </div>`;
+            ${doneSummaryHtml}`;
         }
       } else if (step.type === OrderStepType.CUTTING) {
         if (totalCut === 0) {
@@ -2219,6 +2281,8 @@ export class OrderPdfService {
 
           const sortedSizeKeys = sortSizes([...bySize.keys()]);
 
+          // Size in its own merged rowspan column, alternating row shade per size,
+          // and date column placed directly after المشغل
           const groupedBodiesHtml = sortedSizeKeys
             .map((key, groupIdx) => {
               const group = bySize.get(key)!;
@@ -2229,22 +2293,16 @@ export class OrderPdfService {
                     new Date(a.createdAt).getTime(),
               );
 
-              const rowCls =
-                groupIdx % 2 === 1
-                  ? 'ws-batch-row color-group-alt'
-                  : 'ws-batch-row';
-
-              // Clean size header: no "(6)" count and no "مرسل / مستلم" on top
-              const headRow = `<tr class="size-group-head">
-                <td colspan="5">
-                  <div class="size-group-bar">
-                    <b>مقاس ${esc(group.label)}</b>
-                  </div>
-                </td>
-              </tr>`;
+              const isAltGroup = groupIdx % 2 === 1;
+              const rowCls = isAltGroup
+                ? 'ws-batch-row color-group-alt'
+                : 'ws-batch-row';
+              const sizeCellCls = isAltGroup
+                ? 'num ws-size-cell ws-size-cell-alt'
+                : 'num ws-size-cell';
 
               const itemRows = sortedBatches
-                .map((b) => {
+                .map((b, rIdx) => {
                   const rec = b.receipts.reduce((s, r) => s + r.quantity, 0);
                   const rem = Math.max(0, b.sentQty - rec);
                   const receiptDates = [
@@ -2253,8 +2311,13 @@ export class OrderPdfService {
                   const deliveryDate =
                     receiptDates.length > 0 ? receiptDates.join('، ') : '—';
                   return `<tr class="${rowCls}">
-                    <td class="num date-cell">${deliveryDate}</td>
+                    ${
+                      rIdx === 0
+                        ? `<td class="${sizeCellCls}" rowspan="${sortedBatches.length}">${esc(group.label)}</td>`
+                        : ''
+                    }
                     <td class="ws-name-cell"><b>${esc(b.workshop.name)}</b>${b.note?.trim() ? ` <span class="cell-sub">· ${esc(b.note.trim())}</span>` : ''}</td>
+                    <td class="num date-cell">${deliveryDate}</td>
                     <td class="ws-color-cell">${esc(b.orderLine.color)}</td>
                     <td class="num ${rem > 0 ? 'num-wn' : ''}">${rem}</td>
                     <td class="num num-ok">${rec}</td>
@@ -2262,22 +2325,24 @@ export class OrderPdfService {
                 })
                 .join('');
 
-              return `<tbody class="ws-group">${headRow}${itemRows}</tbody>`;
+              return `<tbody class="ws-group">${itemRows}</tbody>`;
             })
             .join('');
 
           body = `<table class="grouped-table compact-table workshop-table">
               <colgroup>
+                <col style="width:10%" />
+                <col style="width:28%" />
                 <col style="width:18%" />
-                <col style="width:36%" />
-                <col style="width:22%" />
+                <col style="width:20%" />
                 <col style="width:12%" />
                 <col style="width:12%" />
               </colgroup>
               <thead>
                 <tr>
-                  <th>تاريخ التسليم</th>
+                  <th class="num">المقاس</th>
                   <th>المشغل</th>
+                  <th class="num">التاريخ</th>
                   <th>اللون</th>
                   <th class="num">لديه</th>
                   <th class="num">جاهز</th>
@@ -2286,14 +2351,14 @@ export class OrderPdfService {
               ${groupedBodiesHtml}
               <tfoot>
                 <tr>
-                  <td colspan="3">الإجمالي</td>
+                  <td colspan="4">الإجمالي</td>
                   <td class="num">${totalWorkshopRem}</td>
                   <td class="num">${totalWorkshopRec}</td>
                 </tr>
               </tfoot>
             </table>`;
 
-          // Standalone "ملخص الإنجاز" block placed right after Step 6 so it never breaks across columns
+          // Standalone "ملخص إنجاز الخياطة" block with flush (non-outdented) header
           const workshopSummaryMap = new Map<
             string,
             {
@@ -2330,7 +2395,7 @@ export class OrderPdfService {
               html: `<section class="section ws-summary-section">
                 <div class="section-head">
                   <div class="head-title-group">
-                    <h2>ملخص الإنجاز</h2>
+                    <h2>ملخص إنجاز الخياطة</h2>
                   </div>
                 </div>
                 <div class="section-body">
@@ -2376,20 +2441,142 @@ export class OrderPdfService {
             };
           }
         }
-      } else if (
-        step.type === OrderStepType.IRONING ||
-        step.type === OrderStepType.ACCESSORY_FITTING
-      ) {
-        const isIron = step.type === OrderStepType.IRONING;
-        const totalDone = isIron ? totalIroned : totalFitted;
-        const openFromWorkshop = isIron && totalWorkshopRec > 0;
-        if (totalDone === 0 && !openFromWorkshop) {
-          emptyMessage = isIron
-            ? 'لم يتم تسجيل كوي و امبلاج بعد'
-            : 'لم يتم تسجيل تركيب بعد';
+      } else if (step.type === OrderStepType.IRONING) {
+        const openFromWorkshop = totalWorkshopRec > 0;
+        if (totalIroned === 0 && totalPackaged === 0 && !openFromWorkshop) {
+          emptyMessage = 'لم يتم تسجيل كوي و امبلاج بعد';
+        } else {
+          const bySize = new Map<
+            string,
+            { label: string; lines: typeof lineStats }
+          >();
+
+          for (const l of lineStats) {
+            const label = (l.size ?? '').trim() || '—';
+            const key = label.toUpperCase();
+            const group = bySize.get(key) ?? { label, lines: [] };
+            group.lines.push(l);
+            bySize.set(key, group);
+          }
+
+          const sortedSizeKeys = sortSizes([...bySize.keys()]);
+
+          const buildStageTable = (opts: {
+            prevHeader: string;
+            doneHeader: string;
+            getPrev: (l: (typeof lineStats)[number]) => number;
+            getDone: (l: (typeof lineStats)[number]) => number;
+            getRem: (l: (typeof lineStats)[number]) => number;
+            totalPrev: number;
+            totalDone: number;
+          }) => {
+            const bodiesHtml = sortedSizeKeys
+              .map((key, groupIdx) => {
+                const group = bySize.get(key)!;
+                const sortedLines = [...group.lines].sort((a, b) =>
+                  a.color.localeCompare(b.color, 'ar'),
+                );
+
+                const isAltGroup = groupIdx % 2 === 1;
+                const rowCls = isAltGroup ? ' class="color-group-alt"' : '';
+                const sizeCellCls = isAltGroup
+                  ? 'num ws-size-cell ws-size-cell-alt'
+                  : 'num ws-size-cell';
+
+                const rowsHtml = sortedLines
+                  .map((l, rIdx) => {
+                    const prev = opts.getPrev(l);
+                    const done = opts.getDone(l);
+                    const rem = opts.getRem(l);
+
+                    return `<tr${rowCls}>
+                      ${
+                        rIdx === 0
+                          ? `<td class="${sizeCellCls}" rowspan="${sortedLines.length}">${esc(group.label)}</td>`
+                          : ''
+                      }
+                      <td class="ws-color-cell"><b>${esc(l.color)}</b></td>
+                      <td class="num">${l.orderedQty}</td>
+                      <td class="num ${prev > 0 ? '' : 'zero'}">${prev}</td>
+                      <td class="num ${done > 0 ? 'num-ok' : 'zero'}">${done}</td>
+                      <td class="num ${rem > 0 ? 'num-wn' : 'num-ok'}">${rem}</td>
+                    </tr>`;
+                  })
+                  .join('');
+
+                return `<tbody class="ws-group">${rowsHtml}</tbody>`;
+              })
+              .join('');
+
+            const totalRem = Math.max(0, totalOrdered - opts.totalDone);
+
+            return `<table class="grouped-table compact-table ironing-table">
+              <colgroup>
+                <col style="width:11%" />
+                <col style="width:33%" />
+                <col style="width:14%" />
+                <col style="width:14%" />
+                <col style="width:14%" />
+                <col style="width:14%" />
+              </colgroup>
+              <thead>
+                <tr>
+                  <th class="num">المقاس</th>
+                  <th>اللون</th>
+                  <th class="num">مطلوب</th>
+                  <th class="num">${esc(opts.prevHeader)}</th>
+                  <th class="num">${esc(opts.doneHeader)}</th>
+                  <th class="num">متبقي</th>
+                </tr>
+              </thead>
+              ${bodiesHtml}
+              <tfoot>
+                <tr>
+                  <td colspan="2">الإجمالي</td>
+                  <td class="num">${totalOrdered}</td>
+                  <td class="num">${opts.totalPrev}</td>
+                  <td class="num">${opts.totalDone}</td>
+                  <td class="num">${totalRem}</td>
+                </tr>
+              </tfoot>
+            </table>`;
+          };
+
+          const ironTableHtml = buildStageTable({
+            prevHeader: 'مشغل',
+            doneHeader: 'مكوي',
+            getPrev: (l) => l.workshopReceived,
+            getDone: (l) => l.ironedQty,
+            getRem: (l) => l.remainingToIron,
+            totalPrev: totalWorkshopRec,
+            totalDone: totalIroned,
+          });
+
+          const packTableHtml = buildStageTable({
+            prevHeader: 'مكوي',
+            doneHeader: 'امبلاج',
+            getPrev: (l) => l.ironedQty,
+            getDone: (l) => l.packagingQty,
+            getRem: (l) => l.remainingToPack,
+            totalPrev: totalIroned,
+            totalDone: totalPackaged,
+          });
+
+          body = `<div class="subcard">
+              <div class="sub-heading" style="margin-top:0;">الكوي</div>
+              ${ironTableHtml}
+            </div>
+            <div class="subcard">
+              <div class="sub-heading" style="margin-top:0;">الامبلاج</div>
+              ${packTableHtml}
+            </div>`;
+        }
+      } else if (step.type === OrderStepType.ACCESSORY_FITTING) {
+        if (totalFitted === 0) {
+          emptyMessage = 'لم يتم تسجيل تركيب بعد';
         } else {
           const mat = renderProductionMatrix(lineStats, (l) => ({
-            done: isIron ? l.ironedQty : l.fittedQty,
+            done: l.fittedQty,
           }));
 
           if (mat.usedMatrix) {
@@ -2401,25 +2588,21 @@ export class OrderPdfService {
                     <th>اللون · المقاس</th>
                     <th class="num">مطلوب</th>
                     <th class="num">مشغل</th>
-                    <th class="num">${isIron ? 'كوي و امبلاج' : 'مركّب'}</th>
+                    <th class="num">مركّب</th>
                     <th class="num">متبقي</th>
                   </tr>
                 </thead>
                 <tbody>
                   ${lineStats
-                    .map((l, i) => {
-                      const doneVal = isIron ? l.ironedQty : l.fittedQty;
-                      const remVal = isIron
-                        ? l.remainingToIron
-                        : l.remainingToFit;
-                      return `<tr${lineRowCls[i]}>
+                    .map(
+                      (l, i) => `<tr${lineRowCls[i]}>
                         <td class="single-cell"><b>${esc(l.color)}</b> · ${esc(l.size)}</td>
                         <td class="num">${l.orderedQty}</td>
                         <td class="num">${l.workshopReceived}</td>
-                        <td class="num num-ok">${doneVal}</td>
-                        <td class="num ${remVal > 0 ? 'num-wn' : ''}">${remVal}</td>
-                      </tr>`;
-                    })
+                        <td class="num num-ok">${l.fittedQty}</td>
+                        <td class="num ${l.remainingToFit > 0 ? 'num-wn' : ''}">${l.remainingToFit}</td>
+                      </tr>`,
+                    )
                     .join('')}
                 </tbody>
                 <tfoot>
@@ -2427,8 +2610,8 @@ export class OrderPdfService {
                     <td>الإجمالي</td>
                     <td class="num">${totalOrdered}</td>
                     <td class="num">${totalWorkshopRec}</td>
-                    <td class="num">${totalDone}</td>
-                    <td class="num">${Math.max(0, totalOrdered - totalDone)}</td>
+                    <td class="num">${totalFitted}</td>
+                    <td class="num">${Math.max(0, totalOrdered - totalFitted)}</td>
                   </tr>
                 </tfoot>
               </table>`;
@@ -2613,17 +2796,30 @@ export class OrderPdfService {
         step.status === OrderStepStatus.NOT_STARTED &&
         totalWorkshopRec > 0;
 
+      // Keep Accessories in progress (showing progress bar) whenever items are still not ready
+      const hasPendingAccessories =
+        step.type === OrderStepType.ACCESSORIES &&
+        step.status !== OrderStepStatus.SKIPPED &&
+        pendingPrepItems.length > 0;
+
       const effectiveStatus: OrderStepStatus =
         emptyMessage && step.status === OrderStepStatus.IN_PROGRESS
           ? OrderStepStatus.NOT_STARTED
-          : isAutoOpenedIroning
+          : hasPendingAccessories
             ? OrderStepStatus.IN_PROGRESS
-            : step.status;
+            : isAutoOpenedIroning
+              ? OrderStepStatus.IN_PROGRESS
+              : step.status;
 
       const isNotStarted = effectiveStatus === OrderStepStatus.NOT_STARTED;
       const stepTitle = isNotStarted
         ? STEP_LABELS[step.type]
         : `${idx + 1}. ${STEP_LABELS[step.type]}`;
+      const clothSupplierHtml =
+        step.type === OrderStepType.CLOTH && clothSuppliers
+          ? `<span class="step-supplier">${esc(clothSuppliers)}</span>`
+          : '';
+
       const startedDateHtml = step.startedAt
         ? `<span class="step-started-date">${fmtDate(step.startedAt)}</span>`
         : '';
@@ -2640,6 +2836,7 @@ export class OrderPdfService {
             <div class="compact-tile-top">
               <div class="compact-title-group">
                 <span class="compact-title">${esc(stepTitle)}</span>
+                ${clothSupplierHtml}
                 ${startedDateHtml}
               </div>
               ${rightControlHtml}
@@ -2669,6 +2866,7 @@ export class OrderPdfService {
           <div class="section-head">
             <div class="head-title-group">
               <h2>${esc(stepTitle)}</h2>
+              ${clothSupplierHtml}
               ${startedDateHtml}
             </div>
             ${rightControlHtml}
@@ -2778,7 +2976,7 @@ export class OrderPdfService {
     }
     .repeat-note { color: #475569; font-weight: 400; }
 
-    /* Clean white fixed 50/50 two-column RTL layout with light center hairline */
+    /* Clean white fixed 50/50 two-column RTL layout */
     .two-col-layout {
       display: grid;
       grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
@@ -2801,7 +2999,7 @@ export class OrderPdfService {
       padding: 0 18px 0 2.5px;
       border-left: 1px solid #E5EDF7;
     }
-   .col-left {
+    .col-left {
       padding: 0 19px 0 0;
     }
     .col-stack > * {
@@ -2811,7 +3009,7 @@ export class OrderPdfService {
       margin-bottom: 0;
     }
 
-    /* Sections (natural compact height; header outdented 4px right past table edge) */
+    /* Sections (step header outdented 18px right past tables) */
     .section {
       border: 1px solid #D5E1F0;
       border-radius: 4px;
@@ -2822,6 +3020,11 @@ export class OrderPdfService {
     .ws-summary-section {
       break-inside: avoid;
       page-break-inside: avoid;
+    }
+    .ws-summary-section .section-head {
+      margin-right: 0;
+      border-right: 2px solid #1D4ED8;
+      padding: 2px 5px 2px 4px;
     }
     .hold-section {
       border-color: #DC9F9F;
@@ -2853,11 +3056,34 @@ export class OrderPdfService {
       display: flex;
       align-items: center;
       flex-wrap: nowrap;
-      gap: 5px;
+      gap: 4px;
       min-width: 0;
+      flex: 1 1 auto;
+      overflow: hidden;
+    }
+    .section-head h2 {
+      margin: 0;
+      font-size: 9.5px;
+      font-weight: 800;
+      color: #1E293B;
+      white-space: nowrap;
       flex-shrink: 0;
     }
-    .section-head h2 { margin: 0; font-size: 9.5px; font-weight: 800; color: #1E293B; white-space: nowrap; flex-shrink: 0; }
+    .step-supplier {
+      font-size: 8px;
+      font-weight: 700;
+      color: #1D4ED8;
+      background: rgba(255, 255, 255, 0.85);
+      border: 1px solid #C7D8FA;
+      border-radius: 3px;
+      padding: 0 4px;
+      line-height: 1.35;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      min-width: 0;
+      flex-shrink: 1;
+    }
 
     .step-started-date {
       font-size: 7.5px;
@@ -2888,7 +3114,7 @@ export class OrderPdfService {
       overflow: hidden;
       text-overflow: ellipsis;
       min-width: 0;
-      flex-shrink: 1;
+      flex-shrink: 0;
     }
     .hp-text { color: #334155; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .hp-bar {
@@ -2909,15 +3135,9 @@ export class OrderPdfService {
     .hp-fill.fill-ok { background: #0F9D58; }
     .hp-pct { font-weight: 700; color: #1D4ED8; flex-shrink: 0; }
 
-    /* Compact unstarted / skipped tiles */
-    .compact-grid {
-      display: grid;
-      gap: 3px;
-      break-inside: avoid;
-    }
-    .compact-cols-1 { grid-template-columns: 1fr; }
-    .compact-cols-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    /* Stacked closed / skipped step tiles (1 per row, aligned with step headers) */
     .compact-tile {
+      margin-right: -18px;
       border: 1px solid #DCE6F3;
       border-right: 2px solid #94A3B8;
       border-radius: 3px;
@@ -2925,10 +3145,7 @@ export class OrderPdfService {
       padding: 2px 5px;
       min-width: 0;
       overflow: hidden;
-    }
-    .compact-cols-1 .compact-tile,
-    .compact-cols-2 .compact-tile:nth-child(odd) {
-      margin-right: -18px;
+      break-inside: avoid;
     }
     .compact-tile-top {
       display: flex;
@@ -3013,17 +3230,20 @@ export class OrderPdfService {
       min-width: 0;
     }
 
-    /* Pattern per-image cards: pure white background, info always underneath image */
-    .pattern-photo-grid {
-      display: grid;
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-      gap: 3px;
+    /* Pattern per-image cards: zero wasted left/right space around image */
+    .pattern-photo-flex {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 4px;
       margin-top: 2px;
-    }
-    .pattern-photo-grid-1 {
-      grid-template-columns: minmax(0, 160px);
+      align-items: flex-start;
     }
     .pattern-photo-card {
+      display: inline-flex;
+      flex-direction: column;
+      width: fit-content;
+      min-width: 86px;
+      max-width: 100%;
       border: 1px solid #E2EAF5;
       border-radius: 3px;
       overflow: hidden;
@@ -3031,30 +3251,26 @@ export class OrderPdfService {
       break-inside: avoid;
     }
     .pattern-photo-thumb {
-      width: 100%;
-      height: 54px;
+      display: block;
+      padding: 0;
+      margin: 0;
       border-bottom: 1px solid #E2EAF5;
       background: #FFF;
-      overflow: hidden;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-    }
-    .pattern-photo-grid-1 .pattern-photo-thumb {
-      height: 62px;
+      line-height: 0;
     }
     .pattern-photo-thumb img {
-      width: 100%;
-      height: 100%;
-      object-fit: contain;
-      background: #FFF;
+      display: block;
+      height: 64px;
+      width: auto;
+      max-width: 100%;
+      margin: 0 auto;
     }
     .pattern-photo-specs {
       background: #FFF;
-      padding: 2.5px 5px;
+      padding: 2px 4px;
       display: flex;
       flex-direction: column;
-      gap: 1.5px;
+      gap: 1px;
     }
     .pp-spec-row {
       display: flex;
@@ -3087,25 +3303,6 @@ export class OrderPdfService {
       overflow: hidden;
       text-overflow: ellipsis;
     }
-
-    /* Compact card header with inline thumbnail */
-    .acc-head {
-      display: flex;
-      gap: 4px;
-      align-items: center;
-      margin-bottom: 1.5px;
-    }
-    .acc-thumb {
-      width: 24px;
-      height: 24px;
-      flex-shrink: 0;
-      border: 1px solid #CFDDF0;
-      border-radius: 3px;
-      overflow: hidden;
-    }
-    .acc-thumb img { width: 100%; height: 100%; object-fit: cover; }
-    .acc-head-text { flex: 1; min-width: 0; }
-    .acc-total { font-size: 8px; color: #1D4ED8; white-space: nowrap; flex-shrink: 0; }
 
     .acc-done-summary {
       display: flex;
@@ -3200,20 +3397,6 @@ export class OrderPdfService {
       break-after: avoid;
       white-space: nowrap;
     }
-    .inline-chips { display: flex; flex-wrap: nowrap; gap: 2px; flex-shrink: 0; }
-    .stat-chip {
-      font-size: 7px;
-      padding: 0 3px;
-      border-radius: 2px;
-      background: #FFF;
-      border: 1px solid #CFDDF0;
-      color: #334155;
-      font-variant-numeric: tabular-nums;
-      white-space: nowrap;
-    }
-    .stat-done { background: #E2F3EB; border-color: #B7E4CE; color: #0B6B3B; }
-    .stat-rem { background: #FFF1E3; border-color: #F6D2AE; color: #9A4A00; }
-    .stat-bad { background: #F8E4E4; border-color: #E5B4B4; color: #9F1D25; }
 
     .photo-grid { display: flex; flex-wrap: wrap; gap: 3px; margin: 2px 0 0; }
     .photo-item { width: 68px; height: 56px; border: 1px solid #CFDDF0; border-radius: 3px; overflow: hidden; flex-shrink: 0; background: #FFF; }
@@ -3228,7 +3411,8 @@ export class OrderPdfService {
       font-size: 8px;
     }
     table.workshop-table,
-    table.workshop-summary-table {
+    table.workshop-summary-table,
+    table.ironing-table {
       table-layout: fixed;
     }
     table.compact-table th,
@@ -3262,20 +3446,35 @@ export class OrderPdfService {
     tbody tr:nth-child(even) { background: #FAFBFD; }
     table.grouped-table tbody tr { background: #FFF; }
     table.grouped-table tbody tr.color-group-alt { background: #F4F8FF; }
-    table.grouped-table tbody tr.size-group-head,
     table.grouped-table tbody tr.acc-group-head {
       background: #EEF4FF;
       border-top: 1px solid #BFD3F0;
       break-after: avoid;
       page-break-after: avoid;
     }
-    table.grouped-table tbody tr.size-group-head td,
     table.grouped-table tbody tr.acc-group-head td {
       padding: 1.5px 3.5px;
       color: #1E3A8A;
       font-size: 7.5px;
     }
-    .size-group-bar,
+    /* Merged size cell in Workshop & Ironing tables */
+    table.workshop-table td.ws-size-cell,
+    table.ironing-table td.ws-size-cell {
+      font-weight: 800;
+      font-size: 8.5px;
+      color: #1E3A8A;
+      background: #FFFFFF;
+      vertical-align: middle;
+      border-top: 1.5px solid #BFD3F0;
+    }
+    table.workshop-table td.ws-size-cell-alt,
+    table.ironing-table td.ws-size-cell-alt {
+      background: #EEF4FF;
+    }
+    table.workshop-table tbody.ws-group:not(:first-of-type) tr:first-child td,
+    table.ironing-table tbody.ws-group:not(:first-of-type) tr:first-child td {
+      border-top: 1.5px solid #BFD3F0;
+    }
     .acc-group-bar {
       display: flex;
       justify-content: space-between;
@@ -3283,20 +3482,6 @@ export class OrderPdfService {
       gap: 4px;
       white-space: nowrap;
       overflow: hidden;
-    }
-    table.workshop-table tbody tr.size-group-head td {
-      overflow: visible;
-      padding: 0;
-    }
-    table.workshop-table .size-group-bar {
-      position: relative;
-      z-index: 1;
-      overflow: visible;
-      margin-right: -8px;
-      padding: 1.5px 5px 1.5px 3.5px;
-      background: #EEF4FF;
-      border-right: 2px solid #1D4ED8;
-      border-radius: 0 2px 2px 0;
     }
     .acc-group-title {
       display: inline-flex;
