@@ -29,6 +29,7 @@
     { "key": "attachmentId", "value": "" },
     { "key": "sampleId", "value": "" },
     { "key": "materialId", "value": "" },
+    { "key": "orderMaterialId", "value": "" },
     { "key": "orderLineId", "value": "" },
     { "key": "holdId", "value": "" },
     { "key": "workshopId", "value": "" },
@@ -1068,6 +1069,20 @@
           ]
         },
         "url": "{{baseUrl}}/attachments/upload"
+      }
+    },
+    {
+      "name": "Read Fabric & Accessories Form",
+      "request": {
+        "description": "Uploads a JPEG, PNG, or WebP photo to the backend for extraction. GEMINI_API_KEY stays on the server and is not sent by Postman.",
+        "method": "POST",
+        "body": {
+          "mode": "formdata",
+          "formdata": [
+            { "key": "file", "type": "file", "src": [] }
+          ]
+        },
+        "url": "{{baseUrl}}/forms/fabric-accessories/read"
       }
     }
   ]

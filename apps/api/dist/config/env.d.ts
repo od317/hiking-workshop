@@ -8,6 +8,7 @@ declare const schema: z.ZodObject<{
     PORT: z.ZodDefault<z.ZodCoercedNumber<unknown>>;
     DATABASE_URL: z.ZodString;
     JWT_ACCESS_SECRET: z.ZodString;
+    GEMINI_API_KEY: z.ZodOptional<z.ZodString>;
     ACCESS_TTL_SECONDS: z.ZodDefault<z.ZodCoercedNumber<unknown>>;
     REFRESH_TTL_DAYS: z.ZodDefault<z.ZodCoercedNumber<unknown>>;
     S3_ENDPOINT: z.ZodString;
@@ -29,5 +30,6 @@ export declare const validateEnv: (config: Record<string, unknown>) => {
     S3_BUCKET: string;
     S3_ACCESS_KEY: string;
     S3_SECRET_KEY: string;
+    GEMINI_API_KEY?: string | undefined;
 };
 export {};

@@ -1,4 +1,5 @@
 import { randomUUID } from 'crypto';
+import { resolve } from 'node:path';
 import { Module } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
 import { APP_GUARD } from '@nestjs/core';
@@ -17,10 +18,18 @@ import { FinanceModule } from './finance/finance.module';
 import { ProductionModule } from './production/production.module';
 import { AttachmentsModule } from './attachments/attachments.module';
 import { WorkshopsModule } from './workshops/workshops.module';
+import { FormsModule } from './forms/forms.module';
 
 @Module({
   imports: [
-    ConfigModule.forRoot({ isGlobal: true, validate: validateEnv }),
+    ConfigModule.forRoot({
+      isGlobal: true,
+      envFilePath: [
+        resolve(process.cwd(), 'apps/api/.env'),
+        resolve(process.cwd(), '.env'),
+      ],
+      validate: validateEnv,
+    }),
     LoggerModule.forRoot({
       pinoHttp: {
         transport:
@@ -46,6 +55,7 @@ import { WorkshopsModule } from './workshops/workshops.module';
     ProductionModule,
     AttachmentsModule,
     WorkshopsModule,
+    FormsModule,
   ],
   controllers: [HealthController],
   providers: [{ provide: APP_GUARD, useClass: ThrottlerGuard }],

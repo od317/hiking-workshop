@@ -8,6 +8,7 @@ var __decorate = (this && this.__decorate) || function (decorators, target, key,
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.AppModule = void 0;
 const crypto_1 = require("crypto");
+const node_path_1 = require("node:path");
 const common_1 = require("@nestjs/common");
 const config_1 = require("@nestjs/config");
 const core_1 = require("@nestjs/core");
@@ -26,13 +27,21 @@ const finance_module_1 = require("./finance/finance.module");
 const production_module_1 = require("./production/production.module");
 const attachments_module_1 = require("./attachments/attachments.module");
 const workshops_module_1 = require("./workshops/workshops.module");
+const forms_module_1 = require("./forms/forms.module");
 let AppModule = class AppModule {
 };
 exports.AppModule = AppModule;
 exports.AppModule = AppModule = __decorate([
     (0, common_1.Module)({
         imports: [
-            config_1.ConfigModule.forRoot({ isGlobal: true, validate: env_1.validateEnv }),
+            config_1.ConfigModule.forRoot({
+                isGlobal: true,
+                envFilePath: [
+                    (0, node_path_1.resolve)(process.cwd(), 'apps/api/.env'),
+                    (0, node_path_1.resolve)(process.cwd(), '.env'),
+                ],
+                validate: env_1.validateEnv,
+            }),
             nestjs_pino_1.LoggerModule.forRoot({
                 pinoHttp: {
                     transport: process.env.NODE_ENV === 'production'
@@ -57,6 +66,7 @@ exports.AppModule = AppModule = __decorate([
             production_module_1.ProductionModule,
             attachments_module_1.AttachmentsModule,
             workshops_module_1.WorkshopsModule,
+            forms_module_1.FormsModule,
         ],
         controllers: [health_controller_1.HealthController],
         providers: [{ provide: core_1.APP_GUARD, useClass: throttler_1.ThrottlerGuard }],
