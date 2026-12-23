@@ -51,7 +51,7 @@ export const styles = StyleSheet.create({
   screenTitle: {
     flexShrink: 1,
     fontFamily: fonts.bold,
-    fontSize: 15,
+    fontSize: 19,
     lineHeight: 22,
     color: "#334155",
     writingDirection: "rtl",
@@ -80,7 +80,7 @@ export const styles = StyleSheet.create({
   },
   addBtnText: {
     fontFamily: fonts.bold,
-    fontSize: 9,
+    fontSize: 13,
     lineHeight: 17,
     color: "#FFFFFF",
   },
@@ -109,7 +109,7 @@ export const styles = StyleSheet.create({
     paddingVertical: 8,
     minHeight: 40,
     fontFamily: fonts.regular,
-    fontSize: 10,
+    fontSize: 14,
     color: "#3A302A",
     textAlign: "right",
     writingDirection: "rtl",
@@ -168,14 +168,14 @@ export const styles = StyleSheet.create({
     flex: 1,
     minWidth: 0,
     fontFamily: fonts.bold,
-    fontSize: 11,
+    fontSize: 15,
     lineHeight: 20,
     color: "#3A302A",
     writingDirection: "rtl",
   },
   sectionHeading: {
     fontFamily: fonts.bold,
-    fontSize: 13,
+    fontSize: 17,
     lineHeight: 19,
     color: "#334155",
     writingDirection: "rtl",
@@ -195,7 +195,7 @@ export const styles = StyleSheet.create({
   },
   kindPillText: {
     fontFamily: fonts.bold,
-    fontSize: 10,
+    fontSize: 14,
     lineHeight: 15,
     color: "#334155",
   },
@@ -228,7 +228,7 @@ export const styles = StyleSheet.create({
     flex: 1,
     minWidth: 0,
     fontFamily: fonts.regular,
-    fontSize: 11,
+    fontSize: 15,
     lineHeight: 17,
     color: "#605850",
     writingDirection: "rtl",
@@ -249,14 +249,14 @@ export const styles = StyleSheet.create({
     flex: 1,
     minWidth: 0,
     fontFamily: fonts.regular,
-    fontSize: 9,
+    fontSize: 13,
     lineHeight: 16,
     color: "#605850",
     writingDirection: "rtl",
   },
   noteText: {
     fontFamily: fonts.regular,
-    fontSize: 11,
+    fontSize: 15,
     lineHeight: 17,
     color: "#605850",
     writingDirection: "rtl",
@@ -290,14 +290,14 @@ export const styles = StyleSheet.create({
   },
   statLabel: {
     fontFamily: fonts.regular,
-    fontSize: 8,
+    fontSize: 12,
     lineHeight: 14,
     color: "#605850",
     textAlign: "center",
   },
   statValue: {
     fontFamily: fonts.bold,
-    fontSize: 12,
+    fontSize: 16,
     lineHeight: 17,
     color: "#3A302A",
     textAlign: "center",
@@ -306,11 +306,11 @@ export const styles = StyleSheet.create({
     color: "#15803D",
   },
   statValueDanger: {
-    fontSize: 10,
+    fontSize: 14,
     color: "#DC2626",
   },
   statValuePrimary: {
-    fontSize: 10,
+    fontSize: 14,
     color: "#1D4ED8",
   },
 
@@ -338,7 +338,7 @@ export const styles = StyleSheet.create({
   historyPillText: {
     flexShrink: 1,
     fontFamily: fonts.medium,
-    fontSize: 10.5,
+    fontSize: 14.5,
     lineHeight: 16,
     color: "#1D4ED8",
   },
@@ -351,7 +351,7 @@ export const styles = StyleSheet.create({
   },
   linkBtnText: {
     fontFamily: fonts.bold,
-    fontSize: 10,
+    fontSize: 14,
     lineHeight: 18,
     color: "#1D4ED8",
   },
@@ -359,7 +359,7 @@ export const styles = StyleSheet.create({
   // ── Forms, Inputs & Chips (Order Batches + Add Modal) ─────
   label: {
     fontFamily: fonts.medium,
-    fontSize: 11,
+    fontSize: 15,
     lineHeight: 16,
     color: "#64748B",
     writingDirection: "rtl",
@@ -373,7 +373,7 @@ export const styles = StyleSheet.create({
     minHeight: 42,
     backgroundColor: "#FFFFFF",
     fontFamily: fonts.regular,
-    fontSize: 12,
+    fontSize: 16,
     color: "#1F2937",
     textAlign: "right",
     writingDirection: "rtl",
@@ -425,7 +425,7 @@ export const styles = StyleSheet.create({
   },
   chipText: {
     fontFamily: fonts.medium,
-    fontSize: 11,
+    fontSize: 15,
     lineHeight: 16,
     color: "#334155",
   },
@@ -454,7 +454,7 @@ export const styles = StyleSheet.create({
   },
   primaryBtnText: {
     fontFamily: fonts.bold,
-    fontSize: 12,
+    fontSize: 16,
     color: "#FFFFFF",
   },
   confirmBtn: {
@@ -480,7 +480,7 @@ export const styles = StyleSheet.create({
   },
   receiptsTitle: {
     fontFamily: fonts.bold,
-    fontSize: 11,
+    fontSize: 15,
     color: "#334155",
     writingDirection: "rtl",
   },
@@ -498,20 +498,20 @@ export const styles = StyleSheet.create({
   },
   receiptQty: {
     fontFamily: fonts.bold,
-    fontSize: 12.5,
+    fontSize: 16.5,
     color: "#15803D",
     minWidth: 44,
     textAlign: "center",
   },
   receiptDate: {
     fontFamily: fonts.regular,
-    fontSize: 10.5,
+    fontSize: 14.5,
     color: "#64748B",
     writingDirection: "rtl",
   },
   receiptNote: {
     fontFamily: fonts.regular,
-    fontSize: 11,
+    fontSize: 15,
     color: "#334155",
     writingDirection: "rtl",
   },
@@ -531,13 +531,13 @@ export const styles = StyleSheet.create({
   },
   ledgerType: {
     fontFamily: fonts.bold,
-    fontSize: 12,
+    fontSize: 16,
     color: "#3A302A",
     writingDirection: "rtl",
   },
   ledgerAmount: {
     fontFamily: fonts.bold,
-    fontSize: 12.5,
+    fontSize: 16.5,
     flexShrink: 0,
   },
 
@@ -571,7 +571,7 @@ export const styles = StyleSheet.create({
   modalTitle: {
     flex: 1,
     fontFamily: fonts.bold,
-    fontSize: 14,
+    fontSize: 18,
     color: "#334155",
     writingDirection: "rtl",
   },
@@ -628,7 +628,7 @@ export const styles = StyleSheet.create({
   },
   empty: {
     fontFamily: fonts.regular,
-    fontSize: 12,
+    fontSize: 16,
     lineHeight: 18,
     color: "#9A9088",
     textAlign: "center",
@@ -636,7 +636,7 @@ export const styles = StyleSheet.create({
   },
   errorText: {
     fontFamily: fonts.medium,
-    fontSize: 12,
+    fontSize: 16,
     color: "#B91C1C",
     textAlign: "center",
     marginTop: 20,
@@ -651,7 +651,7 @@ export const styles = StyleSheet.create({
   },
   activeStepsLabel: {
     fontFamily: fonts.medium,
-    fontSize: 10.5,
+    fontSize: 14.5,
     lineHeight: 15,
     color: "#64748B",
     writingDirection: "rtl",
@@ -681,19 +681,19 @@ export const styles = StyleSheet.create({
   },
   stepChipText: {
     fontFamily: fonts.bold,
-    fontSize: 10.5,
+    fontSize: 14.5,
     lineHeight: 15,
     color: "#1D4ED8",
   },
   stepChipQty: {
     fontFamily: fonts.medium,
-    fontSize: 10,
+    fontSize: 14,
     lineHeight: 15,
     color: "#334155",
   },
   stepIdleText: {
     fontFamily: fonts.regular,
-    fontSize: 10.5,
+    fontSize: 14.5,
     lineHeight: 15,
     color: "#94A3B8",
     writingDirection: "rtl",
@@ -713,7 +713,7 @@ export const styles = StyleSheet.create({
   },
   stepBadgeText: {
     fontFamily: fonts.bold,
-    fontSize: 10,
+    fontSize: 14,
     lineHeight: 15,
     color: "#1D4ED8",
   },

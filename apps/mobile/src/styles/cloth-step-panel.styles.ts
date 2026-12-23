@@ -19,7 +19,7 @@ export const styles = StyleSheet.create({
   sectionTitle: {
     flexShrink: 1,
     fontFamily: fonts.bold,
-    fontSize: 8,
+    fontSize: 12,
     color: colors.textPrimary,
     textAlign: "auto",
     writingDirection: "rtl",
@@ -53,12 +53,12 @@ export const styles = StyleSheet.create({
   },
   reserveText: {
     fontFamily: fonts.bold,
-    fontSize: 12,
+    fontSize: 16,
     color: colors.textPrimary,
   },
   reserveSubText: {
     fontFamily: fonts.regular,
-    fontSize: 11,
+    fontSize: 15,
     color: colors.textMuted,
   },
   cutStatusPill: {
@@ -76,23 +76,23 @@ export const styles = StyleSheet.create({
   },
   cutStatusText: {
     fontFamily: fonts.bold,
-    fontSize: 11,
+    fontSize: 15,
   },
   perPieceSub: {
     fontFamily: fonts.regular,
-    fontSize: 10,
+    fontSize: 14,
     color: colors.textMuted,
     marginTop: 1,
   },
   addBtnText: {
     fontFamily: fonts.bold,
-    fontSize: 8,
+    fontSize: 12,
     color: colors.cloth.addText,
   },
 
   empty: {
     fontFamily: fonts.regular,
-    fontSize: 10,
+    fontSize: 14,
     color: colors.textMuted,
     textAlign: "center",
     paddingVertical: spacing.lg,
@@ -124,13 +124,13 @@ export const styles = StyleSheet.create({
   },
   indexBadgeText: {
     fontFamily: fonts.bold,
-    fontSize: 9.5,
+    fontSize: 13.5,
     color: colors.cloth.indexBadgeText,
   },
   cardTitle: {
     flexShrink: 1,
     fontFamily: fonts.bold,
-    fontSize: 11,
+    fontSize: 15,
     color: colors.textPrimary,
     textAlign: "auto",
     writingDirection: "rtl",
@@ -168,7 +168,7 @@ export const styles = StyleSheet.create({
   },
   photoAddText: {
     fontFamily: fonts.regular,
-    fontSize: 8,
+    fontSize: 12,
     color: colors.cloth.linkHint,
   },
 
@@ -198,36 +198,36 @@ export const styles = StyleSheet.create({
   cell: {
     flex: 1,
     textAlign: "center",
-    fontSize: 10,
+    fontSize: 14,
   },
   headText: {
     fontFamily: fonts.bold,
-    fontSize: 9,
+    fontSize: 13,
     color: "#5C6B7A",
   },
   sizeText: {
     fontFamily: fonts.bold,
-    fontSize: 10,
+    fontSize: 14,
     color: colors.textPrimary,
   },
   requiredText: {
     fontFamily: fonts.medium,
-    fontSize: 10,
+    fontSize: 14,
     color: colors.textPrimary,
   },
   preparedText: {
     fontFamily: fonts.bold,
-    fontSize: 10,
+    fontSize: 14,
     color: colors.primary,
   },
   deliveredText: {
     fontFamily: fonts.bold,
-    fontSize: 10,
+    fontSize: 14,
     color: "#10B981",
   },
   noSizes: {
     fontFamily: fonts.regular,
-    fontSize: 10,
+    fontSize: 14,
     color: colors.textMuted,
     textAlign: "center",
     paddingVertical: spacing.md,
@@ -252,7 +252,7 @@ export const styles = StyleSheet.create({
   },
   editBtnText: {
     fontFamily: fonts.bold,
-    fontSize: 10,
+    fontSize: 14,
     color: colors.cloth.editText,
   },
   deleteBtn: {
@@ -266,7 +266,7 @@ export const styles = StyleSheet.create({
   },
   deleteBtnText: {
     fontFamily: fonts.bold,
-    fontSize: 10,
+    fontSize: 14,
     color: colors.cloth.deleteText,
   },
   disabled: { opacity: 0.5 },
@@ -302,7 +302,7 @@ export const styles = StyleSheet.create({
   linkLabel: {
     flex: 1,
     fontFamily: fonts.medium,
-    fontSize: 10,
+    fontSize: 14,
     color: colors.cloth.linkText,
     textAlign: "auto",
     writingDirection: "rtl",
@@ -319,7 +319,7 @@ export const styles = StyleSheet.create({
   },
   linkHint: {
     fontFamily: fonts.regular,
-    fontSize: 8,
+    fontSize: 12,
     color: colors.cloth.linkHint,
     textAlign: "auto",
     writingDirection: "rtl",
@@ -327,7 +327,7 @@ export const styles = StyleSheet.create({
   cardFabric: {
     marginStart: "auto",
     fontFamily: fonts.regular,
-    fontSize: 9,
+    fontSize: 13,
     color: colors.textMuted,
   },
   fabricNamePill: {
@@ -339,7 +339,7 @@ export const styles = StyleSheet.create({
   },
   fabricNameText: {
     fontFamily: fonts.bold,
-    fontSize: 8,
+    fontSize: 12,
     lineHeight: 16,
     color: colors.primary,
   },

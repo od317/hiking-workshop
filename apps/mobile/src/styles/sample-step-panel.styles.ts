@@ -33,7 +33,7 @@ export const styles = StyleSheet.create({
   },
   sectionTitle: {
     fontFamily: fonts.bold,
-    fontSize: 9,
+    fontSize: 13,
     color: figma.textMuted,
     flexShrink: 1,
   },
@@ -48,7 +48,7 @@ export const styles = StyleSheet.create({
   },
   headerAddBtnText: {
     fontFamily: fonts.bold,
-    fontSize: 9,
+    fontSize: 13,
     color: colors.primary,
   },
 
@@ -63,7 +63,7 @@ export const styles = StyleSheet.create({
   },
   addCardTitle: {
     fontFamily: fonts.bold,
-    fontSize: 11,
+    fontSize: 15,
     color: figma.titleDark,
   },
   formBox: {
@@ -72,7 +72,7 @@ export const styles = StyleSheet.create({
   },
   fieldLabel: {
     fontFamily: fonts.medium,
-    fontSize: 10,
+    fontSize: 14,
     color: figma.textMuted,
   },
   input: {
@@ -84,7 +84,7 @@ export const styles = StyleSheet.create({
     paddingVertical: 8,
     minHeight: 42,
     fontFamily: fonts.regular,
-    fontSize: 10,
+    fontSize: 14,
     color: figma.bodyDark,
     textAlignVertical: "top",
   },
@@ -129,14 +129,14 @@ export const styles = StyleSheet.create({
   },
   createPhotoAddText: {
     fontFamily: fonts.medium,
-    fontSize: 8,
+    fontSize: 12,
     color: colors.primary,
   },
 
   // ── Empty State ───────────────────────────────────────────
   empty: {
     fontFamily: fonts.regular,
-    fontSize: 10,
+    fontSize: 14,
     color: figma.textMuted,
     textAlign: "center",
     paddingVertical: 14,
@@ -176,7 +176,7 @@ export const styles = StyleSheet.create({
   },
   itemBadgeText: {
     fontFamily: fonts.bold,
-    fontSize: 9.5,
+    fontSize: 13.5,
     color: figma.titleDark,
   },
   itemBadgeTextApproved: {
@@ -185,7 +185,7 @@ export const styles = StyleSheet.create({
   itemTitle: {
     flex: 1,
     fontFamily: fonts.bold,
-    fontSize: 11,
+    fontSize: 15,
     color: figma.titleDark,
   },
 
@@ -224,7 +224,7 @@ export const styles = StyleSheet.create({
   },
   thumbMoreText: {
     fontFamily: fonts.bold,
-    fontSize: 14,
+    fontSize: 18,
     color: figma.white,
   },
   emptyPhotoTile: {
@@ -242,7 +242,7 @@ export const styles = StyleSheet.create({
   },
   emptyPhotoText: {
     fontFamily: fonts.medium,
-    fontSize: 8,
+    fontSize: 12,
     color: colors.primary,
   },
 
@@ -271,7 +271,7 @@ export const styles = StyleSheet.create({
   },
   decisionPillText: {
     fontFamily: fonts.bold,
-    fontSize: 9.5,
+    fontSize: 13.5,
   },
   decisionPillTextApproved: {
     color: figma.approvedText,
@@ -285,7 +285,7 @@ export const styles = StyleSheet.create({
 
   itemNote: {
     fontFamily: fonts.regular,
-    fontSize: 10,
+    fontSize: 14,
     lineHeight: 17,
     color: figma.textMuted,
   },
@@ -298,7 +298,7 @@ export const styles = StyleSheet.create({
   },
   itemNoteEmpty: {
     fontFamily: fonts.regular,
-    fontSize: 10.5,
+    fontSize: 14.5,
     color: figma.textMuted,
     opacity: 0.55,
   },
@@ -320,12 +320,12 @@ export const styles = StyleSheet.create({
   },
   customerNotesTitle: {
     fontFamily: fonts.bold,
-    fontSize: 10,
+    fontSize: 14,
     color: colors.primary,
   },
   customerNotesText: {
     fontFamily: fonts.regular,
-    fontSize: 10,
+    fontSize: 14,
     lineHeight: 17,
     color: figma.bodyDark,
   },
@@ -372,7 +372,7 @@ export const styles = StyleSheet.create({
   },
   metaText: {
     fontFamily: fonts.medium,
-    fontSize: 9,
+    fontSize: 13,
     color: figma.titleDark,
   },
   datePickerBtn: {
@@ -388,7 +388,7 @@ export const styles = StyleSheet.create({
   },
   datePickerText: {
     fontFamily: fonts.bold,
-    fontSize: 10,
+    fontSize: 14,
     color: figma.bodyDark,
   },
 });

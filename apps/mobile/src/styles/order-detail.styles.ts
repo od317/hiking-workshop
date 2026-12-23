@@ -65,7 +65,7 @@ export const styles = StyleSheet.create({
   },
   headerTitle: {
     fontFamily: fonts.bold,
-    fontSize: 15,
+    fontSize: 19,
     color: colors.textPrimary,
   },
   exportPdfBtn: {
@@ -79,7 +79,7 @@ export const styles = StyleSheet.create({
   },
   exportPdfBtnText: {
     fontFamily: fonts.bold,
-    fontSize: 11.5,
+    fontSize: 15.5,
     color: colors.onPrimary,
   },
 
@@ -179,7 +179,7 @@ export const styles = StyleSheet.create({
   },
   dateMetaText: {
     fontFamily: fonts.regular,
-    fontSize: 7,
+    fontSize: 11,
     color: colors.textSecondary,
   },
 
@@ -320,7 +320,7 @@ export const styles = StyleSheet.create({
   },
   pendingTitle: {
     fontFamily: fonts.bold,
-    fontSize: 9,
+    fontSize: 13,
     color: colors.warning.title,
   },
   pendingList: {
@@ -379,7 +379,7 @@ export const styles = StyleSheet.create({
   },
   notesTitle: {
     fontFamily: fonts.bold,
-    fontSize: 11.5,
+    fontSize: 15.5,
     color: colors.primary,
   },
   notesText: {
@@ -417,7 +417,7 @@ export const styles = StyleSheet.create({
   },
   reorderBtnText: {
     fontFamily: fonts.bold,
-    fontSize: 10,
+    fontSize: 14,
     color: colors.primary,
   },
 
@@ -475,7 +475,7 @@ export const styles = StyleSheet.create({
   },
   stepName: {
     fontFamily: fonts.bold,
-    fontSize: 11,
+    fontSize: 15,
     lineHeight: 18,
     color: colors.textPrimary,
   },
@@ -490,7 +490,7 @@ export const styles = StyleSheet.create({
   },
   stepPillText: {
     fontFamily: fonts.bold,
-    fontSize: 9.5,
+    fontSize: 13.5,
     lineHeight: 14,
   },
   stepBody: {
@@ -512,7 +512,7 @@ export const styles = StyleSheet.create({
   },
   btnText: {
     fontFamily: fonts.bold,
-    fontSize: 12,
+    fontSize: 16,
     color: colors.onPrimary,
   },
   menuBackdrop: {
@@ -540,12 +540,12 @@ export const styles = StyleSheet.create({
   },
   menuItemText: {
     fontFamily: fonts.medium,
-    fontSize: 10,
+    fontSize: 14,
     color: colors.textPrimary,
   },
   menuItemDangerText: {
     fontFamily: fonts.medium,
-    fontSize: 10,
+    fontSize: 14,
     color: colors.remove,
   },
   menuDivider: {

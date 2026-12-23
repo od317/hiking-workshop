@@ -26,7 +26,7 @@ export const styles = StyleSheet.create({
   },
   sectionTitle: {
     fontFamily: fonts.bold,
-    fontSize: 9,
+    fontSize: 13,
     color: colors.textSecondary,
   },
   headerAddBtn: {
@@ -41,7 +41,7 @@ export const styles = StyleSheet.create({
   },
   headerAddBtnText: {
     fontFamily: fonts.bold,
-    fontSize: 9,
+    fontSize: 13,
     color: colors.primary,
   },
 
@@ -61,7 +61,7 @@ export const styles = StyleSheet.create({
     borderColor: colors.borderStrong,
     borderRadius: radius.md,
     ...typography.body,
-    fontSize: 10,
+    fontSize: 14,
     color: colors.textBody,
   },
   inputMultiline: {
@@ -85,13 +85,13 @@ export const styles = StyleSheet.create({
   },
   addBtnText: {
     fontFamily: fonts.bold,
-    fontSize: 10,
+    fontSize: 14,
     color: colors.primary,
   },
 
   empty: {
     ...typography.caption,
-    fontSize: 10,
+    fontSize: 14,
     color: colors.textMuted,
     textAlign: "center",
     paddingVertical: spacing.sm,
@@ -113,7 +113,7 @@ export const styles = StyleSheet.create({
   },
   formCancelText: {
     fontFamily: fonts.bold,
-    fontSize: 10,
+    fontSize: 14,
     color: colors.remove,
   },
   formSaveBtn: {
@@ -126,7 +126,7 @@ export const styles = StyleSheet.create({
   },
   formSaveText: {
     fontFamily: fonts.bold,
-    fontSize: 10,
+    fontSize: 14,
     color: colors.onPrimary,
   },
   cardActions: {
@@ -155,7 +155,7 @@ export const styles = StyleSheet.create({
   },
   metaChipText: {
     ...typography.caption,
-    fontSize: 9,
+    fontSize: 13,
     color: colors.textSecondary,
   },
 
@@ -190,7 +190,7 @@ export const styles = StyleSheet.create({
   },
   itemBadgeText: {
     fontFamily: fonts.bold,
-    fontSize: 9.5,
+    fontSize: 13.5,
     color: colors.textPrimary,
   },
   itemBadgeTextLatest: {
@@ -199,12 +199,12 @@ export const styles = StyleSheet.create({
   itemTitle: {
     flex: 1,
     fontFamily: fonts.bold,
-    fontSize: 11,
+    fontSize: 15,
     color: colors.textPrimary,
   },
   itemNote: {
     ...typography.body,
-    fontSize: 10,
+    fontSize: 14,
     lineHeight: 17,
     color: colors.textSecondary,
   },
@@ -217,13 +217,13 @@ export const styles = StyleSheet.create({
   },
   statusPillText: {
     fontFamily: fonts.bold,
-    fontSize: 9.5,
+    fontSize: 13.5,
   },
 
   // ── Decision box (approve / reject) ───────────────────────
   decisionNote: {
     ...typography.body,
-    fontSize: 10,
+    fontSize: 14,
     color: colors.textBody,
   },
   decisionBox: {
@@ -249,7 +249,7 @@ export const styles = StyleSheet.create({
   },
   decisionBtnText: {
     fontFamily: fonts.bold,
-    fontSize: 10,
+    fontSize: 14,
     color: colors.onPrimary,
   },
 
@@ -267,7 +267,7 @@ export const styles = StyleSheet.create({
   },
   openBtnText: {
     fontFamily: fonts.bold,
-    fontSize: 10,
+    fontSize: 14,
     color: colors.primary,
   },
 
@@ -282,7 +282,7 @@ export const styles = StyleSheet.create({
   },
   formTitle: {
     fontFamily: fonts.bold,
-    fontSize: 11,
+    fontSize: 15,
     color: colors.textPrimary,
   },
   datePickerRow: {
@@ -292,7 +292,7 @@ export const styles = StyleSheet.create({
   },
   datePickerText: {
     fontFamily: fonts.medium,
-    fontSize: 10,
+    fontSize: 14,
     color: colors.textPrimary,
   },
   clearDateBtn: {
@@ -342,7 +342,7 @@ export const styles = StyleSheet.create({
   },
   fieldCardTitle: {
     fontFamily: fonts.bold,
-    fontSize: 11,
+    fontSize: 15,
     color: colors.textPrimary,
   },
   requiredStar: {
@@ -362,7 +362,7 @@ export const styles = StyleSheet.create({
   softInputText: {
     flex: 1,
     ...typography.body,
-    fontSize: 10,
+    fontSize: 14,
     color: colors.textBody,
   },
   nowBtn: {
@@ -375,7 +375,7 @@ export const styles = StyleSheet.create({
   },
   nowBtnText: {
     fontFamily: fonts.bold,
-    fontSize: 9,
+    fontSize: 13,
     color: colors.primary,
   },
   dateTimeGrid: {
@@ -389,7 +389,7 @@ export const styles = StyleSheet.create({
   },
   fieldSubLabel: {
     ...typography.caption,
-    fontSize: 9,
+    fontSize: 13,
     color: colors.textSecondary,
   },
   softPickerBtn: {
@@ -406,12 +406,12 @@ export const styles = StyleSheet.create({
   },
   softPickerText: {
     fontFamily: fonts.bold,
-    fontSize: 10,
+    fontSize: 14,
     color: colors.textPrimary,
   },
   charCounter: {
     ...typography.caption,
-    fontSize: 9,
+    fontSize: 13,
     color: colors.textMuted,
   },
   softTextarea: {
@@ -422,7 +422,7 @@ export const styles = StyleSheet.create({
     borderColor: colors.borderStrong,
     borderRadius: radius.md,
     ...typography.body,
-    fontSize: 10,
+    fontSize: 14,
     color: colors.textBody,
     textAlignVertical: "top",
   },
@@ -435,7 +435,7 @@ export const styles = StyleSheet.create({
   },
   quickNotesLabel: {
     ...typography.caption,
-    fontSize: 9,
+    fontSize: 13,
     color: colors.textSecondary,
   },
   quickNoteChip: {
@@ -448,7 +448,7 @@ export const styles = StyleSheet.create({
   },
   quickNoteText: {
     fontFamily: fonts.medium,
-    fontSize: 9,
+    fontSize: 13,
     color: colors.textSecondary,
   },
   pendingPhotosStrip: {
@@ -495,7 +495,7 @@ export const styles = StyleSheet.create({
   },
   photoActionText: {
     fontFamily: fonts.bold,
-    fontSize: 10,
+    fontSize: 14,
     color: colors.primary,
   },
 });

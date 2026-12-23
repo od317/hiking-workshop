@@ -293,7 +293,7 @@ const btnStyles = StyleSheet.create({
   },
   text: {
     fontFamily: fonts.bold,
-    fontSize: 8,
+    fontSize: 12,
     lineHeight: 16,
     color: colors.onPrimary,
   },

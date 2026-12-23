@@ -20,7 +20,7 @@ export const styles = StyleSheet.create({
   sectionTitle: {
     flexShrink: 1,
     fontFamily: fonts.bold,
-    fontSize: 9,
+    fontSize: 13,
     color: colors.textSecondary,
     writingDirection: "rtl",
   },
@@ -38,7 +38,7 @@ export const styles = StyleSheet.create({
   },
   addBtnText: {
     fontFamily: fonts.bold,
-    fontSize: 9,
+    fontSize: 13,
     color: colors.primary,
   },
 
@@ -81,21 +81,21 @@ export const styles = StyleSheet.create({
   },
   cardName: {
     ...typography.cardTitle,
-    fontSize: 11,
+    fontSize: 15,
     color: colors.textPrimary,
     
     writingDirection: "rtl",
   },
   qtyLabel: {
     ...typography.caption,
-    fontSize: 10,
+    fontSize: 14,
     color: colors.textSecondary,
     
     writingDirection: "rtl",
   },
   qtyValue: {
     fontFamily: fonts.bold,
-    fontSize: 10,
+    fontSize: 14,
     color: colors.primary,
   },
 
@@ -162,14 +162,14 @@ export const styles = StyleSheet.create({
   },
   colorName: {
     fontFamily: fonts.bold,
-    fontSize: 10,
+    fontSize: 14,
     color: colors.textPrimary,
     
     writingDirection: "rtl",
   },
   colorSub: {
     ...typography.caption,
-    fontSize: 9,
+    fontSize: 13,
     color: colors.textSecondary,
     
     writingDirection: "rtl",
@@ -183,12 +183,12 @@ export const styles = StyleSheet.create({
   },
   qtyPillText: {
     fontFamily: fonts.bold,
-    fontSize: 8.5,
+    fontSize: 12.5,
     color: colors.warning.title,
   },
   note: {
     ...typography.caption,
-    fontSize: 10,
+    fontSize: 14,
     lineHeight: 17,
     color: colors.textSecondary,
     
@@ -219,7 +219,7 @@ export const styles = StyleSheet.create({
   },
   editText: {
     fontFamily: fonts.bold,
-    fontSize: 10,
+    fontSize: 14,
     color: colors.cloth.editText,
   },
   deleteBtn: {
@@ -229,7 +229,7 @@ export const styles = StyleSheet.create({
   },
   deleteText: {
     fontFamily: fonts.bold,
-    fontSize: 10,
+    fontSize: 14,
     color: colors.cloth.deleteText,
   },
   btnDisabled: {
@@ -249,14 +249,14 @@ export const styles = StyleSheet.create({
   },
   empty: {
     ...typography.caption,
-    fontSize: 10,
+    fontSize: 14,
     color: colors.textMuted,
     textAlign: "center",
     paddingVertical: spacing.md,
   },
   errorText: {
     ...typography.caption,
-    fontSize: 10,
+    fontSize: 14,
     color: colors.step.blocked.pillText,
     textAlign: "center",
   },

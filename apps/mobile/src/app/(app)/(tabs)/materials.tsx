@@ -369,7 +369,7 @@ export default function MaterialsTab() {
                                 >
                                   <Text
                                     style={{
-                                      fontSize: 10.5,
+                                      fontSize: 14.5,
                                       fontWeight: "700",
                                       color: "#1D4ED8",
                                     }}

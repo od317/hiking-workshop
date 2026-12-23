@@ -43,18 +43,18 @@ export const styles = StyleSheet.create({
   },
   summaryText: {
     fontFamily: fonts.medium,
-    fontSize: 9,
+    fontSize: 13,
     color: colors.textSecondary,
     flexShrink: 1,
   },
   summaryValue: {
     fontFamily: fonts.bold,
-    fontSize: 10,
+    fontSize: 14,
     color: colors.textPrimary,
   },
   summaryDoneValue: {
     fontFamily: fonts.bold,
-    fontSize: 10,
+    fontSize: 14,
     color: figma.cutBlue,
   },
 
@@ -73,7 +73,7 @@ export const styles = StyleSheet.create({
   warningText: {
     flex: 1,
     fontFamily: fonts.medium,
-    fontSize: 10,
+    fontSize: 14,
     color: colors.warning.title,
   },
 
@@ -116,7 +116,7 @@ export const styles = StyleSheet.create({
   sub: {
     flexShrink: 1,
     fontFamily: fonts.bold,
-    fontSize: 10,
+    fontSize: 14,
     color: colors.textPrimary,
   },
   pillsRow: {
@@ -133,7 +133,7 @@ export const styles = StyleSheet.create({
   },
   availPillText: {
     fontFamily: fonts.bold,
-    fontSize: 9.5,
+    fontSize: 13.5,
     color: colors.textPrimary,
   },
   progressPill: {
@@ -150,7 +150,7 @@ export const styles = StyleSheet.create({
   },
   progressText: {
     fontFamily: fonts.bold,
-    fontSize: 9.5,
+    fontSize: 13.5,
     color: figma.greenText,
   },
   progressTextDone: {
@@ -169,7 +169,7 @@ export const styles = StyleSheet.create({
   },
   label: {
     fontFamily: fonts.bold,
-    fontSize: 10,
+    fontSize: 14,
     color: colors.textPrimary,
   },
   input: {
@@ -181,7 +181,7 @@ export const styles = StyleSheet.create({
     borderRadius: radius.md,
     paddingHorizontal: spacing.md,
     fontFamily: fonts.bold,
-    fontSize: 10,
+    fontSize: 14,
     color: colors.textPrimary,
     textAlign: "center",
   },
@@ -202,18 +202,18 @@ export const styles = StyleSheet.create({
     flex: 1,
     height: "100%",
     fontFamily: fonts.bold,
-    fontSize: 10,
+    fontSize: 14,
     color: colors.textPrimary,
     textAlign: "center",
   },
   currencySuffix: {
     fontFamily: fonts.bold,
-    fontSize: 9,
+    fontSize: 13,
     color: colors.primary,
   },
   hintError: {
     fontFamily: fonts.medium,
-    fontSize: 9,
+    fontSize: 13,
     color: colors.step.blocked.pillText,
   },
 
@@ -236,7 +236,7 @@ export const styles = StyleSheet.create({
   },
   saveBtnText: {
     fontFamily: fonts.bold,
-    fontSize: 10,
+    fontSize: 14,
     color: colors.onPrimary,
   },
   cancelBtn: {
@@ -250,21 +250,21 @@ export const styles = StyleSheet.create({
   },
   cancelText: {
     fontFamily: fonts.bold,
-    fontSize: 10,
+    fontSize: 14,
     color: colors.textSecondary,
   },
 
   // ── Empty / Error ─────────────────────────────────────────
   empty: {
     fontFamily: fonts.regular,
-    fontSize: 10,
+    fontSize: 14,
     textAlign: "center",
     color: colors.textMuted,
     paddingVertical: 14,
   },
   errorText: {
     fontFamily: fonts.medium,
-    fontSize: 10,
+    fontSize: 14,
     color: colors.step.blocked.pillText,
     textAlign: "center",
   },

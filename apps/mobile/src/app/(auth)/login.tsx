@@ -114,12 +114,12 @@ const styles = StyleSheet.create({
     backgroundColor: "#fff",
   },
   title: {
-    fontSize: 26,
+    fontSize: 30,
     fontWeight: "700",
     marginBottom: 24,
     textAlign: "start" as any,
   },
-  label: { fontSize: 14, fontWeight: "600", marginBottom: 6, marginTop: 12 },
+  label: { fontSize: 18, fontWeight: "600", marginBottom: 6, marginTop: 12 },
   input: {
     borderWidth: 1,
     borderColor: "#d1d5db",
@@ -127,9 +127,9 @@ const styles = StyleSheet.create({
     borderRadius: 8,
     paddingHorizontal: 12,
     paddingVertical: 10,
-    fontSize: 16,
+    fontSize: 20,
   },
-  error: { color: "#dc2626", fontSize: 13, marginTop: 4 },
+  error: { color: "#dc2626", fontSize: 17, marginTop: 4 },
   button: {
     backgroundColor: "#111827",
     borderRadius: 8,
@@ -138,5 +138,5 @@ const styles = StyleSheet.create({
     marginTop: 24,
   },
   buttonDisabled: { opacity: 0.6 },
-  buttonText: { color: "#fff", fontSize: 16, fontWeight: "600" },
+  buttonText: { color: "#fff", fontSize: 20, fontWeight: "600" },
 });

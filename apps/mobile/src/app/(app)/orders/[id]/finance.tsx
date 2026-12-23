@@ -313,17 +313,17 @@ const styles = StyleSheet.create({
     borderColor: "#e5e7eb",
     gap: 6,
   },
-  sectionTitle: { fontSize: 16, fontWeight: "700" },
+  sectionTitle: { fontSize: 20, fontWeight: "700" },
   row: { flexDirection: rtl.row, gap: 8 },
   rowBetween: {
     flexDirection: rtl.row,
     justifyContent: "space-between",
     alignItems: "center",
   },
-  meta: { fontSize: 13, color: "#4b5563" },
-  val: { fontSize: 14, fontWeight: "700", color: "#111827" },
+  meta: { fontSize: 17, color: "#4b5563" },
+  val: { fontSize: 18, fontWeight: "700", color: "#111827" },
   divider: { height: 1, backgroundColor: "#e5e7eb", marginVertical: 2 },
-  linkText: { fontSize: 13, color: "#2563eb", fontWeight: "600" },
+  linkText: { fontSize: 17, color: "#2563eb", fontWeight: "600" },
   input: {
     borderWidth: 1,
     borderColor: "#d1d5db",
@@ -344,5 +344,5 @@ const styles = StyleSheet.create({
     paddingHorizontal: 14,
     justifyContent: "center",
   },
-  btnText: { color: "#fff", fontWeight: "700", fontSize: 13 },
+  btnText: { color: "#fff", fontWeight: "700", fontSize: 17 },
 });

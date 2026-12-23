@@ -44,7 +44,7 @@ export const styles = StyleSheet.create({
   },
   menuItemText: {
     fontFamily: fonts.medium,
-    fontSize: 8.5,
+    fontSize: 12.5,
     lineHeight: 13,
     color: colors.textPrimary,
     writingDirection: "rtl",
@@ -70,7 +70,7 @@ export const styles = StyleSheet.create({
   screenTitle: {
     flexShrink: 1,
     fontFamily: fonts.bold,
-    fontSize: 12,
+    fontSize: 16,
     lineHeight: 18,
     color: colors.textPrimary,
     writingDirection: "rtl",
@@ -88,7 +88,7 @@ export const styles = StyleSheet.create({
   },
   addBtnText: {
     fontFamily: fonts.medium,
-    fontSize: 9,
+    fontSize: 13,
     lineHeight: 14,
     color: colors.onPrimary,
   },
@@ -117,7 +117,7 @@ export const styles = StyleSheet.create({
     paddingVertical: 8,
     minHeight: 40,
     fontFamily: fonts.regular,
-    fontSize: 10,
+    fontSize: 14,
     color: "#3A302A",
     textAlign: "right",
     writingDirection: "rtl",
@@ -146,7 +146,7 @@ export const styles = StyleSheet.create({
   },
   filterText: {
     fontFamily: fonts.regular,
-    fontSize: 9,
+    fontSize: 13,
     lineHeight: 14,
     color: colors.textSecondary,
   },
@@ -186,7 +186,7 @@ export const styles = StyleSheet.create({
     flex: 1,
     minWidth: 0,
     fontFamily: fonts.bold,
-    fontSize: 10.5,
+    fontSize: 14.5,
     lineHeight: 16,
     color: colors.textPrimary,
     writingDirection: "rtl",
@@ -204,7 +204,7 @@ export const styles = StyleSheet.create({
   },
   kindPillText: {
     fontFamily: fonts.medium,
-    fontSize: 8,
+    fontSize: 12,
     lineHeight: 13,
     color: colors.textSecondary,
   },
@@ -217,7 +217,7 @@ export const styles = StyleSheet.create({
     flex: 1,
     minWidth: 0,
     fontFamily: fonts.regular,
-    fontSize: 9,
+    fontSize: 13,
     lineHeight: 14,
     color: colors.textSecondary,
     writingDirection: "rtl",
@@ -275,7 +275,7 @@ export const styles = StyleSheet.create({
   },
   variantColor: {
     fontFamily: fonts.bold,
-    fontSize: 10,
+    fontSize: 14,
     lineHeight: 16,
     color: colors.textPrimary,
     writingDirection: "rtl",
@@ -286,14 +286,14 @@ export const styles = StyleSheet.create({
   },
   variantMetaText: {
     fontFamily: fonts.regular,
-    fontSize: 8.5,
+    fontSize: 12.5,
     lineHeight: 13,
     color: colors.textSecondary,
     writingDirection: "rtl",
   },
   reservedLinkText: {
     fontFamily: fonts.medium,
-    fontSize: 8.5,
+    fontSize: 12.5,
     lineHeight: 13,
     color: colors.primary,
   },
@@ -316,7 +316,7 @@ export const styles = StyleSheet.create({
   },
   rollChipText: {
     fontFamily: fonts.regular,
-    fontSize: 8,
+    fontSize: 12,
     lineHeight: 13,
     color: colors.textSecondary,
   },
@@ -329,13 +329,13 @@ export const styles = StyleSheet.create({
   },
   variantQtyText: {
     fontFamily: fonts.bold,
-    fontSize: 9.5,
+    fontSize: 13.5,
     lineHeight: 15,
     color: colors.textPrimary,
   },
   variantPriceText: {
     fontFamily: fonts.regular,
-    fontSize: 8.5,
+    fontSize: 12.5,
     lineHeight: 13,
     color: colors.textSecondary,
   },
@@ -371,7 +371,7 @@ export const styles = StyleSheet.create({
   historyPillText: {
     flexShrink: 1,
     fontFamily: fonts.medium,
-    fontSize: 8.5,
+    fontSize: 12.5,
     lineHeight: 13,
     color: colors.primary,
   },
@@ -396,14 +396,14 @@ export const styles = StyleSheet.create({
   },
   editLinkText: {
     fontFamily: fonts.medium,
-    fontSize: 9.5,
+    fontSize: 13.5,
     lineHeight: 15,
     color: colors.primary,
   },
 
   empty: {
     fontFamily: fonts.regular,
-    fontSize: 9.5,
+    fontSize: 13.5,
     lineHeight: 15,
     color: colors.textMuted,
     textAlign: "center",

@@ -541,7 +541,7 @@ const styles = StyleSheet.create({
   content: { padding: 14, gap: 12, paddingBottom: 36 },
   intro: {
     color: "#374151",
-    fontSize: 14,
+    fontSize: 18,
     lineHeight: 22,
     textAlign: "right",
   },
@@ -553,8 +553,8 @@ const styles = StyleSheet.create({
     borderColor: "#e5e7eb",
     gap: 10,
   },
-  sectionTitle: { fontSize: 16, fontWeight: "700", color: "#111827" },
-  hint: { fontSize: 12, color: "#92400e", textAlign: "right" },
+  sectionTitle: { fontSize: 20, fontWeight: "700", color: "#111827" },
+  hint: { fontSize: 16, color: "#92400e", textAlign: "right" },
   chipWrap: { flexDirection: rtl.row, flexWrap: "wrap", gap: 7 },
   chip: {
     borderWidth: 1,
@@ -568,12 +568,12 @@ const styles = StyleSheet.create({
     borderColor: colors.primary,
   },
   chipUnsure: { borderColor: "#d97706", borderWidth: 2 },
-  chipText: { fontSize: 13, color: "#111827" },
+  chipText: { fontSize: 17, color: "#111827" },
   chipTextSelected: { color: "#fff", fontWeight: "600" },
   colorRow: { borderTopWidth: 1, borderTopColor: "#f3f4f6", paddingTop: 8 },
   colorName: {
     color: "#111827",
-    fontSize: 14,
+    fontSize: 18,
     fontWeight: "600",
     marginBottom: 6,
     textAlign: "right",
@@ -589,7 +589,7 @@ const styles = StyleSheet.create({
     borderRadius: 8,
     alignItems: "center",
   },
-  sizeText: { fontSize: 12, color: "#111827" },
+  sizeText: { fontSize: 16, color: "#111827" },
   quantityInput: {
     minWidth: 46,
     borderWidth: 1,
@@ -597,7 +597,7 @@ const styles = StyleSheet.create({
     borderRadius: 6,
     paddingHorizontal: 3,
     paddingVertical: 4,
-    fontSize: 12,
+    fontSize: 16,
     color: "#111827",
   },
   primaryButton: {

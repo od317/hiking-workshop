@@ -107,7 +107,7 @@ const styles = StyleSheet.create({
     borderColor: "#e5e7eb",
     gap: 10,
   },
-  sectionTitle: { fontSize: 16, fontWeight: "700" },
+  sectionTitle: { fontSize: 20, fontWeight: "700" },
   inlineRow: { flexDirection: rtl.row, gap: 8, alignItems: "center" },
   input: {
     borderWidth: 1,
@@ -132,7 +132,7 @@ const styles = StyleSheet.create({
     borderColor: "#e5e7eb",
     gap: 6,
   },
-  itemTitle: { fontSize: 15, fontWeight: "700" },
-  itemNote: { fontSize: 13, color: "#4b5563" },
-  empty: { color: "#6b7280", fontSize: 13 },
+  itemTitle: { fontSize: 19, fontWeight: "700" },
+  itemNote: { fontSize: 17, color: "#4b5563" },
+  empty: { color: "#6b7280", fontSize: 17 },
 });

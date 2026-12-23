@@ -274,20 +274,20 @@ export const fonts = {
 export const typography = {
   screenTitle: {
     fontFamily: fonts.bold,
-    fontSize: 12.5,
+    fontSize: 16.5,
     color: colors.headerText,
   },
-  orderNumber: { fontFamily: fonts.extraBold, fontSize: 11.5 },
-  stageTitle: { fontFamily: fonts.bold, fontSize: 11 },
-  kpiValue: { fontFamily: fonts.extraBold, fontSize: 13.5 },
-  cardTitle: { fontFamily: fonts.bold, fontSize: 12 },
-  sectionTitle: { fontFamily: fonts.bold, fontSize: 11.5 },
-  body: { fontFamily: fonts.regular, fontSize: 11 },
-  caption: { fontFamily: fonts.regular, fontSize: 10 },
-  caption2: { fontFamily: fonts.regular, fontSize: 9.5 },
-  smallMeta: { fontFamily: fonts.regular, fontSize: 8 },
-  chip: { fontFamily: fonts.medium, fontSize: 10.5 },
-  badge: { fontFamily: fonts.bold, fontSize: 9.5 },
+  orderNumber: { fontFamily: fonts.extraBold, fontSize: 15.5 },
+  stageTitle: { fontFamily: fonts.bold, fontSize: 15 },
+  kpiValue: { fontFamily: fonts.extraBold, fontSize: 17.5 },
+  cardTitle: { fontFamily: fonts.bold, fontSize: 16 },
+  sectionTitle: { fontFamily: fonts.bold, fontSize: 15.5 },
+  body: { fontFamily: fonts.regular, fontSize: 15 },
+  caption: { fontFamily: fonts.regular, fontSize: 14 },
+  caption2: { fontFamily: fonts.regular, fontSize: 13.5 },
+  smallMeta: { fontFamily: fonts.regular, fontSize: 12 },
+  chip: { fontFamily: fonts.medium, fontSize: 14.5 },
+  badge: { fontFamily: fonts.bold, fontSize: 13.5 },
 } as const;
 
 export const shadows = {

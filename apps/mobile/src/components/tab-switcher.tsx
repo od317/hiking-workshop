@@ -91,7 +91,7 @@ export const switchStyles = StyleSheet.create({
   },
   text: {
     fontFamily: fonts.medium,
-    fontSize: 9,
+    fontSize: 13,
     color: colors.textSecondary,
   },
   textActive: {

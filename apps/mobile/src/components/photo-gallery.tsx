@@ -178,14 +178,14 @@ const styles = StyleSheet.create({
     justifyContent: "space-between",
     alignItems: "center",
   },
-  label: { fontSize: 12, fontWeight: "600", color: "#4b5563" },
+  label: { fontSize: 16, fontWeight: "600", color: "#4b5563" },
   addBtn: {
     backgroundColor: "#347DB5",
     paddingHorizontal: 10,
     paddingVertical: 5,
     borderRadius: 6,
   },
-  addBtnText: { color: "#fff", fontSize: 12, fontWeight: "700" },
+  addBtnText: { color: "#fff", fontSize: 16, fontWeight: "700" },
   strip: { flexDirection: rtl.row, gap: 8 },
   thumb: {
     width: 68,

@@ -39,7 +39,7 @@ export const styles = StyleSheet.create({
   actionText: {
     flexShrink: 1,
     fontFamily: fonts.bold,
-    fontSize: 10,
+    fontSize: 14,
     color: colors.onPrimary,
   },
   actionTextNeutral: { color: colors.textSecondary },
@@ -64,13 +64,13 @@ export const styles = StyleSheet.create({
   },
   warningTitle: {
     fontFamily: fonts.bold,
-    fontSize: 10,
+    fontSize: 14,
     color: colors.warning.title,
     textAlign: "right",
   },
   warningItem: {
     ...typography.caption,
-    fontSize: 9,
+    fontSize: 13,
     color: colors.warning.text,
     textAlign: "right",
   },

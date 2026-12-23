@@ -51,7 +51,7 @@ export const styles = StyleSheet.create({
   screenTitle: {
     flexShrink: 1,
     fontFamily: fonts.bold,
-    fontSize: 15,
+    fontSize: 19,
     lineHeight: 22,
     color: "#334155",
     writingDirection: "rtl",
@@ -70,7 +70,7 @@ export const styles = StyleSheet.create({
   },
   addBtnText: {
     fontFamily: fonts.bold,
-    fontSize: 11.5,
+    fontSize: 15.5,
     lineHeight: 17,
     color: "#FFFFFF",
   },
@@ -99,7 +99,7 @@ export const styles = StyleSheet.create({
     paddingVertical: 8,
     minHeight: 40,
     fontFamily: fonts.regular,
-    fontSize: 10,
+    fontSize: 14,
     color: "#3A302A",
     textAlign: "right",
     writingDirection: "rtl",
@@ -128,7 +128,7 @@ export const styles = StyleSheet.create({
   },
   filterText: {
     fontFamily: fonts.medium,
-    fontSize: 11,
+    fontSize: 15,
     lineHeight: 16,
     color: "#64748B",
   },
@@ -196,7 +196,7 @@ export const styles = StyleSheet.create({
     flex: 1,
     minWidth: 0,
     fontFamily: fonts.bold,
-    fontSize: 8.5,
+    fontSize: 12.5,
     lineHeight: 13,
     fontWeight: 900,
     color: "#3A302A",
@@ -210,7 +210,7 @@ export const styles = StyleSheet.create({
   },
   metaText: {
     fontFamily: fonts.regular,
-    fontSize: 8.5,
+    fontSize: 12.5,
     lineHeight: 13,
     color: "#605850",
     writingDirection: "rtl",
@@ -220,7 +220,7 @@ export const styles = StyleSheet.create({
   },
   noteText: {
     fontFamily: fonts.regular,
-    fontSize: 9,
+    fontSize: 13,
     lineHeight: 14,
     color: "#605850",
     writingDirection: "rtl",
@@ -239,7 +239,7 @@ export const styles = StyleSheet.create({
   },
   badgeText: {
     fontFamily: fonts.bold,
-    fontSize: 8,
+    fontSize: 12,
     lineHeight: 12,
     color: "#334155",
   },
@@ -284,7 +284,7 @@ export const styles = StyleSheet.create({
   },
   tagChipText: {
     fontFamily: fonts.medium,
-    fontSize: 10,
+    fontSize: 14,
     lineHeight: 15,
     color: "#334155",
   },
@@ -317,14 +317,14 @@ export const styles = StyleSheet.create({
   },
   statLabel: {
     fontFamily: fonts.regular,
-    fontSize: 8,
+    fontSize: 12,
     lineHeight: 12,
     color: "#605850",
     textAlign: "center",
   },
   statValue: {
     fontFamily: fonts.bold,
-    fontSize: 9.5,
+    fontSize: 13.5,
     lineHeight: 14,
     color: "#3A302A",
     textAlign: "center",
@@ -357,7 +357,7 @@ export const styles = StyleSheet.create({
   },
   cloneBtnText: {
     fontFamily: fonts.bold,
-    fontSize: 9,
+    fontSize: 13,
     lineHeight: 14,
     color: "#FFFFFF",
   },
@@ -376,7 +376,7 @@ export const styles = StyleSheet.create({
   },
   detailsBtnText: {
     fontFamily: fonts.bold,
-    fontSize: 9,
+    fontSize: 13,
     lineHeight: 14,
     color: "#1D4ED8",
   },
@@ -401,13 +401,13 @@ export const styles = StyleSheet.create({
   },
   sectionHeading: {
     fontFamily: fonts.bold,
-    fontSize: 10.5,
+    fontSize: 14.5,
     lineHeight: 16,
     color: "#334155",
     writingDirection: "rtl",
   },
   tabText: {
-    fontSize: 9,
+    fontSize: 13,
     lineHeight: 11,
   },
   subRow: {
@@ -429,14 +429,14 @@ export const styles = StyleSheet.create({
     flex: 1,
     minWidth: 0,
     fontFamily: fonts.bold,
-    fontSize: 9.5,
+    fontSize: 13.5,
     lineHeight: 15,
     color: "#3A302A",
     writingDirection: "rtl",
   },
   subRowMeta: {
     fontFamily: fonts.regular,
-    fontSize: 8,
+    fontSize: 12,
     lineHeight: 13,
     color: "#605850",
     writingDirection: "rtl",
@@ -451,7 +451,7 @@ export const styles = StyleSheet.create({
   },
   stepTitle: {
     fontFamily: fonts.bold,
-    fontSize: 9.5,
+    fontSize: 13.5,
     lineHeight: 15,
     color: "#334155",
   },
@@ -463,7 +463,7 @@ export const styles = StyleSheet.create({
   },
   linkBtnText: {
     fontFamily: fonts.bold,
-    fontSize: 7,
+    fontSize: 11,
     lineHeight: 12,
     color: "#1D4ED8",
   },
@@ -491,7 +491,7 @@ export const styles = StyleSheet.create({
   },
   bottomPrimaryText: {
     fontFamily: fonts.bold,
-    fontSize: 9.5,
+    fontSize: 13.5,
     lineHeight: 14,
     color: "#FFFFFF",
   },
@@ -525,7 +525,7 @@ export const styles = StyleSheet.create({
   },
   empty: {
     fontFamily: fonts.regular,
-    fontSize: 9,
+    fontSize: 13,
     lineHeight: 14,
     color: "#9A9088",
     textAlign: "center",
@@ -533,7 +533,7 @@ export const styles = StyleSheet.create({
   },
   errorText: {
     fontFamily: fonts.medium,
-    fontSize: 12,
+    fontSize: 16,
     color: "#B91C1C",
     textAlign: "center",
     marginTop: 24,

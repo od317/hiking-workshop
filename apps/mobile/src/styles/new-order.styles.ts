@@ -48,26 +48,26 @@ export const styles = StyleSheet.create({
   sectionTitleRow: { flexDirection: rtl.row, alignItems: "center", gap: 8 },
   sectionTitle: {
     fontFamily: fonts.bold,
-    fontSize: 10.5,
+    fontSize: 14.5,
     lineHeight: 16,
     color: ui.text,
     writingDirection: "rtl",
   },
   countText: {
     fontFamily: fonts.medium,
-    fontSize: 9,
+    fontSize: 13,
     lineHeight: 14,
     color: ui.sub,
   },
   desc: {
     fontFamily: fonts.regular,
-    fontSize: 9,
+    fontSize: 13,
     lineHeight: 14,
     color: ui.sub,
   },
   subLabel: {
     fontFamily: fonts.medium,
-    fontSize: 9,
+    fontSize: 13,
     lineHeight: 14,
     color: ui.sub,
     writingDirection: "rtl",
@@ -81,7 +81,7 @@ export const styles = StyleSheet.create({
   },
   optionalText: {
     fontFamily: fonts.medium,
-    fontSize: 8.5,
+    fontSize: 12.5,
     lineHeight: 13,
     color: ui.sub,
   },
@@ -102,7 +102,7 @@ export const styles = StyleSheet.create({
   },
   chipText: {
     fontFamily: fonts.medium,
-    fontSize: 9,
+    fontSize: 13,
     lineHeight: 14,
     color: ui.text,
   },
@@ -121,7 +121,7 @@ export const styles = StyleSheet.create({
     minHeight: 42,
     color: ui.text,
     fontFamily: fonts.regular,
-    fontSize: 10,
+    fontSize: 14,
     textAlign: "right",
     writingDirection: "rtl",
   },
@@ -134,7 +134,7 @@ export const styles = StyleSheet.create({
   smallBtnText: {
     fontFamily: fonts.bold,
     color: "#fff",
-    fontSize: 9,
+    fontSize: 13,
   },
 
   // Photos
@@ -171,7 +171,7 @@ export const styles = StyleSheet.create({
   },
   addText: {
     fontFamily: fonts.medium,
-    fontSize: 8,
+    fontSize: 12,
     lineHeight: 12,
     color: ui.sub,
   },
@@ -190,7 +190,7 @@ export const styles = StyleSheet.create({
     minHeight: 130,
     textAlignVertical: "top",
     fontFamily: fonts.regular,
-    fontSize: 9.5,
+    fontSize: 13.5,
     color: ui.text,
     writingDirection: "rtl",
   },
@@ -201,7 +201,7 @@ export const styles = StyleSheet.create({
   },
   charCount: {
     fontFamily: fonts.regular,
-    fontSize: 8.5,
+    fontSize: 12.5,
     lineHeight: 13,
     color: ui.sub,
   },
@@ -219,13 +219,13 @@ export const styles = StyleSheet.create({
   },
   infoTitle: {
     fontFamily: fonts.bold,
-    fontSize: 10,
+    fontSize: 14,
     lineHeight: 15,
     color: ui.text,
   },
   infoText: {
     fontFamily: fonts.regular,
-    fontSize: 9,
+    fontSize: 13,
     color: ui.sub,
     marginTop: 4,
     lineHeight: 14,
@@ -263,7 +263,7 @@ export const styles = StyleSheet.create({
   createText: {
     fontFamily: fonts.bold,
     color: "#fff",
-    fontSize: 10,
+    fontSize: 14,
     lineHeight: 15,
   },
 });

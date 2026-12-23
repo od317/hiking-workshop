@@ -1216,7 +1216,7 @@ export default function OrderDetailScreen() {
                     >
                       <Text
                         style={{
-                          fontSize: 12,
+                          fontSize: 16,
                           color: active ? colors.onPrimary : colors.textPrimary,
                         }}
                       >

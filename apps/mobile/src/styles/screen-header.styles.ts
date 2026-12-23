@@ -15,6 +15,6 @@ export const styles = StyleSheet.create({
   },
   title: {
     ...typography.screenTitle,
-    fontSize: 13,
+    fontSize: 17,
   },
 });

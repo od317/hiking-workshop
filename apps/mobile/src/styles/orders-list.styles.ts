@@ -29,7 +29,7 @@ export const styles = StyleSheet.create({
   },
   headerTitle: {
     ...typography.screenTitle,
-    fontSize: 13,
+    fontSize: 17,
     fontWeight: 800,
     color: colors.textPrimary,
   },
@@ -55,7 +55,7 @@ export const styles = StyleSheet.create({
     paddingVertical: 8,
     minHeight: 40,
     fontFamily: fonts.regular,
-    fontSize: 10,
+    fontSize: 14,
     color: "#3A302A",
     textAlign: "right",
     writingDirection: "rtl",
@@ -86,7 +86,7 @@ export const styles = StyleSheet.create({
   },
   chipText: {
     ...typography.chip,
-    fontSize: 9.5,
+    fontSize: 13.5,
     color: colors.textSecondary,
   },
   chipTextActive: {
@@ -104,7 +104,7 @@ export const styles = StyleSheet.create({
   },
   empty: {
     ...typography.body,
-    fontSize: 10,
+    fontSize: 14,
     textAlign: "center",
     marginTop: 40,
     color: colors.textMuted,
@@ -135,7 +135,7 @@ export const styles = StyleSheet.create({
     borderColor: colors.thumbBorder,
   },
   thumbEmoji: {
-    fontSize: 24,
+    fontSize: 28,
   },
   cardBody: {
     flex: 1,
@@ -144,12 +144,12 @@ export const styles = StyleSheet.create({
   },
   orderNumber: {
     ...typography.cardTitle,
-    fontSize: 11,
+    fontSize: 15,
     color: colors.textPrimary,
   },
   customer: {
     ...typography.caption,
-    fontSize: 9,
+    fontSize: 13,
     color: colors.textMuted,
   },
   badge: {
@@ -169,7 +169,7 @@ export const styles = StyleSheet.create({
   },
   badgeText: {
     ...typography.badge,
-    fontSize: 9.5,
+    fontSize: 13.5,
   },
   chevron: {
     width: 32,

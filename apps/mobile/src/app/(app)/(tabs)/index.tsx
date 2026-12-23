@@ -315,7 +315,7 @@ const switchStyles = StyleSheet.create({
   },
   text: {
     fontFamily: fonts.medium,
-    fontSize: 12.5,
+    fontSize: 16.5,
     color: colors.textSecondary,
   },
   textActive: {

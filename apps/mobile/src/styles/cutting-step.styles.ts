@@ -30,14 +30,14 @@ export const styles = StyleSheet.create({
   summaryTitle: {
     width: "100%",
     fontFamily: fonts.bold,
-    fontSize: 10,
+    fontSize: 14,
     color: colors.textPrimary,
     writingDirection: "rtl",
   },
   summarySub: {
     width: "100%",
     fontFamily: fonts.regular,
-    fontSize: 9,
+    fontSize: 13,
     color: colors.textSecondary,
     writingDirection: "rtl",
   },
@@ -72,25 +72,25 @@ export const styles = StyleSheet.create({
   },
   statLabel: {
     fontFamily: fonts.medium,
-    fontSize: 9,
+    fontSize: 13,
     color: colors.textSecondary,
     textAlign: "center",
   },
   statLabelCut: {
     fontFamily: fonts.medium,
-    fontSize: 9,
+    fontSize: 13,
     color: colors.textSecondary,
     textAlign: "center",
   },
   statValue: {
     fontFamily: fonts.bold,
-    fontSize: 11,
+    fontSize: 15,
     color: colors.textPrimary,
     textAlign: "center",
   },
   statValueCut: {
     fontFamily: fonts.bold,
-    fontSize: 11,
+    fontSize: 15,
     color: colors.ok,
     textAlign: "center",
   },
@@ -112,7 +112,7 @@ export const styles = StyleSheet.create({
   lineTitle: {
     width: "100%",
     fontFamily: fonts.bold,
-    fontSize: 11,
+    fontSize: 15,
     color: colors.textPrimary,
   },
   lineSubRow: {
@@ -133,7 +133,7 @@ export const styles = StyleSheet.create({
   lineSub: {
     flexShrink: 1,
     fontFamily: fonts.regular,
-    fontSize: 9,
+    fontSize: 13,
     color: colors.textSecondary,
     textAlign: "right",
     writingDirection: "rtl",
@@ -175,7 +175,7 @@ export const styles = StyleSheet.create({
   },
   lineStatLabel: {
     fontFamily: fonts.regular,
-    fontSize: 9,
+    fontSize: 13,
     color: colors.textSecondary,
     textAlign: "center",
   },
@@ -184,7 +184,7 @@ export const styles = StyleSheet.create({
   },
   lineStatValue: {
     fontFamily: fonts.bold,
-    fontSize: 10,
+    fontSize: 14,
     color: colors.textPrimary,
     textAlign: "center",
   },
@@ -200,7 +200,7 @@ export const styles = StyleSheet.create({
   inputLabel: {
     width: "100%",
     fontFamily: fonts.bold,
-    fontSize: 10,
+    fontSize: 14,
     color: colors.textPrimary,
     writingDirection: "rtl",
   },
@@ -219,7 +219,7 @@ export const styles = StyleSheet.create({
     borderRadius: radius.sm,
     paddingHorizontal: spacing.md,
     fontFamily: fonts.medium,
-    fontSize: 10,
+    fontSize: 14,
     color: colors.textPrimary,
     textAlign: "right",
     writingDirection: "rtl",
@@ -237,21 +237,21 @@ export const styles = StyleSheet.create({
   },
   saveBtnText: {
     fontFamily: fonts.bold,
-    fontSize: 10,
+    fontSize: 14,
     color: colors.primary,
   },
 
   // ── Empty / Error ─────────────────────────────────────────
   empty: {
     fontFamily: fonts.regular,
-    fontSize: 10,
+    fontSize: 14,
     textAlign: "center",
     color: colors.textMuted,
     paddingVertical: 14,
   },
   errorText: {
     fontFamily: fonts.medium,
-    fontSize: 10,
+    fontSize: 14,
     color: colors.step.blocked.pillText,
     textAlign: "center",
   },

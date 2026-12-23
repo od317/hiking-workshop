@@ -32,7 +32,7 @@ export const styles = StyleSheet.create({
   carryTitle: {
     flex: 1,
     fontFamily: fonts.bold,
-    fontSize: 9,
+    fontSize: 13,
     color: colors.warning.title,
   },
   carryBody: {
@@ -75,22 +75,22 @@ export const styles = StyleSheet.create({
   },
   carryStageLabel: {
     fontFamily: fonts.bold,
-    fontSize: 10,
+    fontSize: 14,
     color: colors.textPrimary,
   },
   carryJumpText: {
     fontFamily: fonts.bold,
-    fontSize: 9,
+    fontSize: 13,
     color: colors.primary,
   },
   carrySummary: {
     fontFamily: fonts.medium,
-    fontSize: 10,
+    fontSize: 14,
     color: colors.warning.text,
   },
   carryDetail: {
     fontFamily: fonts.regular,
-    fontSize: 9,
+    fontSize: 13,
     color: colors.textSecondary,
   },
 
@@ -110,7 +110,7 @@ export const styles = StyleSheet.create({
   reworkHeaderTitle: {
     flex: 1,
     fontFamily: fonts.bold,
-    fontSize: 8,
+    fontSize: 12,
     color: colors.dangerText,
   },
   reworkCard: {
@@ -145,7 +145,7 @@ export const styles = StyleSheet.create({
   reworkLineText: {
     flex: 1,
     fontFamily: fonts.bold,
-    fontSize: 10,
+    fontSize: 14,
     color: colors.textPrimary,
   },
   qtyBadge: {
@@ -156,12 +156,12 @@ export const styles = StyleSheet.create({
   },
   qtyBadgeText: {
     fontFamily: fonts.bold,
-    fontSize: 9,
+    fontSize: 13,
     color: colors.dangerText,
   },
   reworkFromText: {
     fontFamily: fonts.regular,
-    fontSize: 9,
+    fontSize: 13,
     color: colors.textMuted,
   },
   reworkNoteBox: {
@@ -174,7 +174,7 @@ export const styles = StyleSheet.create({
   },
   reworkNoteText: {
     fontFamily: fonts.medium,
-    fontSize: 10,
+    fontSize: 14,
     color: colors.textPrimary,
   },
   resolveRow: {
@@ -192,7 +192,7 @@ export const styles = StyleSheet.create({
     borderRadius: radius.sm,
     paddingHorizontal: 10,
     fontFamily: fonts.regular,
-    fontSize: 10,
+    fontSize: 14,
     color: colors.textPrimary,
   },
   resolveBtn: {
@@ -207,7 +207,7 @@ export const styles = StyleSheet.create({
   },
   resolveBtnText: {
     fontFamily: fonts.bold,
-    fontSize: 10,
+    fontSize: 14,
     color: colors.onPrimary,
   },
   resolveCancelBtn: {
@@ -220,7 +220,7 @@ export const styles = StyleSheet.create({
   },
   resolveCancelText: {
     fontFamily: fonts.bold,
-    fontSize: 10,
+    fontSize: 14,
     color: colors.textSecondary,
   },
 
@@ -239,7 +239,7 @@ export const styles = StyleSheet.create({
   },
   sendBackBtnText: {
     fontFamily: fonts.bold,
-    fontSize: 10,
+    fontSize: 14,
     color: colors.dangerText,
   },
 
@@ -268,7 +268,7 @@ export const styles = StyleSheet.create({
   },
   modalTitle: {
     fontFamily: fonts.bold,
-    fontSize: 11,
+    fontSize: 15,
     color: colors.textPrimary,
   },
   modalCloseBtn: {
@@ -288,7 +288,7 @@ export const styles = StyleSheet.create({
   },
   fieldLabel: {
     fontFamily: fonts.bold,
-    fontSize: 10,
+    fontSize: 14,
     color: colors.textSecondary,
   },
   chipsWrap: {
@@ -313,7 +313,7 @@ export const styles = StyleSheet.create({
   },
   chipText: {
     fontFamily: fonts.medium,
-    fontSize: 9.5,
+    fontSize: 13.5,
     color: colors.textPrimary,
   },
   chipTextActive: {
@@ -328,7 +328,7 @@ export const styles = StyleSheet.create({
     borderRadius: radius.md,
     paddingHorizontal: 12,
     fontFamily: fonts.bold,
-    fontSize: 10,
+    fontSize: 14,
     color: colors.textPrimary,
   },
   textarea: {
@@ -340,13 +340,13 @@ export const styles = StyleSheet.create({
     paddingHorizontal: 12,
     paddingVertical: 10,
     fontFamily: fonts.regular,
-    fontSize: 10,
+    fontSize: 14,
     color: colors.textPrimary,
     textAlignVertical: "top",
   },
   errorHint: {
     fontFamily: fonts.medium,
-    fontSize: 9,
+    fontSize: 13,
     color: colors.dangerText,
   },
   modalFooter: {
@@ -367,7 +367,7 @@ export const styles = StyleSheet.create({
   },
   submitBtnText: {
     fontFamily: fonts.bold,
-    fontSize: 10,
+    fontSize: 14,
     color: colors.onPrimary,
   },
   cancelModalBtn: {
@@ -380,7 +380,7 @@ export const styles = StyleSheet.create({
   },
   cancelModalText: {
     fontFamily: fonts.bold,
-    fontSize: 10,
+    fontSize: 14,
     color: colors.textSecondary,
   },
 });

@@ -49,7 +49,7 @@ export const styles = StyleSheet.create({
   },
   sectionTitle: {
     fontFamily: fonts.bold,
-    fontSize: 13,
+    fontSize: 17,
     lineHeight: 20,
     color: colors.textPrimary,
   },
@@ -61,7 +61,7 @@ export const styles = StyleSheet.create({
   },
   countPillText: {
     fontFamily: fonts.bold,
-    fontSize: 10.5,
+    fontSize: 14.5,
     lineHeight: 16,
     color: "#334155",
   },
@@ -72,7 +72,7 @@ export const styles = StyleSheet.create({
   },
   fieldLabel: {
     fontFamily: fonts.medium,
-    fontSize: 11,
+    fontSize: 15,
     lineHeight: 16,
     color: colors.textPrimary,
   },
@@ -85,7 +85,7 @@ export const styles = StyleSheet.create({
     paddingVertical: 10,
     minHeight: 42,
     fontFamily: fonts.regular,
-    fontSize: 12,
+    fontSize: 16,
     color: colors.textPrimary,
     textAlignVertical: "center",
   },
@@ -98,7 +98,7 @@ export const styles = StyleSheet.create({
     paddingVertical: 8,
     minHeight: 40,
     fontFamily: fonts.regular,
-    fontSize: 12,
+    fontSize: 16,
     color: colors.textPrimary,
     textAlignVertical: "center",
   },
@@ -112,7 +112,7 @@ export const styles = StyleSheet.create({
     paddingBottom: 10,
     minHeight: 80,
     fontFamily: fonts.regular,
-    fontSize: 12,
+    fontSize: 16,
     color: colors.textPrimary,
     textAlignVertical: "top",
   },
@@ -130,7 +130,7 @@ export const styles = StyleSheet.create({
   },
   selectText: {
     fontFamily: fonts.medium,
-    fontSize: 12,
+    fontSize: 16,
     lineHeight: 18,
     color: colors.textPrimary,
   },
@@ -146,7 +146,7 @@ export const styles = StyleSheet.create({
   },
   colorCardTitle: {
     fontFamily: fonts.bold,
-    fontSize: 12.5,
+    fontSize: 16.5,
     lineHeight: 18,
     color: colors.textPrimary,
   },
@@ -195,13 +195,13 @@ export const styles = StyleSheet.create({
   },
   photoTitle: {
     fontFamily: fonts.medium,
-    fontSize: 11.5,
+    fontSize: 15.5,
     lineHeight: 17,
     color: colors.textPrimary,
   },
   photoSub: {
     fontFamily: fonts.regular,
-    fontSize: 10,
+    fontSize: 14,
     lineHeight: 15,
     color: colors.textSecondary,
   },
@@ -221,7 +221,7 @@ export const styles = StyleSheet.create({
   },
   photoActionText: {
     fontFamily: fonts.medium,
-    fontSize: 11,
+    fontSize: 15,
     lineHeight: 16,
     color: colors.textPrimary,
   },
@@ -252,7 +252,7 @@ export const styles = StyleSheet.create({
   },
   addColorBtnText: {
     fontFamily: fonts.bold,
-    fontSize: 12,
+    fontSize: 16,
     lineHeight: 18,
     color: colors.primary,
   },
@@ -283,7 +283,7 @@ export const styles = StyleSheet.create({
   },
   saveBtnText: {
     fontFamily: fonts.bold,
-    fontSize: 12,
+    fontSize: 16,
     lineHeight: 18,
     color: colors.onPrimary,
   },
@@ -301,7 +301,7 @@ export const styles = StyleSheet.create({
   },
   cancelBtnText: {
     fontFamily: fonts.medium,
-    fontSize: 12,
+    fontSize: 16,
     lineHeight: 18,
     color: colors.textSecondary,
   },
@@ -324,7 +324,7 @@ export const styles = StyleSheet.create({
   },
   modalTitle: {
     fontFamily: fonts.bold,
-    fontSize: 13,
+    fontSize: 17,
     lineHeight: 20,
     color: colors.textPrimary,
     marginBottom: 2,
@@ -346,7 +346,7 @@ export const styles = StyleSheet.create({
   },
   modalOptionText: {
     fontFamily: fonts.medium,
-    fontSize: 12,
+    fontSize: 16,
     lineHeight: 18,
     color: colors.textPrimary,
   },
@@ -357,7 +357,7 @@ export const styles = StyleSheet.create({
   // ── Shrinkage Info / Inputs & Same-Color Dimension Button ─
   subSectionLabel: {
     fontFamily: fonts.bold,
-    fontSize: 11.5,
+    fontSize: 15.5,
     lineHeight: 17,
     color: colors.textPrimary,
     marginTop: 2,
@@ -380,12 +380,12 @@ export const styles = StyleSheet.create({
   },
   duplicateDimBtnText: {
     fontFamily: fonts.bold,
-    fontSize: 10,
+    fontSize: 14,
     color: colors.primary,
   },
   helperHint: {
     fontFamily: fonts.medium,
-    fontSize: 12,
+    fontSize: 16,
     color: "#1D4ED8",
     marginTop: 4,
   },
@@ -420,7 +420,7 @@ export const styles = StyleSheet.create({
   },
   assemblyChipText: {
     fontFamily: fonts.medium,
-    fontSize: 11,
+    fontSize: 15,
     lineHeight: 16,
     color: colors.textPrimary,
     textAlign: "right",

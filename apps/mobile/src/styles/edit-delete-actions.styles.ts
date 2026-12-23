@@ -25,7 +25,7 @@ export const styles = StyleSheet.create({
   },
   editBtnText: {
     fontFamily: fonts.bold,
-    fontSize: 10,
+    fontSize: 14,
     color: colors.onPrimary,
   },
   deleteBtn: {
@@ -40,7 +40,7 @@ export const styles = StyleSheet.create({
   },
   deleteBtnText: {
     fontFamily: fonts.bold,
-    fontSize: 10,
+    fontSize: 14,
     color: colors.dangerText,
   },
   disabled: {

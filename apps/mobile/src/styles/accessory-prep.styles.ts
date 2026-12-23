@@ -22,14 +22,14 @@ export const styles = StyleSheet.create({
   },
   emptyText: {
     ...typography.caption,
-    fontSize: 10,
+    fontSize: 14,
     color: colors.textMuted,
     textAlign: "center",
     paddingVertical: spacing.md,
   },
   errorText: {
     ...typography.caption,
-    fontSize: 10,
+    fontSize: 14,
     color: colors.step.blocked.pillText,
     writingDirection: "rtl",
   },
@@ -55,7 +55,7 @@ export const styles = StyleSheet.create({
   summaryTitle: {
     ...typography.cardTitle,
     flexShrink: 1,
-    fontSize: 9,
+    fontSize: 13,
     color: colors.textPrimary,
     writingDirection: "rtl",
   },
@@ -87,13 +87,13 @@ export const styles = StyleSheet.create({
   },
   statLabel: {
     ...typography.caption,
-    fontSize: 9,
+    fontSize: 13,
     color: colors.textSecondary,
     textAlign: "center",
   },
   statVal: {
     fontFamily: fonts.bold,
-    fontSize: 11,
+    fontSize: 15,
     color: colors.textPrimary,
     textAlign: "center",
   },
@@ -139,13 +139,13 @@ export const styles = StyleSheet.create({
   },
   cardTitle: {
     ...typography.cardTitle,
-    fontSize: 11,
+    fontSize: 15,
     color: colors.textPrimary,
     writingDirection: "rtl",
   },
   cardSub: {
     ...typography.caption,
-    fontSize: 9,
+    fontSize: 13,
     color: colors.textSecondary,
     writingDirection: "rtl",
   },
@@ -160,7 +160,7 @@ export const styles = StyleSheet.create({
   },
   neededPillText: {
     fontFamily: fonts.bold,
-    fontSize: 8.5,
+    fontSize: 12.5,
     color: colors.primary,
   },
 
@@ -190,7 +190,7 @@ export const styles = StyleSheet.create({
   },
   statCellVal: {
     fontFamily: fonts.bold,
-    fontSize: 10.5,
+    fontSize: 14.5,
     color: colors.textPrimary,
     textAlign: "center",
   },
@@ -213,7 +213,7 @@ export const styles = StyleSheet.create({
   },
   label: {
     ...typography.caption,
-    fontSize: 9,
+    fontSize: 13,
     color: colors.textSecondary,
     writingDirection: "rtl",
   },
@@ -226,7 +226,7 @@ export const styles = StyleSheet.create({
     borderColor: colors.inputBorder,
     borderRadius: radius.sm,
     fontFamily: fonts.medium,
-    fontSize: 10,
+    fontSize: 14,
     color: colors.textPrimary,
     writingDirection: "rtl",
   },
@@ -263,7 +263,7 @@ export const styles = StyleSheet.create({
   },
   addWorkshopText: {
     fontFamily: fonts.bold,
-    fontSize: 9,
+    fontSize: 13,
     color: colors.primary,
   },
 
@@ -288,7 +288,7 @@ export const styles = StyleSheet.create({
   },
   chipText: {
     fontFamily: fonts.medium,
-    fontSize: 9,
+    fontSize: 13,
     color: colors.textSecondary,
   },
   chipTextActive: {
@@ -310,7 +310,7 @@ export const styles = StyleSheet.create({
   },
   primaryBtnText: {
     fontFamily: fonts.bold,
-    fontSize: 10,
+    fontSize: 14,
     color: colors.onPrimary,
   },
   secondaryBtn: {
@@ -324,7 +324,7 @@ export const styles = StyleSheet.create({
   },
   secondaryBtnText: {
     fontFamily: fonts.bold,
-    fontSize: 10,
+    fontSize: 14,
     color: colors.cloth.editText,
   },
   retryBtn: {
@@ -351,7 +351,7 @@ export const styles = StyleSheet.create({
   },
   subHeading: {
     fontFamily: fonts.bold,
-    fontSize: 9,
+    fontSize: 13,
     color: colors.textSecondary,
     writingDirection: "rtl",
   },
@@ -380,13 +380,13 @@ export const styles = StyleSheet.create({
   },
   batchTitle: {
     fontFamily: fonts.bold,
-    fontSize: 10,
+    fontSize: 14,
     color: colors.textPrimary,
     writingDirection: "rtl",
   },
   batchMeta: {
     ...typography.caption,
-    fontSize: 9,
+    fontSize: 13,
     color: colors.textSecondary,
     writingDirection: "rtl",
   },
@@ -404,7 +404,7 @@ export const styles = StyleSheet.create({
   },
   statusBadgeText: {
     fontFamily: fonts.bold,
-    fontSize: 8.5,
+    fontSize: 12.5,
   },
   receiveBox: {
     width: "100%",
@@ -422,7 +422,7 @@ export const styles = StyleSheet.create({
   },
   receiptLine: {
     ...typography.caption,
-    fontSize: 9,
+    fontSize: 13,
     color: colors.textSecondary,
     writingDirection: "rtl",
   },
@@ -439,7 +439,7 @@ export const styles = StyleSheet.create({
   },
   recordMain: {
     fontFamily: fonts.bold,
-    fontSize: 10,
+    fontSize: 14,
     color: colors.ok,
     writingDirection: "rtl",
   },

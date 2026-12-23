@@ -14,7 +14,7 @@ export default function TabsLayout() {
         tabBarActiveTintColor: "#1D4ED8",
         tabBarInactiveTintColor: "#334155",
         tabBarLabelStyle: {
-          fontSize: 12,
+          fontSize: 16,
           fontWeight: "600",
         },
         tabBarStyle: {

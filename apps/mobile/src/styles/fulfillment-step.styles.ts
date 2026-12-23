@@ -46,12 +46,12 @@ export const styles = StyleSheet.create({
   colorTitle: {
     flexShrink: 1,
     fontFamily: fonts.bold,
-    fontSize: 11,
+    fontSize: 15,
     color: colors.textPrimary,
   },
   groupMetaText: {
     fontFamily: fonts.medium,
-    fontSize: 9,
+    fontSize: 13,
     color: colors.textSecondary,
     flexShrink: 0,
   },
@@ -82,32 +82,32 @@ export const styles = StyleSheet.create({
   },
   sizeTitle: {
     fontFamily: fonts.bold,
-    fontSize: 10,
+    fontSize: 14,
     color: colors.textPrimary,
     textAlign: "center",
     marginBottom: 2,
   },
   sizeLine: {
     fontFamily: fonts.regular,
-    fontSize: 9,
+    fontSize: 13,
     color: colors.textSecondary,
     textAlign: "center",
   },
   sizeLineBlue: {
     fontFamily: fonts.bold,
-    fontSize: 9,
+    fontSize: 13,
     color: figma.cutBlue,
     textAlign: "center",
   },
   sizeLineStrong: {
     fontFamily: fonts.bold,
-    fontSize: 9,
+    fontSize: 13,
     color: colors.textPrimary,
     textAlign: "center",
   },
   sizeLineDanger: {
     fontFamily: fonts.bold,
-    fontSize: 9,
+    fontSize: 13,
     color: colors.step.blocked.pillText,
     textAlign: "center",
   },
@@ -131,7 +131,7 @@ export const styles = StyleSheet.create({
   formTitle: {
     flexShrink: 1,
     fontFamily: fonts.bold,
-    fontSize: 11,
+    fontSize: 15,
     color: colors.textPrimary,
   },
   availPill: {
@@ -145,7 +145,7 @@ export const styles = StyleSheet.create({
   },
   availPillText: {
     fontFamily: fonts.bold,
-    fontSize: 9.5,
+    fontSize: 13.5,
     color: colors.primary,
   },
 
@@ -171,7 +171,7 @@ export const styles = StyleSheet.create({
   },
   segmentText: {
     fontFamily: fonts.bold,
-    fontSize: 10,
+    fontSize: 14,
     color: colors.textSecondary,
   },
   segmentTextActive: {
@@ -190,7 +190,7 @@ export const styles = StyleSheet.create({
   },
   label: {
     fontFamily: fonts.bold,
-    fontSize: 10,
+    fontSize: 14,
     color: colors.textSecondary,
   },
   input: {
@@ -201,18 +201,18 @@ export const styles = StyleSheet.create({
     borderRadius: radius.md,
     paddingHorizontal: spacing.md,
     fontFamily: fonts.bold,
-    fontSize: 10,
+    fontSize: 14,
     color: colors.textPrimary,
     textAlign: "center",
   },
   hint: {
     fontFamily: fonts.regular,
-    fontSize: 9,
+    fontSize: 13,
     color: colors.textMuted,
   },
   hintError: {
     fontFamily: fonts.medium,
-    fontSize: 9,
+    fontSize: 13,
     color: colors.step.blocked.pillText,
   },
 
@@ -234,7 +234,7 @@ export const styles = StyleSheet.create({
   },
   saveBtnText: {
     fontFamily: fonts.bold,
-    fontSize: 10,
+    fontSize: 14,
     color: colors.onPrimary,
   },
   cancelBtn: {
@@ -248,21 +248,21 @@ export const styles = StyleSheet.create({
   },
   cancelText: {
     fontFamily: fonts.bold,
-    fontSize: 10,
+    fontSize: 14,
     color: colors.textSecondary,
   },
 
   // ── Empty / Error ─────────────────────────────────────────
   empty: {
     fontFamily: fonts.regular,
-    fontSize: 10,
+    fontSize: 14,
     textAlign: "center",
     color: colors.textMuted,
     paddingVertical: 14,
   },
   errorText: {
     fontFamily: fonts.medium,
-    fontSize: 10,
+    fontSize: 14,
     color: colors.step.blocked.pillText,
     textAlign: "center",
   },
@@ -281,7 +281,7 @@ export const styles = StyleSheet.create({
   warningText: {
     flex: 1,
     fontFamily: fonts.medium,
-    fontSize: 10,
+    fontSize: 14,
     color: colors.warning.title,
   },
 });

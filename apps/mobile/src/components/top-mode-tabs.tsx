@@ -67,7 +67,7 @@ const styles = StyleSheet.create({
   },
   tabText: {
     fontFamily: fonts.medium,
-    fontSize: 13,
+    fontSize: 17,
     lineHeight: 20,
     color: colors.textSecondary,
   },

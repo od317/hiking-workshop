@@ -17,7 +17,7 @@ export const styles = StyleSheet.create({
   // ── Date Subtitle ─────────────────────────────────────────
   dateText: {
     fontFamily: fonts.regular,
-    fontSize: 9,
+    fontSize: 13,
     color: colors.textMuted,
     marginBottom: 2,
   },
@@ -45,18 +45,18 @@ export const styles = StyleSheet.create({
   },
   summaryTitle: {
     fontFamily: fonts.bold,
-    fontSize: 11,
+    fontSize: 15,
     color: colors.textPrimary,
   },
   summarySubtitle: {
     fontFamily: fonts.regular,
-    fontSize: 9,
+    fontSize: 13,
     color: colors.textSecondary,
     marginTop: 2,
   },
   summaryNum: {
     fontFamily: fonts.extraBold,
-    fontSize: 10,
+    fontSize: 14,
     color: colors.textPrimary,
   },
   ringTrack: {
@@ -153,7 +153,7 @@ export const styles = StyleSheet.create({
   },
   ringPctText: {
     fontFamily: fonts.extraBold,
-    fontSize: 11,
+    fontSize: 15,
     color: colors.textPrimary,
   },
 
@@ -173,7 +173,7 @@ export const styles = StyleSheet.create({
   },
   summaryChipText: {
     fontFamily: fonts.medium,
-    fontSize: 9.5,
+    fontSize: 13.5,
     color: colors.textSecondary,
   },
 
@@ -282,7 +282,7 @@ export const styles = StyleSheet.create({
   },
   segLabel: {
     fontFamily: fonts.medium,
-    fontSize: 10,
+    fontSize: 14,
     color: colors.textSecondary,
   },
   segLabelActive: {
@@ -291,7 +291,7 @@ export const styles = StyleSheet.create({
   },
   segCount: {
     fontFamily: fonts.medium,
-    fontSize: 9,
+    fontSize: 13,
     color: colors.textSecondary,
     opacity: 0.75,
   },
@@ -330,7 +330,7 @@ export const styles = StyleSheet.create({
   },
   stationTitle: {
     fontFamily: fonts.bold,
-    fontSize: 11,
+    fontSize: 15,
     color: colors.textPrimary,
   },
   stationTitleEmpty: {
@@ -338,7 +338,7 @@ export const styles = StyleSheet.create({
   },
   stationMeta: {
     fontFamily: fonts.regular,
-    fontSize: 9,
+    fontSize: 13,
     color: colors.textSecondary,
   },
   stationCountCol: {
@@ -352,17 +352,17 @@ export const styles = StyleSheet.create({
   },
   stationCountDone: {
     fontFamily: fonts.extraBold,
-    fontSize: 11,
+    fontSize: 15,
     color: colors.textPrimary,
   },
   stationCountTotal: {
     fontFamily: fonts.regular,
-    fontSize: 9,
+    fontSize: 13,
     color: colors.textMuted,
   },
   stationCountUnit: {
     fontFamily: fonts.regular,
-    fontSize: 8,
+    fontSize: 12,
     color: colors.textMuted,
     marginTop: -3,
   },
@@ -396,7 +396,7 @@ export const styles = StyleSheet.create({
   },
   groupLabelText: {
     fontFamily: fonts.bold,
-    fontSize: 9,
+    fontSize: 13,
     color: colors.textMuted,
   },
   groupCountPill: {
@@ -407,7 +407,7 @@ export const styles = StyleSheet.create({
   },
   groupCountText: {
     fontFamily: fonts.bold,
-    fontSize: 8,
+    fontSize: 12,
     color: colors.textMuted,
   },
 
@@ -443,7 +443,7 @@ export const styles = StyleSheet.create({
     height: "100%",
   },
   rowThumbEmoji: {
-    fontSize: 18,
+    fontSize: 22,
   },
   rowMain: {
     flex: 1,
@@ -459,7 +459,7 @@ export const styles = StyleSheet.create({
   },
   rowOrderNum: {
     fontFamily: fonts.extraBold,
-    fontSize: 11,
+    fontSize: 15,
     color: colors.textPrimary,
   },
   rowStatusPill: {
@@ -469,29 +469,29 @@ export const styles = StyleSheet.create({
   },
   rowStatusPillText: {
     fontFamily: fonts.bold,
-    fontSize: 9.5,
+    fontSize: 13.5,
   },
   rowOrderTitle: {
     fontFamily: fonts.medium,
-    fontSize: 9,
+    fontSize: 13,
     color: colors.textSecondary,
     width: "100%",
   },
   rowSub: {
     fontFamily: fonts.regular,
-    fontSize: 10,
+    fontSize: 14,
     lineHeight: 17,
     color: colors.textSecondary,
     width: "100%",
   },
   rowSubWarnNum: {
     fontFamily: fonts.bold,
-    fontSize: 10,
+    fontSize: 14,
     color: colors.step.inProgress.dot,
   },
   rowSubDone: {
     fontFamily: fonts.medium,
-    fontSize: 10,
+    fontSize: 14,
     lineHeight: 17,
     color: colors.step.done.dot,
   },
@@ -527,7 +527,7 @@ export const styles = StyleSheet.create({
   },
   tagText: {
     fontFamily: fonts.medium,
-    fontSize: 9,
+    fontSize: 13,
     color: colors.textSecondary,
   },
   tagBad: {
@@ -548,12 +548,12 @@ export const styles = StyleSheet.create({
   },
   rowFractionDone: {
     fontFamily: fonts.extraBold,
-    fontSize: 10,
+    fontSize: 14,
     color: colors.textPrimary,
   },
   rowFractionTotal: {
     fontFamily: fonts.regular,
-    fontSize: 9,
+    fontSize: 13,
     color: colors.textMuted,
   },
   viewBtn: {
@@ -566,7 +566,7 @@ export const styles = StyleSheet.create({
   },
   viewBtnText: {
     fontFamily: fonts.bold,
-    fontSize: 10,
+    fontSize: 14,
     color: colors.primary,
   },
 
@@ -575,7 +575,7 @@ export const styles = StyleSheet.create({
     marginVertical: 28,
     textAlign: "center",
     fontFamily: fonts.regular,
-    fontSize: 10,
+    fontSize: 14,
     color: colors.textMuted,
   },
 });

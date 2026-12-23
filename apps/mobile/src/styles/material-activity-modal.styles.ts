@@ -47,13 +47,13 @@ export const styles = StyleSheet.create({
   title: {
     flex: 1,
     fontFamily: fonts.bold,
-    fontSize: 12,
+    fontSize: 16,
     lineHeight: 18,
     color: colors.textPrimary,
   },
   subtitle: {
     fontFamily: fonts.regular,
-    fontSize: 9,
+    fontSize: 13,
     lineHeight: 14,
     color: colors.textSecondary,
   },
@@ -94,7 +94,7 @@ export const styles = StyleSheet.create({
   },
   tabText: {
     fontFamily: fonts.regular,
-    fontSize: 9,
+    fontSize: 13,
     lineHeight: 14,
     color: colors.textSecondary,
   },
@@ -113,7 +113,7 @@ export const styles = StyleSheet.create({
   },
   tabBadgeText: {
     fontFamily: fonts.bold,
-    fontSize: 8,
+    fontSize: 12,
     lineHeight: 12,
     color: colors.primary,
   },
@@ -132,7 +132,7 @@ export const styles = StyleSheet.create({
   },
   emptyText: {
     fontFamily: fonts.regular,
-    fontSize: 10,
+    fontSize: 14,
     lineHeight: 16,
     color: colors.textMuted,
     textAlign: "center",
@@ -168,7 +168,7 @@ export const styles = StyleSheet.create({
   },
   orderNumber: {
     fontFamily: fonts.extraBold,
-    fontSize: 10,
+    fontSize: 14,
     lineHeight: 15,
     color: colors.primary,
   },
@@ -180,13 +180,13 @@ export const styles = StyleSheet.create({
   },
   colorPillText: {
     fontFamily: fonts.bold,
-    fontSize: 8,
+    fontSize: 12,
     lineHeight: 12,
     color: colors.textPrimary,
   },
   orderSub: {
     fontFamily: fonts.regular,
-    fontSize: 9,
+    fontSize: 13,
     lineHeight: 14,
     color: colors.textSecondary,
   },
@@ -206,7 +206,7 @@ export const styles = StyleSheet.create({
   },
   statusText: {
     fontFamily: fonts.bold,
-    fontSize: 8,
+    fontSize: 12,
     lineHeight: 12,
   },
 
@@ -230,13 +230,13 @@ export const styles = StyleSheet.create({
   },
   metricLabel: {
     fontFamily: fonts.medium,
-    fontSize: 8,
+    fontSize: 12,
     lineHeight: 12,
     color: colors.textSecondary,
   },
   metricValue: {
     fontFamily: fonts.bold,
-    fontSize: 9.5,
+    fontSize: 13.5,
     lineHeight: 14,
     color: colors.textPrimary,
   },
@@ -249,7 +249,7 @@ export const styles = StyleSheet.create({
   },
   openOrderText: {
     fontFamily: fonts.bold,
-    fontSize: 9,
+    fontSize: 13,
     lineHeight: 14,
     color: colors.primary,
   },
@@ -284,12 +284,12 @@ export const styles = StyleSheet.create({
   },
   moveTypeText: {
     fontFamily: fonts.bold,
-    fontSize: 8.5,
+    fontSize: 12.5,
     lineHeight: 13,
   },
   moveQty: {
     fontFamily: fonts.extraBold,
-    fontSize: 10.5,
+    fontSize: 14.5,
     lineHeight: 16,
     flexShrink: 0,
   },
@@ -302,13 +302,13 @@ export const styles = StyleSheet.create({
   },
   moveMetaText: {
     fontFamily: fonts.regular,
-    fontSize: 8.5,
+    fontSize: 12.5,
     lineHeight: 13,
     color: colors.textSecondary,
   },
   moveNote: {
     fontFamily: fonts.regular,
-    fontSize: 9,
+    fontSize: 13,
     lineHeight: 14,
     color: colors.textBody,
   },
@@ -346,7 +346,7 @@ export const styles = StyleSheet.create({
   },
   fractionBtnText: {
     fontFamily: fonts.bold,
-    fontSize: 9,
+    fontSize: 13,
     color: colors.textPrimary,
   },
   fractionBtnTextActive: {
@@ -369,7 +369,7 @@ export const styles = StyleSheet.create({
     paddingVertical: 8,
     minHeight: 38,
     fontFamily: fonts.regular,
-    fontSize: 9.5,
+    fontSize: 13.5,
     color: colors.textPrimary,
     textAlign: "center",
   },
@@ -382,7 +382,7 @@ export const styles = StyleSheet.create({
     paddingVertical: 8,
     minHeight: 40,
     fontFamily: fonts.regular,
-    fontSize: 9.5,
+    fontSize: 13.5,
     color: colors.textPrimary,
   },
   adjSaveBtn: {
@@ -394,7 +394,7 @@ export const styles = StyleSheet.create({
   },
   adjSaveBtnText: {
     fontFamily: fonts.bold,
-    fontSize: 9.5,
+    fontSize: 13.5,
     color: colors.onPrimary,
   },
 });

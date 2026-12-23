@@ -157,8 +157,8 @@ const styles = StyleSheet.create({
     borderColor: "#e5e7eb",
     gap: 8,
   },
-  title: { fontSize: 15, fontWeight: "700" },
-  meta: { fontSize: 13, color: "#4b5563" },
+  title: { fontSize: 19, fontWeight: "700" },
+  meta: { fontSize: 17, color: "#4b5563" },
   actionChip: {
     borderWidth: 1,
     borderColor: "#d1d5db",
@@ -167,7 +167,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
   },
   actionChipActive: { backgroundColor: "#111827", borderColor: "#111827" },
-  chipText: { fontSize: 13, fontWeight: "600", color: "#111827" },
+  chipText: { fontSize: 17, fontWeight: "600", color: "#111827" },
   chipTextActive: { color: "#fff" },
   row: { flexDirection: rtl.row, gap: 8 },
   input: {
@@ -185,6 +185,6 @@ const styles = StyleSheet.create({
     paddingVertical: 10,
     justifyContent: "center",
   },
-  btnText: { color: "#fff", fontWeight: "700", fontSize: 13 },
+  btnText: { color: "#fff", fontWeight: "700", fontSize: 17 },
   empty: { textAlign: "center", marginTop: 40, color: "#6b7280" },
 });

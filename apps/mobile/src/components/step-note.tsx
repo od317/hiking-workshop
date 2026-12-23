@@ -91,7 +91,7 @@ const styles = StyleSheet.create({
     borderColor: "#e5e7eb",
     gap: 8,
   },
-  label: { fontSize: 13, fontWeight: "700", color: "#4b5563" },
+  label: { fontSize: 17, fontWeight: "700", color: "#4b5563" },
   input: {
     borderWidth: 1,
     borderColor: "#d1d5db",
@@ -106,5 +106,5 @@ const styles = StyleSheet.create({
     paddingVertical: 10,
     alignItems: "center",
   },
-  btnText: { color: "#fff", fontWeight: "700", fontSize: 13 },
+  btnText: { color: "#fff", fontWeight: "700", fontSize: 17 },
 });

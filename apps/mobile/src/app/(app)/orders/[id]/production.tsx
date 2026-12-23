@@ -410,8 +410,8 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: "#e5e7eb",
   },
-  statValue: { fontSize: 20, fontWeight: "700", color: "#111827" },
-  statLabel: { fontSize: 12, color: "#6b7280", marginTop: 2 },
+  statValue: { fontSize: 24, fontWeight: "700", color: "#111827" },
+  statLabel: { fontSize: 16, color: "#6b7280", marginTop: 2 },
   card: {
     backgroundColor: "#fff",
     borderRadius: 10,
@@ -420,7 +420,7 @@ const styles = StyleSheet.create({
     borderColor: "#e5e7eb",
     gap: 8,
   },
-  sectionTitle: { fontSize: 16, fontWeight: "700" },
+  sectionTitle: { fontSize: 20, fontWeight: "700" },
   row: { flexDirection: rtl.row, gap: 8 },
   rowBetween: {
     flexDirection: rtl.row,
@@ -453,9 +453,9 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     justifyContent: "center",
   },
-  btnText: { color: "#fff", fontWeight: "700", fontSize: 13 },
-  lineTitle: { fontSize: 15, fontWeight: "700" },
-  lineProgress: { fontSize: 15, fontWeight: "700", color: "#2563eb" },
-  meta: { fontSize: 13, color: "#4b5563" },
+  btnText: { color: "#fff", fontWeight: "700", fontSize: 17 },
+  lineTitle: { fontSize: 19, fontWeight: "700" },
+  lineProgress: { fontSize: 19, fontWeight: "700", color: "#2563eb" },
+  meta: { fontSize: 17, color: "#4b5563" },
   inlineBox: { flexDirection: rtl.row, gap: 8 },
 });

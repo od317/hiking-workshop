@@ -270,7 +270,7 @@ const styles = StyleSheet.create({
     borderColor: "#e5e7eb",
     gap: 10,
   },
-  sectionTitle: { fontSize: 16, fontWeight: "700" },
+  sectionTitle: { fontSize: 20, fontWeight: "700" },
   row: { flexDirection: rtl.row, gap: 8 },
   toggleBtn: {
     flex: 1,
@@ -281,7 +281,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
   },
   toggleActive: { backgroundColor: "#111827", borderColor: "#111827" },
-  toggleText: { color: "#111827", fontWeight: "600", fontSize: 13 },
+  toggleText: { color: "#111827", fontWeight: "600", fontSize: 17 },
   toggleTextActive: { color: "#fff" },
   chipWrap: { flexDirection: rtl.row, flexWrap: "wrap", gap: 6 },
   chip: {
@@ -292,7 +292,7 @@ const styles = StyleSheet.create({
     paddingVertical: 6,
   },
   chipSelected: { backgroundColor: "#2563eb", borderColor: "#2563eb" },
-  chipText: { fontSize: 13, color: "#111827" },
+  chipText: { fontSize: 17, color: "#111827" },
   chipTextSelected: { color: "#fff", fontWeight: "600" },
   switchRow: {
     flexDirection: rtl.row,
@@ -322,7 +322,7 @@ const styles = StyleSheet.create({
     borderColor: "#e5e7eb",
     gap: 4,
   },
-  itemTitle: { fontSize: 15, fontWeight: "700" },
-  qtyText: { fontSize: 14, fontWeight: "700", color: "#2563eb" },
-  meta: { fontSize: 12, color: "#6b7280" },
+  itemTitle: { fontSize: 19, fontWeight: "700" },
+  qtyText: { fontSize: 18, fontWeight: "700", color: "#2563eb" },
+  meta: { fontSize: 16, color: "#6b7280" },
 });

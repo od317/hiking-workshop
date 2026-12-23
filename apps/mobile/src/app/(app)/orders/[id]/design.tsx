@@ -266,7 +266,7 @@ const styles = StyleSheet.create({
     borderColor: "#e5e7eb",
     gap: 10,
   },
-  sectionTitle: { fontSize: 16, fontWeight: "700" },
+  sectionTitle: { fontSize: 20, fontWeight: "700" },
   inlineRow: { flexDirection: rtl.row, gap: 8, alignItems: "center" },
   input: {
     borderWidth: 1,
@@ -296,11 +296,11 @@ const styles = StyleSheet.create({
     justifyContent: "space-between",
     alignItems: "center",
   },
-  itemTitle: { fontSize: 15, fontWeight: "700" },
-  itemNote: { fontSize: 13, color: "#4b5563" },
-  decisionNote: { fontSize: 13, color: "#1f2937", fontWeight: "500" },
+  itemTitle: { fontSize: 19, fontWeight: "700" },
+  itemNote: { fontSize: 17, color: "#4b5563" },
+  decisionNote: { fontSize: 17, color: "#1f2937", fontWeight: "500" },
   badge: { paddingHorizontal: 10, paddingVertical: 4, borderRadius: 14 },
-  badgeText: { color: "#fff", fontSize: 12, fontWeight: "700" },
+  badgeText: { color: "#fff", fontSize: 16, fontWeight: "700" },
   decisionBox: { gap: 8, marginTop: 6 },
   decisionBtns: { flexDirection: rtl.row, gap: 8 },
   decisionBtn: {
@@ -309,5 +309,5 @@ const styles = StyleSheet.create({
     paddingVertical: 10,
     alignItems: "center",
   },
-  empty: { color: "#6b7280", fontSize: 13 },
+  empty: { color: "#6b7280", fontSize: 17 },
 });

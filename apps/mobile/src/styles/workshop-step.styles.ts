@@ -25,7 +25,7 @@ export const styles = StyleSheet.create({
   summaryText: {
     width: "100%",
     fontFamily: fonts.bold,
-    fontSize: 9,
+    fontSize: 13,
     color: colors.textPrimary,
     writingDirection: "rtl",
   },
@@ -52,19 +52,19 @@ export const styles = StyleSheet.create({
   },
   statLabel: {
     fontFamily: fonts.medium,
-    fontSize: 8,
+    fontSize: 12,
     color: colors.textSecondary,
     textAlign: "center",
   },
   statValue: {
     fontFamily: fonts.bold,
-    fontSize: 10,
+    fontSize: 14,
     color: colors.textPrimary,
     textAlign: "center",
   },
   statValueAccent: {
     fontFamily: fonts.bold,
-    fontSize: 11,
+    fontSize: 15,
     color: figma.cutBlue,
     textAlign: "center",
   },
@@ -94,7 +94,7 @@ export const styles = StyleSheet.create({
   cardTitle: {
     width: "100%",
     fontFamily: fonts.bold,
-    fontSize: 10,
+    fontSize: 14,
     color: colors.textPrimary,
     writingDirection: "rtl",
   },
@@ -116,7 +116,7 @@ export const styles = StyleSheet.create({
   sub: {
     flexShrink: 1,
     fontFamily: fonts.regular,
-    fontSize: 9,
+    fontSize: 13,
     color: colors.textSecondary,
     textAlign: "right",
     writingDirection: "rtl",
@@ -132,7 +132,7 @@ export const styles = StyleSheet.create({
   },
   availPillText: {
     fontFamily: fonts.bold,
-    fontSize: 9.5,
+    fontSize: 13.5,
     color: colors.primary,
   },
   divider: {
@@ -161,7 +161,7 @@ export const styles = StyleSheet.create({
   label: {
     width: "100%",
     fontFamily: fonts.bold,
-    fontSize: 9,
+    fontSize: 13,
     color: colors.textPrimary,
     writingDirection: "rtl",
   },
@@ -174,7 +174,7 @@ export const styles = StyleSheet.create({
     borderRadius: radius.sm,
     paddingHorizontal: spacing.md,
     fontFamily: fonts.bold,
-    fontSize: 10,
+    fontSize: 14,
     color: colors.textPrimary,
     writingDirection: "rtl",
   },
@@ -187,7 +187,7 @@ export const styles = StyleSheet.create({
     borderRadius: radius.sm,
     paddingHorizontal: spacing.md,
     fontFamily: fonts.regular,
-    fontSize: 10,
+    fontSize: 14,
     color: colors.textPrimary,
     textAlign: "right",
     writingDirection: "rtl",
@@ -208,13 +208,13 @@ export const styles = StyleSheet.create({
     flex: 1,
     height: "100%",
     fontFamily: fonts.bold,
-    fontSize: 10,
+    fontSize: 14,
     color: colors.textPrimary,
     textAlign: "center",
   },
   currencySuffix: {
     fontFamily: fonts.bold,
-    fontSize: 9,
+    fontSize: 13,
     color: colors.primary,
   },
 
@@ -238,7 +238,7 @@ export const styles = StyleSheet.create({
   },
   addWorkshopBtnText: {
     fontFamily: fonts.bold,
-    fontSize: 10,
+    fontSize: 14,
     color: colors.primary,
   },
   chipWrap: {
@@ -261,7 +261,7 @@ export const styles = StyleSheet.create({
   },
   chipText: {
     fontFamily: fonts.medium,
-    fontSize: 9.5,
+    fontSize: 13.5,
     color: colors.textPrimary,
   },
   chipTextActive: {
@@ -287,7 +287,7 @@ export const styles = StyleSheet.create({
   },
   saveBtnText: {
     fontFamily: fonts.bold,
-    fontSize: 10,
+    fontSize: 14,
     color: colors.onPrimary,
   },
 
@@ -304,7 +304,7 @@ export const styles = StyleSheet.create({
     flex: 1,
     minWidth: 0,
     fontFamily: fonts.bold,
-    fontSize: 10,
+    fontSize: 14,
     color: colors.textPrimary,
   },
   batchStats: {
@@ -327,27 +327,27 @@ export const styles = StyleSheet.create({
   },
   batchStatLabel: {
     fontFamily: fonts.regular,
-    fontSize: 9,
+    fontSize: 13,
     color: colors.textSecondary,
   },
   batchStatValue: {
     fontFamily: fonts.bold,
-    fontSize: 10,
+    fontSize: 14,
     color: colors.textPrimary,
   },
   batchStatReceived: {
     fontFamily: fonts.bold,
-    fontSize: 10,
+    fontSize: 14,
     color: figma.cutBlue,
   },
   batchStatRemaining: {
     fontFamily: fonts.bold,
-    fontSize: 10,
+    fontSize: 14,
     color: colors.warning.action,
   },
   meta: {
     fontFamily: fonts.regular,
-    fontSize: 9,
+    fontSize: 13,
     color: colors.textSecondary,
     textAlign: "right",
     writingDirection: "rtl",
@@ -355,7 +355,7 @@ export const styles = StyleSheet.create({
   batchNote: {
     width: "100%",
     fontFamily: fonts.regular,
-    fontSize: 10,
+    fontSize: 14,
     color: colors.textSecondary,
     backgroundColor: figma.softBlueBg,
     borderRadius: radius.sm,
@@ -381,7 +381,7 @@ export const styles = StyleSheet.create({
   },
   receiveBtnText: {
     fontFamily: fonts.bold,
-    fontSize: 11.5,
+    fontSize: 15.5,
     lineHeight: 17,
     color: colors.primary,
     textAlign: "center",
@@ -394,7 +394,7 @@ export const styles = StyleSheet.create({
   receiptsTitle: {
     width: "100%",
     fontFamily: fonts.bold,
-    fontSize: 10,
+    fontSize: 14,
     color: colors.textPrimary,
     textAlign: "right",
     writingDirection: "rtl",
@@ -413,13 +413,13 @@ export const styles = StyleSheet.create({
   },
   receiptQty: {
     fontFamily: fonts.bold,
-    fontSize: 10,
+    fontSize: 14,
     color: colors.textPrimary,
   },
   receiptNote: {
     width: "100%",
     fontFamily: fonts.regular,
-    fontSize: 9,
+    fontSize: 13,
     color: colors.textSecondary,
     textAlign: "right",
     writingDirection: "rtl",
@@ -428,14 +428,14 @@ export const styles = StyleSheet.create({
   // ── Empty / Error ─────────────────────────────────────────
   empty: {
     fontFamily: fonts.regular,
-    fontSize: 10,
+    fontSize: 14,
     textAlign: "center",
     color: colors.textMuted,
     paddingVertical: 14,
   },
   errorText: {
     fontFamily: fonts.medium,
-    fontSize: 10,
+    fontSize: 14,
     color: colors.step.blocked.pillText,
     textAlign: "center",
   },

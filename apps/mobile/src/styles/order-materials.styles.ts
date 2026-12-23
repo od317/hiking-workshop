@@ -20,7 +20,7 @@ export const styles = StyleSheet.create({
     justifyContent: "space-between",
     alignItems: "center",
   },
-  sectionTitle: { fontSize: 9, fontWeight: "700", color: ui.text },
+  sectionTitle: { fontSize: 13, fontWeight: "700", color: ui.text },
   addBtn: {
     flexDirection: rtl.row,
     alignItems: "center",
@@ -30,7 +30,7 @@ export const styles = StyleSheet.create({
     paddingHorizontal: 12,
     paddingVertical: 8,
   },
-  addBtnText: { fontSize: 9, fontWeight: "700", color: colors.primary },
+  addBtnText: { fontSize: 13, fontWeight: "700", color: colors.primary },
   scanBtn: {
     flexDirection: rtl.row,
     alignItems: "center",
@@ -41,7 +41,7 @@ export const styles = StyleSheet.create({
     borderRadius: 10,
     paddingVertical: 10,
   },
-  scanBtnText: { fontSize: 10, fontWeight: "700", color: colors.primary },
+  scanBtnText: { fontSize: 14, fontWeight: "700", color: colors.primary },
 
   formCard: {
     backgroundColor: ui.surface,
@@ -58,7 +58,7 @@ export const styles = StyleSheet.create({
     justifyContent: "space-between",
     alignItems: "center",
   },
-  switchLabel: { fontSize: 10, color: ui.text },
+  switchLabel: { fontSize: 14, color: ui.text },
 
   segment: {
     flexDirection: rtl.row,
@@ -75,7 +75,7 @@ export const styles = StyleSheet.create({
     alignItems: "center",
   },
   segmentItemActive: { backgroundColor: colors.primary },
-  segmentText: { fontSize: 10, fontWeight: "600", color: ui.text },
+  segmentText: { fontSize: 14, fontWeight: "600", color: ui.text },
   segmentTextActive: { color: "#fff" },
 
   chipWrap: { flexDirection: rtl.row, flexWrap: "wrap", gap: 6 },
@@ -88,7 +88,7 @@ export const styles = StyleSheet.create({
     paddingVertical: 6,
   },
   chipSel: { backgroundColor: colors.primary, borderColor: colors.primary },
-  chipText: { fontSize: 9.5, color: ui.text },
+  chipText: { fontSize: 13.5, color: ui.text },
   chipTextSel: { color: "#fff", fontWeight: "600" },
 
   input: {
@@ -99,7 +99,7 @@ export const styles = StyleSheet.create({
     paddingVertical: 9,
     backgroundColor: ui.surface,
     color: ui.text,
-    fontSize: 10,
+    fontSize: 14,
   },
 
   photoRow: { flexDirection: rtl.row, alignItems: "center", gap: 10 },
@@ -115,7 +115,7 @@ export const styles = StyleSheet.create({
     borderRadius: 10,
     paddingVertical: 12,
   },
-  photoBtnText: { color: ui.text, fontWeight: "600", fontSize: 10 },
+  photoBtnText: { color: ui.text, fontWeight: "600", fontSize: 14 },
   preview: {
     width: 64,
     height: 64,
@@ -140,7 +140,7 @@ export const styles = StyleSheet.create({
     paddingVertical: 12,
     alignItems: "center",
   },
-  submitText: { color: "#fff", fontWeight: "700", fontSize: 10 },
+  submitText: { color: "#fff", fontWeight: "700", fontSize: 14 },
 
   itemCard: {
     backgroundColor: ui.surface,
@@ -157,14 +157,14 @@ export const styles = StyleSheet.create({
     alignItems: "center",
     gap: 8,
   },
-  itemTitle: { flex: 1, fontSize: 11, fontWeight: "700", color: ui.text },
+  itemTitle: { flex: 1, fontSize: 15, fontWeight: "700", color: ui.text },
   qtyPill: {
     backgroundColor: ui.tint,
     borderRadius: 999,
     paddingHorizontal: 10,
     paddingVertical: 4,
   },
-  qtyPillText: { fontSize: 9.5, fontWeight: "700", color: colors.primary },
+  qtyPillText: { fontSize: 13.5, fontWeight: "700", color: colors.primary },
   specBox: {
     backgroundColor: ui.soft,
     borderRadius: 10,
@@ -173,14 +173,14 @@ export const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: ui.line,
   },
-  specLabel: { fontSize: 10, fontWeight: "700", color: ui.text },
-  specText: { fontSize: 10, color: ui.sub },
+  specLabel: { fontSize: 14, fontWeight: "700", color: ui.text },
+  specText: { fontSize: 14, color: ui.sub },
 
   empty: {
     textAlign: "center",
     color: colors.textMuted,
     paddingVertical: 8,
-    fontSize: 10,
+    fontSize: 14,
   },
   breakdownBox: {
     gap: 8,
@@ -207,7 +207,7 @@ export const styles = StyleSheet.create({
     borderRadius: 8,
   },
   sizeTagText: {
-    fontSize: 10,
+    fontSize: 14,
     fontWeight: "700",
     color: colors.primary,
   },
@@ -254,7 +254,7 @@ export const styles = StyleSheet.create({
     paddingVertical: 3,
   },
   miniPillText: {
-    fontSize: 9.5,
+    fontSize: 13.5,
     fontWeight: "600",
     color: ui.text,
   },
@@ -265,7 +265,7 @@ export const styles = StyleSheet.create({
     borderTopColor: ui.line,
   },
   clothLinkLabel: {
-    fontSize: 9,
+    fontSize: 13,
     fontWeight: "600",
     color: ui.sub,
     textAlign: "right",
@@ -295,7 +295,7 @@ export const styles = StyleSheet.create({
     borderColor: ui.line,
   },
   clothTagText: {
-    fontSize: 9,
+    fontSize: 13,
     fontWeight: "600",
     color: colors.primary,
   },
@@ -309,7 +309,7 @@ export const styles = StyleSheet.create({
     paddingVertical: 4,
   },
   linkActionText: {
-    fontSize: 9,
+    fontSize: 13,
     fontWeight: "700",
     color: colors.primary,
   },
@@ -331,7 +331,7 @@ export const styles = StyleSheet.create({
     paddingVertical: 3,
   },
   linkedBadgeText: {
-    fontSize: 9,
+    fontSize: 13,
     fontWeight: "600",
     color: colors.primary,
   },
@@ -406,7 +406,7 @@ export const styles = StyleSheet.create({
     justifyContent: "center",
   },
   calcHint: {
-    fontSize: 9.5,
+    fontSize: 13.5,
     fontWeight: "600",
     color: colors.primary,
     textAlign: "right",
