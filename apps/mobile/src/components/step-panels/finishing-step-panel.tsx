@@ -10,6 +10,7 @@ import {
 import { Ionicons } from "@expo/vector-icons";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
+import { CollapsibleCard } from "@/components/collapsible-card";
 import { StepHeader } from "@/components/step-header";
 import { FulfillmentLine, FulfillmentSummary, OrderDetail } from "@/lib/api";
 import { ApiError, apiFetch } from "@/lib/api-client";
@@ -227,8 +228,8 @@ export function FinishingStepPanel({
 
           {workableLines.length === 0 ? (
             <Text style={styles.empty}>تم إنجاز جميع القطع في هذه المرحلة</Text>
-          ) : (
-            workableLines.map((line) => {
+          ) : null}
+          {data.lines.map((line) => {
               const doneQty = doneOf(line);
               const receivedQty = line.workshopOutputQty ?? 0;
               const availableQty = availableOf(line);
@@ -242,40 +243,15 @@ export function FinishingStepPanel({
                 qtyNum > 0 && !exceedsOrdered && !record.isPending;
 
               return (
-                <View key={`${activeStage}-${line.id}`} style={styles.card}>
-                  <View style={styles.lineMetaRow}>
-                    <View style={styles.subRow}>
-                      <View
-                        style={[
-                          styles.dot,
-                          { backgroundColor: colorDot(line.color) },
-                        ]}
-                      />
-                      <Text style={styles.sub}>
-                        {line.color} - مقاس {line.size}
-                      </Text>
-                    </View>
-
-                    <View style={styles.pillsRow}>
-                      <View style={styles.availPill}>
-                        <Text style={styles.availPillText}>
-                          متبقي {remainingOrdered}
-                        </Text>
-                      </View>
-
-                      <View
-                        style={[
-                          styles.progressPill,
-                          complete && styles.progressPillDone,
-                        ]}
-                      >
-                        <Text style={styles.progressText}>
-                          {doneQty} / {line.orderedQty}
-                        </Text>
-                      </View>
-                    </View>
-                  </View>
-
+                <CollapsibleCard
+                  key={`${activeStage}-${line.id}`}
+                  title={`${line.color} - مقاس ${line.size}`}
+                  subtitle={`متبقي ${remainingOrdered} • ${doneQty} / ${line.orderedQty} قطعة`}
+                  dotColor={colorDot(line.color)}
+                  completed={complete}
+                  completedLabel="مكتملة"
+                  defaultExpanded={false}
+                >
                   <View style={styles.fieldRow}>
                     <View style={styles.field}>
                       <Text style={styles.label}>العدد</Text>
@@ -359,10 +335,9 @@ export function FinishingStepPanel({
                       <Text style={styles.cancelText}>إلغاء</Text>
                     </Pressable>
                   </View>
-                </View>
+                </CollapsibleCard>
               );
-            })
-          )}
+            })}
         </>
       )}
     </View>

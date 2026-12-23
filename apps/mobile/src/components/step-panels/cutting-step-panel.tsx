@@ -9,6 +9,7 @@ import {
 } from "react-native";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
+import { CollapsibleCard } from "@/components/collapsible-card";
 import { OrderDetail, ProductionBoard } from "@/lib/api";
 import { ApiError, apiFetch } from "@/lib/api-client";
 import { colorDot } from "@/lib/color-dot";
@@ -164,6 +165,7 @@ export function CuttingStepPanel({ order }: { order: OrderDetail }) {
           const mode: LineMode = modeMap[line.id] ?? "CUT";
           const qtyValue = qtyMap[line.id] ?? "";
           const numVal = Number(qtyValue);
+          const isDone = line.orderedQty > 0 && line.cutQty >= line.orderedQty;
 
           const handleSave = () => {
             if (!numVal || numVal <= 0) return;
@@ -184,23 +186,15 @@ export function CuttingStepPanel({ order }: { order: OrderDetail }) {
           };
 
           return (
-            <View key={line.id} style={styles.lineCard}>
-              {/* Header */}
-              <View style={styles.lineHeader}>
-                <Text style={styles.lineTitle}>دفعة قص </Text>
-                <View style={styles.lineSubRow}>
-                  <View
-                    style={[
-                      styles.dot,
-                      { backgroundColor: colorDot(line.color) },
-                    ]}
-                  />
-                  <Text style={styles.lineSub}>
-                    {line.color} - مقاس {line.size}
-                  </Text>
-                </View>
-              </View>
-
+            <CollapsibleCard
+              key={line.id}
+              title={`دفعة قص - ${line.color} - مقاس ${line.size}`}
+              subtitle={`تم قص ${line.cutQty} من ${line.orderedQty} قطعة`}
+              dotColor={colorDot(line.color)}
+              completed={isDone}
+              completedLabel="مكتملة"
+              defaultExpanded={false}
+            >
               <View style={styles.lineDivider} />
 
               {/* Toggleable Stats Bar */}
@@ -301,7 +295,7 @@ export function CuttingStepPanel({ order }: { order: OrderDetail }) {
                   </Pressable>
                 </View>
               </View>
-            </View>
+            </CollapsibleCard>
           );
         })
       )}

@@ -11,6 +11,7 @@ import {
 import { Ionicons } from "@expo/vector-icons";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
+import { CollapsibleCard } from "@/components/collapsible-card";
 import { TabSwitcher } from "@/components/tab-switcher";
 import {
   AccessoryPrepSourcePool,
@@ -401,6 +402,11 @@ export function AccessoryPrepTab({ orderId }: { orderId: string }) {
           Math.abs(editSum - item.neededQty) <= 0.01;
         const canSubmitEdit =
           editSumMatches && !setPrepStatus.isPending;
+        const isDone =
+          item.readyQty >= item.neededQty &&
+          item.notSentQty <= 0 &&
+          item.inPrepQty <= 0 &&
+          item.needsFixQty <= 0;
 
         const handleSelectMode = (mode: CardActionMode) => {
           if (mode === "EDIT" && !draft.editInitialized) {
@@ -443,42 +449,23 @@ export function AccessoryPrepTab({ orderId }: { orderId: string }) {
         };
 
         return (
-          <View key={item.key} style={s.card}>
-            {/* Card Header */}
-            <View style={s.cardHeader}>
-              <View style={s.cardTitleRow}>
-                <View
-                  style={[
-                    s.dot,
-                    {
-                      backgroundColor: colorDot(
-                        item.clothColor ?? item.accessoryColor,
-                      ),
-                    },
-                  ]}
-                />
-                <View style={s.cardTitleCol}>
-                  <Text style={s.cardTitle} numberOfLines={2}>
-                    {item.accessoryName}
-                  </Text>
-                  <Text style={s.cardSub} numberOfLines={2}>
-                    لون الإكسسوار: {item.accessoryColor}
-                    {item.clothColor ? ` • لقماش ${item.clothColor}` : ""}
-                  </Text>
-                  {item.note ? (
-                    <Text style={s.cardSub} numberOfLines={2}>
-                      ملاحظة: {item.note}
-                    </Text>
-                  ) : null}
-                </View>
-              </View>
-
-              <View style={s.neededPill}>
-                <Text style={s.neededPillText}>
-                  {item.neededQty} {item.unit}
-                </Text>
-              </View>
-            </View>
+          <CollapsibleCard
+            key={item.key}
+            title={`${item.accessoryName} - ${item.accessoryColor}${
+              item.clothColor ? ` / قماش ${item.clothColor}` : ""
+            }`}
+            subtitle={`جاهز: ${item.readyQty}/${item.neededQty} ${item.unit}`}
+            dotColor={colorDot(item.clothColor ?? item.accessoryColor)}
+            completed={isDone}
+            completedLabel="جاهز"
+            defaultExpanded={false}
+          >
+            {item.clothColor ? (
+              <Text style={s.cardSub}>لقماش {item.clothColor}</Text>
+            ) : null}
+            {item.note ? (
+              <Text style={s.cardSub}>ملاحظة: {item.note}</Text>
+            ) : null}
 
             {/* 4-Bucket Strip */}
             <View style={s.statsBar}>
@@ -964,45 +951,22 @@ export function AccessoryPrepTab({ orderId }: { orderId: string }) {
                     !receiveBatch.isPending;
 
                   return (
-                    <View key={b.id} style={s.batchBox}>
-                      <View style={s.batchHead}>
-                        <View style={s.batchInfo}>
-                          <Text style={s.batchTitle}>
-                            {b.workshop.name} — {b.processName}
-                          </Text>
-                          <Text style={s.batchMeta}>
-                            مرسل: {b.sentQty} • جاهز: {b.receivedReadyQty} •
-                            تعديل: {b.receivedNeedsFixQty} • متبقي:{" "}
-                            {b.remainingQty}
-                          </Text>
-                          {b.ratePerPieceMinor > 0 ? (
-                            <Text style={s.batchMeta}>
-                              أجر القطعة: {b.ratePerPieceMinor} ل.س
-                            </Text>
-                          ) : null}
-                          {b.note ? (
-                            <Text style={s.batchMeta}>ملاحظة: {b.note}</Text>
-                          ) : null}
-                        </View>
-
-                        <View
-                          style={[
-                            s.statusBadge,
-                            done ? s.statusBadgeDone : s.statusBadgePending,
-                          ]}
-                        >
-                          <Text
-                            style={[
-                              s.statusBadgeText,
-                              {
-                                color: done ? colors.ok : colors.warning.title,
-                              },
-                            ]}
-                          >
-                            {done ? "مستلمة" : `متبقي ${b.remainingQty}`}
-                          </Text>
-                        </View>
-                      </View>
+                    <CollapsibleCard
+                      key={b.id}
+                      title={`${b.workshop.name} - ${b.processName}`}
+                      subtitle={`مرسل: ${b.sentQty} • جاهز: ${b.receivedReadyQty} • تعديل: ${b.receivedNeedsFixQty} • متبقي: ${b.remainingQty}`}
+                      completed={done}
+                      completedLabel="مستلمة"
+                      defaultExpanded={false}
+                    >
+                      {b.ratePerPieceMinor > 0 ? (
+                        <Text style={s.batchMeta}>
+                          أجر القطعة: {b.ratePerPieceMinor} ل.س
+                        </Text>
+                      ) : null}
+                      {b.note ? (
+                        <Text style={s.batchMeta}>ملاحظة: {b.note}</Text>
+                      ) : null}
 
                       {!done ? (
                         <>
@@ -1110,7 +1074,7 @@ export function AccessoryPrepTab({ orderId }: { orderId: string }) {
                           ))}
                         </View>
                       ) : null}
-                    </View>
+                    </CollapsibleCard>
                   );
                 })}
               </View>
@@ -1135,7 +1099,7 @@ export function AccessoryPrepTab({ orderId }: { orderId: string }) {
                 ))}
               </View>
             ) : null}
-          </View>
+          </CollapsibleCard>
         );
       })}
     </View>

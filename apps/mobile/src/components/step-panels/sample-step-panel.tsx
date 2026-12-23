@@ -16,6 +16,7 @@ import DateTimePicker, {
 import { Ionicons } from "@expo/vector-icons";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
+import { CollapsibleCard } from "@/components/collapsible-card";
 import { EditDeleteActions } from "@/components/edit-delete-actions";
 import { PhotoGallery } from "@/components/photo-gallery";
 import { Attachment, OrderDetail } from "@/lib/api";
@@ -469,17 +470,14 @@ export function SampleStepPanel({ order }: { order: OrderDetail }) {
           const displayDate = formatIsoDate(s.sampleDate ?? s.createdAt);
 
           return (
-            <View
+            <CollapsibleCard
               key={s.id}
-              style={[styles.itemCard, isApproved && styles.itemCardApproved]}
+              title={`محاولة ${s.attemptNum}: ${ui.titleSuffix}`}
+              subtitle={ui.pillLabel}
+              completed={isApproved}
+              completedLabel="معتمدة"
+              defaultExpanded={false}
             >
-              {/* Header: Number Badge + Title */}
-              <View style={styles.itemHeader}>
-                <Text style={styles.itemTitle} numberOfLines={2}>
-                  محاولة {s.attemptNum}: {ui.titleSuffix}
-                </Text>
-              </View>
-
               {isEditing ? (
                 <View style={styles.formBox}>
                   <PhotoGallery
@@ -693,7 +691,7 @@ export function SampleStepPanel({ order }: { order: OrderDetail }) {
                   />
                 </>
               )}
-            </View>
+            </CollapsibleCard>
           );
         })
       )}

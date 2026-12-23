@@ -3,6 +3,7 @@ import { useRouter } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
+import { CollapsibleCard } from "@/components/collapsible-card";
 import { StepHeader } from "@/components/step-header";
 import {
   Attachment,
@@ -15,6 +16,7 @@ import {
   ProductionLine,
 } from "@/lib/api";
 import { API_URL, ApiError, apiFetch } from "@/lib/api-client";
+import { colorDot } from "@/lib/color-dot";
 import { pickPhoto } from "@/lib/pick-photo";
 import { uploadAttachment } from "@/lib/upload-attachment";
 import { styles } from "@/styles/cloth-step-panel.styles";
@@ -479,25 +481,24 @@ export function ClothStepPanel({ order }: { order: OrderDetail }) {
           card.fabric?.material?.name ??
           card.fabric?.customName ??
           "قماش غير معروف";
+        const totalReq = card.rows.reduce((s, r) => s + r.required, 0);
+        const totalCut = card.rows.reduce((s, r) => s + r.prepared, 0);
+        const isFullyCut = totalReq > 0 && totalCut >= totalReq;
 
         return (
-          <View key={card.key} style={styles.card}>
-            <View style={styles.cardHead}>
-              <View style={styles.indexBadge}>
-                <Text style={styles.indexBadgeText}>{i + 1}</Text>
-              </View>
-              <Text style={styles.cardTitle}>
-                اللون {i + 1} : {card.color}
-                {card.height != null || card.width != null
-                  ? ` (${card.height ?? "—"} × ${card.width ?? "—"})`
-                  : ""}
-              </Text>
-              <View style={styles.swatch} />
-
-              <View style={styles.fabricNamePill}>
-                <Text style={styles.fabricNameText}>{fabricName}</Text>
-              </View>
-            </View>
+          <CollapsibleCard
+            key={card.key}
+            title={`اللون ${i + 1}: ${card.color}${
+              card.height != null || card.width != null
+                ? ` (${card.height ?? "—"} × ${card.width ?? "—"})`
+                : ""
+            }`}
+            subtitle={`${fabricName} • المقاسات ${card.rows.length} • القص ${totalCut}/${totalReq}`}
+            dotColor={colorDot(card.color)}
+            completed={isFullyCut}
+            completedLabel="تم القص بالكامل"
+            defaultExpanded={false}
+          >
 
             <View style={styles.mediaRow}>
               {card.photoUrl ? (
@@ -684,7 +685,7 @@ export function ClothStepPanel({ order }: { order: OrderDetail }) {
                 </Pressable>
               ) : null}
             </View>
-          </View>
+          </CollapsibleCard>
         );
       })}
     </View>

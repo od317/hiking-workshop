@@ -10,6 +10,7 @@ import {
 import { Ionicons } from "@expo/vector-icons";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
+import { CollapsibleCard } from "@/components/collapsible-card";
 import { FulfillmentLine, FulfillmentSummary, OrderDetail } from "@/lib/api";
 import { ApiError, apiFetch } from "@/lib/api-client";
 import { colorDot } from "@/lib/color-dot";
@@ -169,9 +170,9 @@ export function FulfillmentStepPanel({
         returnableOf(l) > 0,
   );
 
-  // Group workable lines by color while preserving server order
+  // Group lines by color while preserving server order
   const groups = new Map<string, FulfillmentLine[]>();
-  for (const l of workableLines) {
+  for (const l of data.lines) {
     const g = groups.get(l.color) ?? [];
     g.push(l);
     groups.set(l.color, g);
@@ -194,23 +195,26 @@ export function FulfillmentStepPanel({
         <Text style={styles.empty}>
           حدد الألوان والمقاسات والكميات في مرحلة القماش أولاً
         </Text>
-      ) : workableLines.length === 0 ? (
-        !blockerMessage ? (
+      ) : (
+        <>
+          {workableLines.length === 0 && !blockerMessage ? (
           <Text style={styles.empty}>
             {isCheck
               ? "لا توجد قطع بانتظار الفحص حالياً"
               : "لا توجد قطع متاحة للتسليم حالياً"}
           </Text>
-        ) : null
-      ) : (
-        [...groups.entries()].map(([color, lines]) => {
-          const orderedSum = lines.reduce((s, l) => s + l.orderedQty, 0);
-          const checkedSum = lines.reduce(
-            (s, l) => s + l.qcPassedQty + l.qcRejectedQty,
-            0,
-          );
-          const deliveredSum = lines.reduce((s, l) => s + l.deliveredQty, 0);
-          const activeLine = lines.find((l) => l.id === active?.lineId);
+          ) : null}
+          {[...groups.entries()].map(([color, lines]) => {
+            const orderedSum = lines.reduce((s, l) => s + l.orderedQty, 0);
+            const checkedSum = lines.reduce(
+              (s, l) => s + l.qcPassedQty + l.qcRejectedQty,
+              0,
+            );
+            const deliveredSum = lines.reduce(
+              (s, l) => s + l.deliveredQty,
+              0,
+            );
+            const activeLine = lines.find((l) => l.id === active?.lineId);
 
           const readyForActive =
             active && activeLine
@@ -271,11 +275,16 @@ export function FulfillmentStepPanel({
                 </Text>
               </View>
 
-              {/* Size Cards (only workable sizes) */}
+              {/* Size Cards */}
               <View style={styles.sizeWrap}>
                 {lines.map((l) => {
                   const isActive = l.id === active?.lineId;
                   const checkedCount = l.qcPassedQty + l.qcRejectedQty;
+                  const isDone = isCheck
+                    ? checkedCount >= l.orderedQty && l.readyForQcQty <= 0
+                    : l.deliveredQty >= l.orderedQty &&
+                      l.readyToDeliverQty <= 0;
+                  const canAct = workableLines.some((line) => line.id === l.id);
                   const initialMode: ActionMode = isCheck
                     ? "QC"
                     : l.deliveredQty < l.orderedQty || l.readyToDeliverQty > 0
@@ -283,22 +292,32 @@ export function FulfillmentStepPanel({
                       : "RETURN";
 
                   return (
-                    <Pressable
+                    <CollapsibleCard
                       key={l.id}
-                      style={[
-                        styles.sizeCard,
-                        isActive && styles.sizeCardActive,
-                      ]}
-                      onPress={() => {
-                        setQty("");
-                        setRejectedQty("");
-                        setActive(
-                          isActive ? null : { lineId: l.id, mode: initialMode },
-                        );
+                      title={`مقاس ${l.size}`}
+                      subtitle={
+                        isCheck
+                          ? `بانتظار: ${l.readyForQcQty} • فحص: ${checkedCount} • جاهز: ${l.qcPassedQty}`
+                          : `مسلّم: ${l.deliveredQty} • مرتجع: ${l.returnedQty} • جاهز: ${l.readyToDeliverQty}`
+                      }
+                      dotColor={colorDot(color)}
+                      completed={isDone}
+                      completedLabel={isCheck ? "مكتملة" : "مسلّمة"}
+                      defaultExpanded={false}
+                      onToggle={(nextExpanded) => {
+                        if (nextExpanded) {
+                          setQty("");
+                          setRejectedQty("");
+                          setActive(
+                            canAct ? { lineId: l.id, mode: initialMode } : null,
+                          );
+                        } else if (!nextExpanded && isActive) {
+                          setQty("");
+                          setRejectedQty("");
+                          setActive(null);
+                        }
                       }}
                     >
-                      <Text style={styles.sizeTitle}>مقاس {l.size}</Text>
-
                       {isCheck ? (
                         <>
                           <Text style={styles.sizeLineBlue}>
@@ -333,7 +352,7 @@ export function FulfillmentStepPanel({
                           </Text>
                         </>
                       )}
-                    </Pressable>
+                    </CollapsibleCard>
                   );
                 })}
               </View>
@@ -468,8 +487,7 @@ export function FulfillmentStepPanel({
                           lineId: active.lineId,
                           mode: active.mode,
                           autoCompletePrevious: willAutoFill,
-                        })
-                      }
+                        })}
                     >
                       <Ionicons
                         name="checkmark-circle-outline"
@@ -497,6 +515,8 @@ export function FulfillmentStepPanel({
             </View>
           );
         })
+        }
+        </>
       )}
     </View>
   );

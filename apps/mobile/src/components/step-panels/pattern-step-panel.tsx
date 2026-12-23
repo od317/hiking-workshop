@@ -14,6 +14,7 @@ import { Paths, File } from "expo-file-system";
 import * as Sharing from "expo-sharing";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 
+import { CollapsibleCard } from "@/components/collapsible-card";
 import { EditDeleteActions } from "@/components/edit-delete-actions";
 import { Attachment, OrderDetail, Pattern } from "@/lib/api";
 import { API_URL, ApiError, apiFetch } from "@/lib/api-client";
@@ -267,21 +268,18 @@ export function PatternStepPanel({ order }: { order: OrderDetail }) {
           const photoUrls = getPatternPhotoUrls(p);
 
           return (
-            <View
+            <CollapsibleCard
               key={p.id}
-              style={[styles.itemCard, isLatest && styles.itemCardLatest]}
+              title={
+                isLatest
+                  ? `نسخة ${p.versionNum}: معتمدة`
+                  : `نسخة ${p.versionNum}: مبدئية`
+              }
+              subtitle={p.designerName?.trim() || formattedDate || undefined}
+              completed={isLatest}
+              completedLabel="معتمدة"
+              defaultExpanded={false}
             >
-              {/* Header: Badge + Title */}
-              <View style={styles.headerBlock}>
-                <View style={styles.itemHeader}>
-                  <Text style={styles.itemTitle}>
-                    {isLatest
-                      ? `نسخة ${p.versionNum}:  معتمدة`
-                      : `نسخة ${p.versionNum}: مبدئية`}
-                  </Text>
-                </View>
-              </View>
-
               {/* Body: Square Thumbnail + Notes */}
               <View style={styles.bodyRow}>
                 <PatternThumbnail
@@ -470,7 +468,7 @@ export function PatternStepPanel({ order }: { order: OrderDetail }) {
                 onDelete={() => confirmDelete(p)}
                 disabled={deletePattern.isPending}
               />
-            </View>
+            </CollapsibleCard>
           );
         })
       )}

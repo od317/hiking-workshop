@@ -12,6 +12,7 @@ import { useRouter } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
+import { CollapsibleCard } from "@/components/collapsible-card";
 import { StepHeader } from "@/components/step-header";
 import { AccessoryPrepTab } from "@/components/step-panels/accessory-prep-tab";
 import { TabSwitcher } from "@/components/tab-switcher";
@@ -150,7 +151,15 @@ export function AccessoriesStepPanel({ order }: { order: OrderDetail }) {
                 .map((b) => getAttachmentUrl(b.attachment))
                 .find(Boolean) ?? null;
             return (
-              <View key={om.id} style={styles.card}>
+              <CollapsibleCard
+                key={om.id}
+                title={name}
+                subtitle={`الكمية: ${fmt(om.quantity)} ${om.unit}${
+                  breakdowns.length > 0 ? ` • ${breakdowns.length} ألوان` : ""
+                }`}
+                dotColor={colorDot(om.breakdowns?.[0]?.color ?? name)}
+                defaultExpanded={false}
+              >
                 <View style={styles.cardTop}>
                   <View style={styles.thumb}>
                     {thumbUri ? (
@@ -166,18 +175,9 @@ export function AccessoriesStepPanel({ order }: { order: OrderDetail }) {
                       />
                     )}
                   </View>
-                  <View style={styles.cardInfo}>
-                    <Text style={styles.cardName} numberOfLines={2}>
-                      {name}
-                    </Text>
-                    <Text style={styles.qtyLabel}>
-                      الكمية:{" "}
-                      <Text style={styles.qtyValue}>
-                        {fmt(om.quantity)} {om.unit}
-                      </Text>
-                    </Text>
-                  </View>
                 </View>
+
+                {om.note ? <Text style={styles.note}>{om.note}</Text> : null}
 
                 {breakdowns.length > 0 ? (
                   <View style={styles.colorsList}>
@@ -216,8 +216,6 @@ export function AccessoriesStepPanel({ order }: { order: OrderDetail }) {
                   </View>
                 ) : null}
 
-                {om.note ? <Text style={styles.note}>{om.note}</Text> : null}
-
                 <View style={styles.footerWrap}>
                   <View style={styles.divider} />
                   <View style={styles.footer}>
@@ -237,7 +235,7 @@ export function AccessoriesStepPanel({ order }: { order: OrderDetail }) {
                     </Pressable>
                   </View>
                 </View>
-              </View>
+              </CollapsibleCard>
             );
           })
         )}
