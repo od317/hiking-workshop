@@ -123,6 +123,7 @@ const styles = StyleSheet.create({
   input: {
     borderWidth: 1,
     borderColor: "#d1d5db",
+    color: "#000000",
     borderRadius: 8,
     paddingHorizontal: 12,
     paddingVertical: 10,

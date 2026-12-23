@@ -30,6 +30,8 @@ import { API_URL, ApiError, apiFetch } from "@/lib/api-client";
 import { uploadAttachment } from "@/lib/upload-attachment";
 import { styles } from "@/styles/accessory-form.styles";
 import { colors, spacing } from "@/styles/theme";
+import { readScanFormPrefill } from "@/lib/scan/scan-draft";
+import { scanDebug, scanDebugError } from "@/lib/scan/scan-debug";
 import {
   ColorLinkDropdown,
   ColorLinkGroup,
@@ -94,21 +96,34 @@ function getVariantPhotoUrl(
 }
 
 export default function AccessoryFormScreen() {
-  const { id: orderId, materialId } = useLocalSearchParams<{
+  const {
+    id: orderId,
+    materialId,
+    scanDraft: rawScanDraft,
+  } = useLocalSearchParams<{
     id: string;
     materialId?: string;
+    scanDraft?: string;
   }>();
 
   const isEdit = Boolean(materialId);
   const router = useRouter();
   const qc = useQueryClient();
   const insets = useSafeAreaInsets();
+  const [scanPrefill] = useState(() =>
+    readScanFormPrefill(
+      typeof rawScanDraft === "string" ? rawScanDraft : undefined,
+      isEdit,
+    ),
+  );
 
   const [keyboardOpen, setKeyboardOpen] = useState(false);
   const [hydrated, setHydrated] = useState(false);
 
-  const [accessoryName, setAccessoryName] = useState("");
-  const [unit, setUnit] = useState("حبة");
+  const [accessoryName, setAccessoryName] = useState(
+    scanPrefill.draft?.accessoryName ?? "",
+  );
+  const [unit, setUnit] = useState(scanPrefill.draft?.unit ?? "حبة");
   const [qtyPerPiece, setQtyPerPiece] = useState("");
   const [note, setNote] = useState("");
   const [rows, setRows] = useState<AccessoryColorEntry[]>([
@@ -315,6 +330,12 @@ export default function AccessoryFormScreen() {
     setHydrated(true);
   }, [isEdit, targetMaterial, hydrated]);
 
+  useEffect(() => {
+    if (scanPrefill.error) {
+      Alert.alert("تعذر تعبئة النموذج", scanPrefill.error);
+    }
+  }, [scanPrefill.error]);
+
   const pickColorImage = async (rowIdx: number, fromCamera: boolean) => {
     const perm = fromCamera
       ? await ImagePicker.requestCameraPermissionsAsync()
@@ -492,12 +513,20 @@ export default function AccessoryFormScreen() {
       }
     },
     onSuccess: () => {
+      if (scanPrefill.draft) {
+        scanDebug("prefill.accessory-saved", {
+          hasUnit: Boolean(scanPrefill.draft.unit),
+        });
+      }
       qc.invalidateQueries({ queryKey: ["order-materials", orderId] });
       qc.invalidateQueries({ queryKey: ["materials"] });
       qc.invalidateQueries({ queryKey: ["material-activity"] });
       router.back();
     },
     onError: (err) => {
+      if (scanPrefill.draft) {
+        scanDebugError("prefill.accessory-save-failed", err);
+      }
       Alert.alert(
         "خطأ",
         err instanceof ApiError

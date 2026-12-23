@@ -30,6 +30,8 @@ import { API_URL, ApiError, apiFetch } from "@/lib/api-client";
 import { uploadAttachment } from "@/lib/upload-attachment";
 import { styles } from "@/styles/fabric-form.styles";
 import { colors, spacing } from "@/styles/theme";
+import { readScanFormPrefill } from "@/lib/scan/scan-draft";
+import { scanDebug, scanDebugError } from "@/lib/scan/scan-debug";
 import {
   ColorLinkDropdown,
   ColorLinkGroup,
@@ -146,6 +148,36 @@ function createEmptyDraft(id: string): ColorDraft {
     linkedBreakdownIds: [],
   };
 }
+
+function createPrefilledDrafts(
+  breakdowns: { color: string; size: string; quantity: number }[] = [],
+): ColorDraft[] {
+  const byColor = new Map<string, SizeEntry[]>();
+  for (const breakdown of breakdowns) {
+    if (
+      !breakdown.color.trim() ||
+      !breakdown.size.trim() ||
+      !Number.isFinite(breakdown.quantity) ||
+      breakdown.quantity <= 0
+    ) {
+      continue;
+    }
+    const sizes = byColor.get(breakdown.color) ?? [];
+    sizes.push({
+      size: breakdown.size,
+      quantity: String(breakdown.quantity),
+      perPiece: "",
+    });
+    byColor.set(breakdown.color, sizes);
+  }
+
+  const drafts = [...byColor.entries()].map(([color, sizes], index) => ({
+    ...createEmptyDraft(`scan-${index}`),
+    color,
+    sizes,
+  }));
+  return drafts.length ? drafts : [createEmptyDraft("draft-0")];
+}
 function draftIdentityKey(d: {
   color: string;
   width?: string | number | null;
@@ -190,10 +222,12 @@ export default function FabricFormScreen() {
     id: orderId,
     materialId,
     color: focusColorParam,
+    scanDraft: rawScanDraft,
   } = useLocalSearchParams<{
     id: string;
     materialId?: string;
     color?: string;
+    scanDraft?: string;
   }>();
 
   const isEdit = Boolean(materialId);
@@ -201,6 +235,12 @@ export default function FabricFormScreen() {
   const qc = useQueryClient();
   const insets = useSafeAreaInsets();
   const initialLinkedIdsRef = useRef<Set<string>>(new Set());
+  const [scanPrefill] = useState(() =>
+    readScanFormPrefill(
+      typeof rawScanDraft === "string" ? rawScanDraft : undefined,
+      isEdit,
+    ),
+  );
   const [keyboardOpen, setKeyboardOpen] = useState(false);
   const [hydrated, setHydrated] = useState(false);
   const [linksHydrated, setLinksHydrated] = useState(false);
@@ -212,13 +252,15 @@ export default function FabricFormScreen() {
     enabled: Boolean(orderId),
   });
 
-  const [fabricName, setFabricName] = useState("");
+  const [fabricName, setFabricName] = useState(
+    scanPrefill.draft?.fabricName ?? "",
+  );
   const [selectedCatalogId, setSelectedCatalogId] = useState<string | null>(
     null,
   );
-  const [drafts, setDrafts] = useState<ColorDraft[]>(() => [
-    createEmptyDraft("draft-0"),
-  ]);
+  const [drafts, setDrafts] = useState<ColorDraft[]>(() =>
+    createPrefilledDrafts(scanPrefill.draft?.breakdowns),
+  );
   const [activeIdx, setActiveIdx] = useState(0);
   const [newSizeInput, setNewSizeInput] = useState("");
   const [note, setNote] = useState("");
@@ -394,6 +436,12 @@ export default function FabricFormScreen() {
 
     setHydrated(true);
   }, [isEdit, targetMaterial, focusColorParam, hydrated]);
+
+  useEffect(() => {
+    if (scanPrefill.error) {
+      Alert.alert("تعذر تعبئة النموذج", scanPrefill.error);
+    }
+  }, [scanPrefill.error]);
 
   const allAccessoryVariants = useMemo(() => {
     return accessories.flatMap((om) =>
@@ -931,6 +979,11 @@ export default function FabricFormScreen() {
       }
     },
     onSuccess: () => {
+      if (scanPrefill.draft) {
+        scanDebug("prefill.fabric-saved", {
+          breakdownCount: scanPrefill.draft.breakdowns?.length ?? 0,
+        });
+      }
       qc.invalidateQueries({ queryKey: ["order-materials", orderId] });
       qc.invalidateQueries({ queryKey: ["materials"] });
       qc.invalidateQueries({ queryKey: ["material-activity"] });
@@ -944,6 +997,9 @@ export default function FabricFormScreen() {
       router.back();
     },
     onError: (err) => {
+      if (scanPrefill.draft) {
+        scanDebugError("prefill.fabric-save-failed", err);
+      }
       Alert.alert(
         "خطأ",
         err instanceof ApiError

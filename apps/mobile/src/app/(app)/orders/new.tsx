@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
@@ -10,7 +10,7 @@ import {
   View,
   useWindowDimensions,
 } from "react-native";
-import { useLocalSearchParams, useRouter } from "expo-router";
+import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -23,6 +23,13 @@ import { uploadAttachment } from "@/lib/upload-attachment";
 import { styles } from "@/styles/new-order.styles";
 import { colors } from "@/styles/theme";
 import { KeyboardBottomBar } from "@/components/keyboard-bottom-bar";
+import { OrderSheetScanButton } from "@/components/order-sheet-scan-button";
+import { scanDebug, scanDebugError } from "@/lib/scan/scan-debug";
+import {
+  takePendingModelScan,
+  type PendingModelScan,
+  type ReviewableScanResult,
+} from "@/lib/scan/scan-draft";
 
 const MAX_PHOTOS = 10;
 const SCREEN_PADDING = 16;
@@ -59,6 +66,22 @@ export default function NewOrderScreen() {
   const [season, setSeason] = useState("");
   const [note, setNote] = useState("");
   const [photos, setPhotos] = useState<string[]>([]);
+  const [scanDraft, setScanDraft] = useState<PendingModelScan | null>(null);
+
+  useFocusEffect(
+    useCallback(() => {
+      const pendingScan = takePendingModelScan();
+      if (pendingScan) {
+        scanDebug("model.scan-draft-restored", {
+          markedCount: pendingScan.result.marked.length,
+          selectedMatrixCount: pendingScan.selections.selectedMatrixIds.length,
+          selectedAccessoryCount:
+            pendingScan.selections.selectedAccessoryIds.length,
+        });
+        setScanDraft(pendingScan);
+      }
+    }, []),
+  );
 
   // Repeated model state
   const [isRepeatedModel, setIsRepeatedModel] = useState(false);
@@ -72,12 +95,7 @@ export default function NewOrderScreen() {
     if (params.customerId) setCustomerId(params.customerId);
     if (params.title) setTitle(params.title);
     if (params.season) setSeason(params.season);
-  }, [
-    params.sourceOrderId,
-    params.customerId,
-    params.title,
-    params.season,
-  ]);
+  }, [params.sourceOrderId, params.customerId, params.title, params.season]);
   const { data: customers } = useQuery({
     queryKey: ["customers"],
     queryFn: () => apiFetch<Customer[]>("/customers"),
@@ -113,6 +131,13 @@ export default function NewOrderScreen() {
 
   const createOrder = useMutation({
     mutationFn: async () => {
+      if (scanDraft) {
+        scanDebug("model.create-started", {
+          selectedMatrixCount: scanDraft.selections.selectedMatrixIds.length,
+          selectedAccessoryCount:
+            scanDraft.selections.selectedAccessoryIds.length,
+        });
+      }
       const order = await apiFetch<OrderDetail>("/orders", {
         method: "POST",
         body: {
@@ -144,9 +169,25 @@ export default function NewOrderScreen() {
       if (failed > 0) {
         Alert.alert("تم إنشاء الطلب", `لكن تعذر رفع ${failed} من الصور.`);
       }
-      router.replace(`/(app)/orders/${order.id}`);
+      if (scanDraft) {
+        scanDebug("model.create-succeeded", {
+          failedPhotoUploads: failed,
+        });
+      }
+      if (scanDraft) {
+        router.replace(
+          `/(app)/orders/${order.id}/scan-review?mode=order&result=${encodeURIComponent(
+            JSON.stringify(scanDraft.result),
+          )}&draft=${encodeURIComponent(
+            JSON.stringify(scanDraft.selections),
+          )}` as any,
+        );
+      } else {
+        router.replace(`/(app)/orders/${order.id}`);
+      }
     },
     onError: (err) => {
+      if (scanDraft) scanDebugError("model.create-failed", err);
       Alert.alert(
         "خطأ",
         err instanceof ApiError ? err.message : "تعذر إنشاء الطلب",
@@ -157,6 +198,19 @@ export default function NewOrderScreen() {
   const addPhoto = async () => {
     const uri = await pickPhoto();
     if (uri) setPhotos((p) => [...p, uri]);
+  };
+
+  const openScanReview = (result: ReviewableScanResult) => {
+    scanDebug("review.navigation-requested", {
+      verdict: result.verdict,
+      markedCount: result.marked.length,
+      unsureCount: result.unsure.length,
+    });
+    router.push(
+      `/(app)/orders/scan-model/scan-review?mode=new-model&result=${encodeURIComponent(
+        JSON.stringify(result),
+      )}` as any,
+    );
   };
 
   return (
@@ -352,6 +406,33 @@ export default function NewOrderScreen() {
               );
             })}
           </View>
+        </View>
+
+        {/* MATERIALS SHEET */}
+        <View style={styles.card}>
+          <Text style={styles.sectionTitle}>خامات الموديل</Text>
+          <Text style={styles.desc}>
+            امسح ورقة المواد وراجع الاختيارات الآن. بعد إنشاء الموديل ستتمكن من
+            فتح نماذج الخامات معبأة بهذه البيانات.
+          </Text>
+          <OrderSheetScanButton onScanResult={openScanReview} />
+          {scanDraft ? (
+            <View style={styles.sectionHeader}>
+              <Text style={styles.desc}>
+                تمت مراجعة الورقة وستُستخدم بعد إنشاء الموديل.
+              </Text>
+              <Pressable
+                onPress={() => {
+                  scanDebug("model.scan-draft-cleared");
+                  setScanDraft(null);
+                }}
+              >
+                <Text style={[styles.desc, { color: colors.primary }]}>
+                  إلغاء المسح
+                </Text>
+              </Pressable>
+            </View>
+          ) : null}
         </View>
 
         {/* PHOTOS */}

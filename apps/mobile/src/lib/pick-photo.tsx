@@ -24,12 +24,29 @@ async function pick(fromCamera: boolean): Promise<string | null> {
 /** Asks camera or gallery, resolves with the local uri (or null if cancelled). */
 export function pickPhoto(): Promise<string | null> {
   return new Promise((resolve) => {
+    const handleError = (error: unknown) => {
+      Alert.alert(
+        "تعذر إضافة الصورة",
+        error instanceof Error ? error.message : "حدث خطأ أثناء اختيار الصورة",
+      );
+      resolve(null);
+    };
     Alert.alert(
       "إضافة صورة",
       "اختر المصدر",
       [
-        { text: "الكاميرا", onPress: () => pick(true).then(resolve) },
-        { text: "المعرض", onPress: () => pick(false).then(resolve) },
+        {
+          text: "الكاميرا",
+          onPress: () => {
+            void pick(true).then(resolve, handleError);
+          },
+        },
+        {
+          text: "المعرض",
+          onPress: () => {
+            void pick(false).then(resolve, handleError);
+          },
+        },
         { text: "إلغاء", style: "cancel", onPress: () => resolve(null) },
       ],
       { onDismiss: () => resolve(null) },

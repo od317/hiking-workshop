@@ -138,6 +138,8 @@ Start Expo from the workspace root:
 pnpm --filter mobile start
 ```
 
+On the **موديل جديد** screen, **مسح ورقة مواد الطلب** opens the offline sheet scanner before model creation. Print the matching [order materials sheet v3](./apps/docs/order_sheet_v3.html) on A4 at 100% with no margins. The scanner runs locally; review the marks and quantities, return to create the model, then open the prefilled fabric/accessory forms. Review and save each form as usual. See [the document guide](./apps/docs/README.md) for details.
+
 In the Expo terminal, press:
 
 - `w` for web

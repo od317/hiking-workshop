@@ -31,6 +31,17 @@ export const styles = StyleSheet.create({
     paddingVertical: 8,
   },
   addBtnText: { fontSize: 9, fontWeight: "700", color: colors.primary },
+  scanBtn: {
+    flexDirection: rtl.row,
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 8,
+    borderWidth: 1,
+    borderColor: colors.primary,
+    borderRadius: 10,
+    paddingVertical: 10,
+  },
+  scanBtnText: { fontSize: 10, fontWeight: "700", color: colors.primary },
 
   formCard: {
     backgroundColor: ui.surface,

@@ -18,6 +18,10 @@ export default function AppLayout() {
       />
       <Stack.Screen name="orders/[id]/cloth" options={{ title: "القماش" }} />
       <Stack.Screen
+        name="orders/[id]/scan-review"
+        options={{ title: "مراجعة مسح الورقة" }}
+      />
+      <Stack.Screen
         name="orders/[id]/production"
         options={{ title: "القص والإنتاج" }}
       />

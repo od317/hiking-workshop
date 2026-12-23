@@ -4,6 +4,22 @@ This guide describes the order workflow inputs accepted by the API. Requests use
 
 For a ready-to-import collection and local environment, see [the Postman collection](./postman/workshop-api.postman_collection.json) and [the Postman environment](./postman/workshop-api-local.postman_environment.json). Set the environment's username and password, then run **Login** to populate the bearer token.
 
+## Offline order materials sheet
+
+Print the [order materials sheet v3](./order_sheet_v3.html) on A4 at 100% scale with no margins. Disable browser headers and footers, keep all four black corner markers on the page, and mark boxes with a dark pen. The mobile scanner is calibrated for v3; older sheets may not scan correctly.
+
+On the **موديل جديد** screen, tap **مسح ورقة مواد الطلب** and photograph or select the completed sheet before creating the model. Reading is performed locally on the device. Review detected and uncertain marks, correct selections, and enter quantities; then return to the model form and create it. The reviewed choices are then available in prefilled fabric or accessory forms. Scanning does not save material data; each form must still be reviewed and saved.
+
+During development, scan-flow diagnostics are printed to the VS Code/Metro console with the `[sheet-scan]` prefix. Logs include scan stages, timings, result counts, and prefill/save outcomes; they do not include the image or its file URI.
+
+The mobile scanner uses a native OpenCV module on iOS and Android. Rebuild the development app after installing or changing native dependencies (`pnpm --filter mobile android` or `pnpm --filter mobile ios`); Expo Go does not include this module. Web scanning uses the browser image decoder.
+
+Regenerate the printable sheet after changing its layout:
+
+```powershell
+pnpm --filter api exec tsx ../../apps/docs/generate-order-sheet.ts
+```
+
 For the blank, handwritten fabric and accessory sheet, download the [ready-to-print PDF](./fabric-accessories-form.pdf), or open [the printable form](./fabric-accessories-form.html) in a browser and choose **تصدير PDF / طباعة**, then select **Save as PDF**. The blank template has space for eight fabric entries and eight accessory entries.
 
 ## Read a handwritten form with Gemini

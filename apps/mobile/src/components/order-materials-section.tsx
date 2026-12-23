@@ -297,7 +297,6 @@ export function OrderMaterialsSection({
           </Text>
         </Pressable>
       </View>
-
       {isLoading ? (
         <ActivityIndicator color={colors.primary} />
       ) : (items?.length ?? 0) === 0 ? (
