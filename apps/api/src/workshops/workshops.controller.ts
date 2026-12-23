@@ -1,6 +1,7 @@
 import {
   Body,
   Controller,
+  Delete,
   Get,
   Param,
   ParseUUIDPipe,
@@ -14,6 +15,7 @@ import { CreateBatchDto } from './dto/create-batch.dto';
 import { ReceiveBatchDto } from './dto/receive-batch.dto';
 import { CreateWorkshopPaymentDto } from './dto/create-payment.dto';
 import { CreateWorkshopTransferDto } from './dto/create-transfer.dto';
+import { CreateWorkshopCheckItemDto } from './dto/create-check-item.dto';
 
 @Controller()
 export class WorkshopsController {
@@ -46,6 +48,20 @@ export class WorkshopsController {
   @Get('orders/:orderId/workshop-batches')
   listOrderBatches(@Param('orderId', ParseUUIDPipe) orderId: string) {
     return this.workshops.listOrderBatches(orderId);
+  }
+
+  @Post('orders/:orderId/workshop-check-items')
+  addCheckItem(
+    @Param('orderId', ParseUUIDPipe) orderId: string,
+    @Body() dto: CreateWorkshopCheckItemDto,
+    @Req() req: { user: { id: string } },
+  ) {
+    return this.workshops.addLineCheckItem(orderId, dto, req.user.id);
+  }
+
+  @Delete('workshop-check-items/:itemId')
+  deleteCheckItem(@Param('itemId', ParseUUIDPipe) itemId: string) {
+    return this.workshops.deleteLineCheckItem(itemId);
   }
 
   @Post('workshop-batches/:batchId/receive')

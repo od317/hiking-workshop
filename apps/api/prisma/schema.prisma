@@ -76,6 +76,7 @@ model User {
   accessoryPrepBatchesCreated  AccessoryPrepBatch[]   @relation("AccessoryPrepBatchCreatedBy")
   accessoryPrepReceiptsCreated AccessoryPrepReceipt[] @relation("AccessoryPrepReceiptCreatedBy")
   generalNotesCreated GeneralNote[] @relation("GeneralNoteCreatedBy")
+  orderLineCheckItemsCreated OrderLineCheckItem[] @relation("OrderLineCheckItemCreatedBy")
 }
 
 model Setting {
@@ -476,6 +477,7 @@ model OrderLine {
   updatedAt      DateTime        @updatedAt
   version        Int             @default(1)
   workshopBatches WorkshopBatch[]
+  checkItems     OrderLineCheckItem[]
   ironingRecords          IroningRecord[]
   accessoryFittingRecords AccessoryFittingRecord[]
   qualityChecks    QualityCheck[]
@@ -598,8 +600,40 @@ model WorkshopBatchReceipt {
   createdById String        @db.Uuid
   createdBy   User          @relation("WorkshopReceiptCreatedBy", fields: [createdById], references: [id])
   createdAt   DateTime      @default(now())
+  checkResults WorkshopReceiptCheckResult[]
 
   @@index([batchId])
+}
+
+model OrderLineCheckItem {
+  id          String                       @id @default(uuid()) @db.Uuid
+  orderLineId String                       @db.Uuid
+  orderLine   OrderLine                    @relation(fields: [orderLineId], references: [id], onDelete: Cascade)
+  name        String
+  sortOrder   Int                          @default(0)
+  createdById String                       @db.Uuid
+  createdBy   User                         @relation("OrderLineCheckItemCreatedBy", fields: [createdById], references: [id])
+  createdAt   DateTime                     @default(now())
+  results     WorkshopReceiptCheckResult[]
+
+  @@unique([orderLineId, name])
+  @@index([orderLineId, sortOrder])
+}
+
+model WorkshopReceiptCheckResult {
+  id          String               @id @default(uuid()) @db.Uuid
+  receiptId   String               @db.Uuid
+  receipt     WorkshopBatchReceipt @relation(fields: [receiptId], references: [id], onDelete: Cascade)
+  checkItemId String?              @db.Uuid
+  checkItem   OrderLineCheckItem?  @relation(fields: [checkItemId], references: [id], onDelete: SetNull)
+  itemName    String
+  passedAll   Boolean              @default(true)
+  needsFixQty Int                  @default(0)
+  note        String?
+  createdAt   DateTime             @default(now())
+
+  @@index([receiptId])
+  @@index([checkItemId])
 }
 
 model WorkshopLedgerEntry {

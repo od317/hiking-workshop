@@ -201,7 +201,23 @@ export interface WorkshopBatch {
     quantity: number;
     note?: string | null;
     createdAt: string;
+    checkResults?: WorkshopReceiptCheckResult[];
   }>;
+}
+
+export interface WorkshopCheckItem {
+  id: string;
+  name: string;
+  sortOrder: number;
+}
+
+export interface WorkshopReceiptCheckResult {
+  id: string;
+  checkItemId?: string | null;
+  itemName: string;
+  passedAll: boolean;
+  needsFixQty: number;
+  note?: string | null;
 }
 
 export interface WorkshopLedgerEntry {
@@ -345,6 +361,7 @@ export interface WorkshopSummaryLine {
   color: string;
   size: string;
   orderedQty: number;
+  checkItems?: WorkshopCheckItem[];
   sewing: WorkshopSectionStats;
   buttonholes: WorkshopSectionStats;
   sentToNextStep: number;
@@ -361,6 +378,14 @@ export interface WorkshopSummary {
     toTarget: WorkshopTransferTarget;
     quantity: number;
     note?: string | null;
+    createdAt: string;
+    orderLine: { id: string; color: string; size: string };
+  }>;
+  openHolds?: Array<{
+    id: string;
+    orderLineId: string;
+    quantity: number;
+    reason: string;
     createdAt: string;
     orderLine: { id: string; color: string; size: string };
   }>;

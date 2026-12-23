@@ -6,6 +6,7 @@ import {
 import { ReceiveBatchDto, ReceiveDestination } from './dto/receive-batch.dto';
 import { CreateWorkshopTransferDto } from './dto/create-transfer.dto';
 import {
+  HoldStatus,
   OrderStepStatus,
   OrderStepType,
   Prisma,
@@ -16,6 +17,7 @@ import { findUnmetDependencies } from '../orders/order-step-rules';
 import { CreateWorkshopDto } from './dto/create-workshop.dto';
 import { CreateBatchDto } from './dto/create-batch.dto';
 import { CreateWorkshopPaymentDto } from './dto/create-payment.dto';
+import { CreateWorkshopCheckItemDto } from './dto/create-check-item.dto';
 import {
   WorkshopSection,
   WorkshopTransferTarget,
@@ -399,11 +401,7 @@ export class WorkshopsService {
       if (!workshop) throw new NotFoundException('Workshop not found');
 
       const section = dto.section ?? WorkshopSection.SEWING;
-      let stats = await this.getLineSectionStats(
-        tx,
-        dto.orderLineId,
-        section,
-      );
+      let stats = await this.getLineSectionStats(tx, dto.orderLineId, section);
 
       if (
         dto.sentQty > stats.availableToSend &&
@@ -420,11 +418,7 @@ export class WorkshopsService {
           },
         });
         await syncStepCompletion(tx, orderId, 'CUTTING');
-        stats = await this.getLineSectionStats(
-          tx,
-          dto.orderLineId,
-          section,
-        );
+        stats = await this.getLineSectionStats(tx, dto.orderLineId, section);
       }
 
       if (dto.sentQty > stats.availableToSend) {
@@ -468,13 +462,131 @@ export class WorkshopsService {
     });
   }
 
+  async addLineCheckItem(
+    orderId: string,
+    dto: CreateWorkshopCheckItemDto,
+    userId: string,
+  ) {
+    const cleanName = dto.name.trim();
+    if (!cleanName) {
+      throw new BadRequestException('يرجى إدخال اسم بند الفحص');
+    }
+
+    const order = await this.prisma.order.findFirst({
+      where: { id: orderId, deletedAt: null },
+      include: { lines: { select: { id: true } } },
+    });
+    if (!order) throw new NotFoundException('الطلب غير موجود');
+
+    if (dto.applyToAllLines) {
+      if (order.lines.length === 0) {
+        throw new BadRequestException(
+          'لا توجد ألوان ومقاسات مسجّلة في الطلب بعد',
+        );
+      }
+
+      const existing = await this.prisma.orderLineCheckItem.findMany({
+        where: { orderLineId: { in: order.lines.map((line) => line.id) } },
+        select: { orderLineId: true, name: true, sortOrder: true },
+      });
+
+      const maxOrderByLine = new Map<string, number>();
+      const existingNamesByLine = new Map<string, Set<string>>();
+      for (const item of existing) {
+        maxOrderByLine.set(
+          item.orderLineId,
+          Math.max(maxOrderByLine.get(item.orderLineId) ?? 0, item.sortOrder),
+        );
+        const names = existingNamesByLine.get(item.orderLineId) ?? new Set();
+        names.add(item.name.trim().toLowerCase());
+        existingNamesByLine.set(item.orderLineId, names);
+      }
+
+      const normalizedName = cleanName.toLowerCase();
+      const toCreate = order.lines
+        .filter(
+          (line) => !existingNamesByLine.get(line.id)?.has(normalizedName),
+        )
+        .map((line) => ({
+          orderLineId: line.id,
+          name: cleanName,
+          sortOrder: (maxOrderByLine.get(line.id) ?? 0) + 1,
+          createdById: userId,
+        }));
+
+      if (toCreate.length === 0) {
+        throw new BadRequestException(
+          'هذا البند مضاف بالفعل لكل الألوان والمقاسات',
+        );
+      }
+
+      await this.prisma.orderLineCheckItem.createMany({
+        data: toCreate,
+        skipDuplicates: true,
+      });
+
+      return { createdCount: toCreate.length };
+    }
+
+    if (!dto.orderLineId) {
+      throw new BadRequestException('يرجى اختيار اللون والمقاس');
+    }
+
+    const line = order.lines.find((item) => item.id === dto.orderLineId);
+    if (!line) throw new NotFoundException('اللون والمقاس غير موجود في الطلب');
+
+    const existingForLine = await this.prisma.orderLineCheckItem.findMany({
+      where: { orderLineId: line.id },
+      select: { name: true, sortOrder: true },
+    });
+    if (
+      existingForLine.some(
+        (item) => item.name.trim().toLowerCase() === cleanName.toLowerCase(),
+      )
+    ) {
+      throw new BadRequestException(
+        'بند الفحص هذا مضاف بالفعل لهذا اللون والمقاس',
+      );
+    }
+
+    const nextSort =
+      existingForLine.reduce((max, item) => Math.max(max, item.sortOrder), 0) +
+      1;
+
+    return this.prisma.orderLineCheckItem.create({
+      data: {
+        orderLineId: line.id,
+        name: cleanName,
+        sortOrder: nextSort,
+        createdById: userId,
+      },
+      select: { id: true, orderLineId: true, name: true, sortOrder: true },
+    });
+  }
+
+  async deleteLineCheckItem(itemId: string) {
+    const existing = await this.prisma.orderLineCheckItem.findUnique({
+      where: { id: itemId },
+      select: { id: true },
+    });
+    if (!existing) throw new NotFoundException('بند الفحص غير موجود');
+
+    await this.prisma.orderLineCheckItem.delete({ where: { id: itemId } });
+    return { deleted: true };
+  }
+
   async listOrderBatches(orderId: string) {
     const batches = await this.prisma.workshopBatch.findMany({
       where: { orderId },
       include: {
         workshop: { select: { id: true, name: true } },
         orderLine: { select: { id: true, color: true, size: true } },
-        receipts: { orderBy: { createdAt: 'desc' } },
+        receipts: {
+          orderBy: { createdAt: 'desc' },
+          include: {
+            checkResults: { orderBy: { createdAt: 'asc' } },
+          },
+        },
       },
       orderBy: { createdAt: 'desc' },
     });
@@ -497,7 +609,10 @@ export class WorkshopsService {
     return this.prisma.$transaction(async (tx) => {
       const batch = await tx.workshopBatch.findUnique({
         where: { id: batchId },
-        include: { receipts: true },
+        include: {
+          receipts: true,
+          workshop: { select: { name: true } },
+        },
       });
       if (!batch) throw new NotFoundException('Workshop batch not found');
 
@@ -513,16 +628,148 @@ export class WorkshopsService {
         );
       }
 
+      // Validate required SEWING checklist items for this OrderLine
+      const checksToPersist: Array<{
+        checkItemId: string;
+        itemName: string;
+        passedAll: boolean;
+        needsFixQty: number;
+        note: string | null;
+      }> = [];
+
+      if (batch.section === WorkshopSection.SEWING) {
+        const lineCheckItems = await tx.orderLineCheckItem.findMany({
+          where: { orderLineId: batch.orderLineId },
+          orderBy: [{ sortOrder: 'asc' }, { createdAt: 'asc' }],
+        });
+
+        if (lineCheckItems.length > 0) {
+          const submittedById = new Map(
+            (dto.checks ?? []).map((c) => [c.checkItemId, c]),
+          );
+
+          for (const ci of lineCheckItems) {
+            const sub = submittedById.get(ci.id);
+            if (!sub) {
+              throw new BadRequestException(
+                `يرجى فحص البند "${ci.name}" (تحديد سليم للكل أو إدخال عدد التصليح) قبل الحفظ`,
+              );
+            }
+
+            if (sub.passedAll) {
+              checksToPersist.push({
+                checkItemId: ci.id,
+                itemName: ci.name,
+                passedAll: true,
+                needsFixQty: 0,
+                note: sub.note?.trim() || null,
+              });
+            } else {
+              if (sub.needsFixQty < 1 || sub.needsFixQty > dto.quantity) {
+                throw new BadRequestException(
+                  `عدد القطع التي تحتاج تصليح للبند "${ci.name}" يجب أن يكون بين 1 و ${dto.quantity}`,
+                );
+              }
+              checksToPersist.push({
+                checkItemId: ci.id,
+                itemName: ci.name,
+                passedAll: false,
+                needsFixQty: sub.needsFixQty,
+                note: sub.note?.trim() || null,
+              });
+            }
+          }
+        }
+      }
+
+      // Deduct returned-for-fixing pieces from the received count (dto.quantity)
+      const fixItems = checksToPersist.filter((c) => c.needsFixQty > 0);
+      const maxFixQty = fixItems.reduce(
+        (max, f) => Math.max(max, f.needsFixQty),
+        0,
+      );
+      const sumFixQty = fixItems.reduce((sum, f) => sum + f.needsFixQty, 0);
+
+      let returnedForFixQty = 0;
+      if (fixItems.length > 0) {
+        const maxPossibleReturned = Math.min(dto.quantity, sumFixQty);
+        returnedForFixQty =
+          dto.returnedForFixQty !== undefined
+            ? dto.returnedForFixQty
+            : maxPossibleReturned;
+
+        if (
+          returnedForFixQty < maxFixQty ||
+          returnedForFixQty > maxPossibleReturned
+        ) {
+          throw new BadRequestException(
+            `عدد القطع المعادة للتصليح يجب أن يكون بين ${maxFixQty} و ${maxPossibleReturned}`,
+          );
+        }
+      }
+
+      const acceptedQty = dto.quantity - returnedForFixQty;
+
+      // Record only accepted (good) pieces on receipt.quantity so returned pieces stay in remainingQty
       const receipt = await tx.workshopBatchReceipt.create({
         data: {
           batchId,
-          quantity: dto.quantity,
+          quantity: acceptedQty,
           note: dto.note?.trim(),
           createdById: userId,
+          ...(checksToPersist.length > 0
+            ? {
+                checkResults: {
+                  create: checksToPersist,
+                },
+              }
+            : {}),
+        },
+        include: {
+          checkResults: { orderBy: { createdAt: 'asc' } },
         },
       });
 
-      const chargeMinor = dto.quantity * batch.ratePerPieceMinor;
+      // Return defective items to WORKSHOP stage as open Holds with their fix notes
+      const createdHolds = [];
+      for (const fix of fixItems) {
+        const reasonParts = [
+          `فحص (${fix.itemName}) — ${batch.workshop.name}`,
+          fix.note,
+        ].filter(Boolean);
+
+        const hold = await tx.hold.create({
+          data: {
+            orderId: batch.orderId,
+            orderLineId: batch.orderLineId,
+            fromStage: OrderStepType.WORKSHOP,
+            stage: OrderStepType.WORKSHOP,
+            quantity: fix.needsFixQty,
+            reason: reasonParts.join(': '),
+            status: HoldStatus.OPEN,
+            createdById: userId,
+          },
+        });
+        createdHolds.push(hold);
+      }
+
+      if (createdHolds.length > 0) {
+        await tx.orderStep.updateMany({
+          where: {
+            orderId: batch.orderId,
+            type: OrderStepType.WORKSHOP,
+            status: OrderStepStatus.DONE,
+          },
+          data: {
+            status: OrderStepStatus.IN_PROGRESS,
+            doneAt: null,
+            version: { increment: 1 },
+          },
+        });
+      }
+
+      // Charge ledger only for accepted pieces (returned pieces are charged once fixed and received)
+      const chargeMinor = acceptedQty * batch.ratePerPieceMinor;
       let ledgerEntry = null;
       if (chargeMinor > 0) {
         ledgerEntry = await tx.workshopLedgerEntry.create({
@@ -533,7 +780,7 @@ export class WorkshopsService {
             batchId: batch.id,
             note:
               dto.note?.trim() ??
-              `Received ${dto.quantity} pcs @ ${batch.ratePerPieceMinor}`,
+              `Received ${acceptedQty} pcs @ ${batch.ratePerPieceMinor}`,
             createdById: userId,
           },
         });
@@ -544,10 +791,11 @@ export class WorkshopsService {
         ReturnType<typeof tx.workshopTransfer.create>
       > | null = null;
 
-      if (dest !== ReceiveDestination.READY) {
+      if (dest !== ReceiveDestination.READY && acceptedQty > 0) {
         if (dest === (batch.section as unknown as ReceiveDestination)) {
           throw new BadRequestException('لا يمكن التحويل إلى نفس القسم');
         }
+
         const defaultNote =
           dest === ReceiveDestination.BUTTONHOLES
             ? 'غير جاهز — يحتاج عراوي'
@@ -561,22 +809,29 @@ export class WorkshopsService {
             orderLineId: batch.orderLineId,
             fromSection: batch.section,
             toTarget: dest as unknown as WorkshopTransferTarget,
-            quantity: dto.quantity,
+            quantity: acceptedQty,
             note: dto.note?.trim() || defaultNote,
             createdById: userId,
           },
         });
 
-        if (dest === ReceiveDestination.NEXT_STEP) {
+        if (
+          dest === ReceiveDestination.NEXT_STEP &&
+          createdHolds.length === 0
+        ) {
           await syncStepCompletion(tx, batch.orderId, 'WORKSHOP');
         }
       }
 
-      const newReceived = alreadyReceived + dto.quantity;
+      const newReceived = alreadyReceived + acceptedQty;
       return {
         receipt,
         ledgerEntry,
         transfer,
+        createdHolds,
+        inspectedQty: dto.quantity,
+        acceptedQty,
+        returnedForFixQty,
         batchSummary: {
           batchId: batch.id,
           sentQty: batch.sentQty,
@@ -655,15 +910,34 @@ export class WorkshopsService {
     const order = await this.prisma.order.findFirst({
       where: { id: orderId, deletedAt: null },
       include: {
-        lines: { orderBy: [{ color: 'asc' }, { size: 'asc' }] },
+        lines: {
+          orderBy: [{ color: 'asc' }, { size: 'asc' }],
+          include: {
+            checkItems: {
+              orderBy: [{ sortOrder: 'asc' }, { createdAt: 'asc' }],
+              select: { id: true, name: true, sortOrder: true },
+            },
+          },
+        },
       },
     });
     if (!order) throw new NotFoundException('Order not found');
 
-    const [batches, transfers] = await Promise.all([
+    const [batches, transfers, openHolds] = await Promise.all([
       this.listOrderBatches(orderId),
       this.prisma.workshopTransfer.findMany({
         where: { orderId },
+        include: {
+          orderLine: { select: { id: true, color: true, size: true } },
+        },
+        orderBy: { createdAt: 'desc' },
+      }),
+      this.prisma.hold.findMany({
+        where: {
+          orderId,
+          stage: OrderStepType.WORKSHOP,
+          status: HoldStatus.OPEN,
+        },
         include: {
           orderLine: { select: { id: true, color: true, size: true } },
         },
@@ -694,6 +968,7 @@ export class WorkshopsService {
           color: l.color,
           size: l.size,
           orderedQty: l.orderedQty,
+          checkItems: l.checkItems,
           sewing,
           buttonholes,
           sentToNextStep: nextStepAgg._sum.quantity ?? 0,
@@ -701,7 +976,7 @@ export class WorkshopsService {
       }),
     );
 
-    return { orderId, lines, batches, transfers };
+    return { orderId, lines, batches, transfers, openHolds };
   }
 
   async recordPayment(

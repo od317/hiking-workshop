@@ -3,6 +3,7 @@ import {
   ActivityIndicator,
   Alert,
   Pressable,
+  StyleSheet,
   Text,
   TextInput,
   View,
@@ -11,11 +12,13 @@ import { Ionicons } from "@expo/vector-icons";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { CollapsibleCard } from "@/components/collapsible-card";
+import { confirmDialog } from "@/components/confirm-modal";
 import { SendBackAction } from "@/components/send-back-action";
 import { StepHeader } from "@/components/step-header";
 import {
   OrderDetail,
   Workshop,
+  WorkshopCheckItem,
   WorkshopSection,
   WorkshopSummary,
   WorkshopTransferTarget,
@@ -23,7 +26,7 @@ import {
 import { ApiError, apiFetch } from "@/lib/api-client";
 import { colorDot } from "@/lib/color-dot";
 import { styles as panelStyles } from "@/styles/step-panel.styles";
-import { colors } from "@/styles/theme";
+import { colors, fonts, radius, rtl } from "@/styles/theme";
 import { styles } from "@/styles/workshop-step.styles";
 
 type ReceiveDestination = "READY" | "SEWING" | "BUTTONHOLES" | "NEXT_STEP";
@@ -36,11 +39,23 @@ interface SendDraft {
   note: string;
 }
 
+interface ReceiveCheckDraft {
+  status: "UNSET" | "PASSED" | "NEEDS_FIX";
+  needsFixQty: string;
+  note: string;
+}
+
 const EMPTY_DRAFT: SendDraft = {
   workshopId: null,
   workshopInput: "",
   sentQty: "",
   ratePerPiece: "",
+  note: "",
+};
+
+const EMPTY_CHECK: ReceiveCheckDraft = {
+  status: "UNSET",
+  needsFixQty: "",
   note: "",
 };
 
@@ -67,6 +82,13 @@ export function WorkshopStepPanel({ order }: { order: OrderDetail }) {
   const [receiveQty, setReceiveQty] = useState("");
   const [receiveNote, setReceiveNote] = useState("");
   const [receiveDest, setReceiveDest] = useState<ReceiveDestination>("READY");
+  const [receiveChecks, setReceiveChecks] = useState<
+    Record<string, ReceiveCheckDraft>
+  >({});
+  const [returnedForFixOverride, setReturnedForFixOverride] = useState("");
+
+  // Check-items manager state (SEWING only — applies to whole model)
+  const [newCheckName, setNewCheckName] = useState("");
 
   const [transferQtyByLine, setTransferQtyByLine] = useState<
     Record<string, string>
@@ -108,6 +130,52 @@ export function WorkshopStepPanel({ order }: { order: OrderDetail }) {
       [key]: { ...(prev[key] ?? EMPTY_DRAFT), ...patch },
     }));
   };
+
+  const updateCheckDraft = (
+    checkItemId: string,
+    patch: Partial<ReceiveCheckDraft>,
+  ) => {
+    setReceiveChecks((prev) => ({
+      ...prev,
+      [checkItemId]: { ...(prev[checkItemId] ?? EMPTY_CHECK), ...patch },
+    }));
+  };
+
+  const addCheckItem = useMutation({
+    mutationFn: (name: string) =>
+      apiFetch(`/orders/${id}/workshop-check-items`, {
+        method: "POST",
+        body: { name, applyToAllLines: true },
+      }),
+    onSuccess: () => {
+      setNewCheckName("");
+      invalidate();
+    },
+    onError: (err) => {
+      Alert.alert(
+        "تعذر إضافة البند",
+        err instanceof ApiError ? err.message : "حدث خطأ",
+      );
+    },
+  });
+
+  const deleteCheckItem = useMutation({
+    mutationFn: (itemIds: string[]) =>
+      Promise.all(
+        itemIds.map((itemId) =>
+          apiFetch(`/workshop-check-items/${itemId}`, { method: "DELETE" }),
+        ),
+      ),
+    onSuccess: () => {
+      invalidate();
+    },
+    onError: (err) => {
+      Alert.alert(
+        "تعذر حذف البند",
+        err instanceof ApiError ? err.message : "حدث خطأ",
+      );
+    },
+  });
 
   const createWorkshop = useMutation({
     mutationFn: (vars: { lineId: string; name: string }) =>
@@ -171,6 +239,13 @@ export function WorkshopStepPanel({ order }: { order: OrderDetail }) {
       batchId: string;
       quantity: number;
       destination: ReceiveDestination;
+      returnedForFixQty?: number;
+      checks?: Array<{
+        checkItemId: string;
+        passedAll: boolean;
+        needsFixQty: number;
+        note?: string;
+      }>;
     }) =>
       apiFetch(`/workshop-batches/${vars.batchId}/receive`, {
         method: "POST",
@@ -178,6 +253,12 @@ export function WorkshopStepPanel({ order }: { order: OrderDetail }) {
           quantity: vars.quantity,
           destination: vars.destination,
           note: receiveNote.trim() || undefined,
+          ...(vars.returnedForFixQty !== undefined
+            ? { returnedForFixQty: vars.returnedForFixQty }
+            : {}),
+          ...(vars.checks && vars.checks.length > 0
+            ? { checks: vars.checks }
+            : {}),
         },
       }),
     onSuccess: () => {
@@ -185,6 +266,8 @@ export function WorkshopStepPanel({ order }: { order: OrderDetail }) {
       setReceiveQty("");
       setReceiveNote("");
       setReceiveDest("READY");
+      setReceiveChecks({});
+      setReturnedForFixOverride("");
       invalidate();
     },
     onError: (err) => {
@@ -268,6 +351,30 @@ export function WorkshopStepPanel({ order }: { order: OrderDetail }) {
     return Math.max(st.availableToSend, remainingOrdered);
   };
 
+  const checkItemsByLineId = new Map<string, WorkshopCheckItem[]>(
+    summary.lines.map((l) => [l.id, l.checkItems ?? []]),
+  );
+
+  const uniqueModelChecks = Array.from(
+    summary.lines
+      .reduce((map, line) => {
+        for (const ci of line.checkItems ?? []) {
+          const clean = ci.name.trim();
+          const key = clean.toLowerCase();
+          const existing = map.get(key);
+          if (existing) {
+            existing.ids.push(ci.id);
+          } else {
+            map.set(key, { name: clean, ids: [ci.id] });
+          }
+        }
+        return map;
+      }, new Map<string, { name: string; ids: string[] }>())
+      .values(),
+  );
+  const totalCheckItemsCount = uniqueModelChecks.length;
+  const openHolds = summary.openHolds ?? [];
+
   const sewingActiveCount = summary.lines.reduce(
     (s, l) =>
       s + l.sewing.availableToSend + l.sewing.atWorkshop + l.sewing.ready,
@@ -298,6 +405,22 @@ export function WorkshopStepPanel({ order }: { order: OrderDetail }) {
   );
   const sendableLines = summary.lines.filter((l) => maxSendableOf(l) > 0);
   const readyLines = summary.lines.filter((l) => getStats(l).ready > 0);
+
+  const handleConfirmDeleteCheckItem = (item: {
+    name: string;
+    ids: string[];
+  }) => {
+    void confirmDialog({
+      title: "حذف بند الفحص",
+      message: `هل تريد حذف بند "${item.name}" من كامل الموديل؟`,
+      confirmText: "حذف",
+      cancelText: "تراجع",
+      tone: "danger",
+      onConfirm: async () => {
+        await deleteCheckItem.mutateAsync(item.ids).catch(() => {});
+      },
+    });
+  };
 
   return (
     <View style={panelStyles.panel}>
@@ -331,6 +454,8 @@ export function WorkshopStepPanel({ order }: { order: OrderDetail }) {
               onPress={() => {
                 setSection(tab.key);
                 setReceivingBatchId(null);
+                setReceiveChecks({});
+                setReturnedForFixOverride("");
               }}
             >
               <Text style={[styles.chipText, active && styles.chipTextActive]}>
@@ -362,6 +487,102 @@ export function WorkshopStepPanel({ order }: { order: OrderDetail }) {
           </View>
         </View>
       </View>
+
+      {/* OPEN FIX HOLDS RETURNED FROM INSPECTION (SEWING ONLY) */}
+      {isSewing && openHolds.length > 0 ? (
+        <View style={checkStyles.holdsBox}>
+          <View style={checkStyles.holdsHeader}>
+            <Ionicons
+              name="warning-outline"
+              size={16}
+              color={colors.dangerText}
+            />
+            <Text style={checkStyles.holdsTitle}>
+              ملاحظات تصليح معلّقة ({openHolds.length})
+            </Text>
+          </View>
+          {openHolds.map((h) => (
+            <Text key={h.id} style={checkStyles.holdItemText}>
+              • {h.orderLine.color} - مقاس {h.orderLine.size} ({h.quantity}{" "}
+              قطعة): {h.reason}
+            </Text>
+          ))}
+        </View>
+      ) : null}
+
+      {/* CHECK ITEMS MANAGER (SEWING ONLY) */}
+      {isSewing && summary.lines.length > 0 ? (
+        <CollapsibleCard
+          title="بنود فحص الاستلام (خياطة وتجميع)"
+          subtitle={
+            totalCheckItemsCount > 0
+              ? `${totalCheckItemsCount} بند مطبّق على كامل الموديل`
+              : "أضف بنود الفحص مثل الجيبة أو الياقة لفحصها عند الاستلام"
+          }
+          badge={
+            <View style={styles.availPill}>
+              <Text style={styles.availPillText}>
+                {totalCheckItemsCount} بنود
+              </Text>
+            </View>
+          }
+        >
+          <View style={styles.workshopRow}>
+            <TextInput
+              style={[styles.inputSoft, { flex: 1 }]}
+              placeholder="مثال: جيبة، ياقة، سحاب..."
+              placeholderTextColor={colors.textMuted}
+              value={newCheckName}
+              onChangeText={setNewCheckName}
+              textAlign="right"
+            />
+            <Pressable
+              style={[
+                styles.addWorkshopBtn,
+                (!newCheckName.trim() || addCheckItem.isPending) && {
+                  opacity: 0.5,
+                },
+              ]}
+              disabled={!newCheckName.trim() || addCheckItem.isPending}
+              onPress={() => {
+                const clean = newCheckName.trim();
+                if (!clean) return;
+                addCheckItem.mutate(clean);
+              }}
+            >
+              <Text style={styles.addWorkshopBtnText}>
+                {addCheckItem.isPending ? "جاري..." : "إضافة"}
+              </Text>
+            </Pressable>
+          </View>
+
+          {uniqueModelChecks.length > 0 ? (
+            <View style={checkStyles.itemsListWrap}>
+              <View style={styles.chipWrap}>
+                {uniqueModelChecks.map((ci) => (
+                  <View
+                    key={ci.name.toLowerCase()}
+                    style={checkStyles.itemChip}
+                  >
+                    <Text style={checkStyles.itemChipText}>{ci.name}</Text>
+                    <Pressable
+                      hitSlop={6}
+                      disabled={deleteCheckItem.isPending}
+                      onPress={() => handleConfirmDeleteCheckItem(ci)}
+                    >
+                      <Ionicons
+                        name="close-circle"
+                        size={15}
+                        color={colors.dangerText}
+                      />
+                    </Pressable>
+                  </View>
+                ))}
+              </View>
+            </View>
+          ) : null}
+        </CollapsibleCard>
+      ) : null}
 
       {/* READY PIECES: MOVE TO OTHER SECTION OR SEND TO NEXT STEP */}
       {readyLines.length > 0 ? (
@@ -688,7 +909,7 @@ export function WorkshopStepPanel({ order }: { order: OrderDetail }) {
         })
       )}
 
-      {/* SENT BATCHES IN THIS SECTION + RECEIVE WITH DESTINATION */}
+      {/* SENT BATCHES IN THIS SECTION + RECEIVE WITH INSPECTION CHECKLIST */}
       {sectionBatches.length > 0 ? (
         <Text style={styles.sectionTitle}>
           دفعات {sectionLabel} ({sectionBatches.length})
@@ -699,9 +920,62 @@ export function WorkshopStepPanel({ order }: { order: OrderDetail }) {
         const isReceiving = receivingBatchId === b.id;
         const done = b.remainingQty === 0;
         const st = colors.status.inProgress;
+        const recQtyNum = Number(receiveQty) || 0;
+        const lineChecks = isSewing
+          ? (checkItemsByLineId.get(b.orderLineId) ?? [])
+          : [];
+
+        const checksValid =
+          !isSewing ||
+          lineChecks.length === 0 ||
+          lineChecks.every((ci) => {
+            const entry = receiveChecks[ci.id] ?? EMPTY_CHECK;
+            if (entry.status === "PASSED") return true;
+            if (entry.status === "NEEDS_FIX") {
+              const fixNum = Number(entry.needsFixQty) || 0;
+              return fixNum >= 1 && fixNum <= recQtyNum;
+            }
+            return false;
+          });
+
+        const fixEntries = isSewing
+          ? lineChecks
+              .map((ci) => {
+                const entry = receiveChecks[ci.id];
+                const qty =
+                  entry?.status === "NEEDS_FIX"
+                    ? Number(entry.needsFixQty) || 0
+                    : 0;
+                return { id: ci.id, qty };
+              })
+              .filter((e) => e.qty > 0)
+          : [];
+
+        const maxFixQty = fixEntries.reduce((m, e) => Math.max(m, e.qty), 0);
+        const sumFixQty = fixEntries.reduce((s, e) => s + e.qty, 0);
+        const maxPossibleReturned = Math.min(recQtyNum, sumFixQty);
+
+        const hasAnyFixes = fixEntries.length > 0;
+        const hasMultipleFixItems = fixEntries.length > 1;
+
+        const computedReturnedQty = !hasAnyFixes
+          ? 0
+          : hasMultipleFixItems && returnedForFixOverride !== ""
+            ? Number(returnedForFixOverride) || 0
+            : maxPossibleReturned;
+
+        const returnedOverrideValid =
+          !hasAnyFixes ||
+          (computedReturnedQty >= maxFixQty &&
+            computedReturnedQty <= maxPossibleReturned);
+
+        const acceptedQty = Math.max(0, recQtyNum - computedReturnedQty);
+
         const canReceive =
-          Number(receiveQty) > 0 &&
-          Number(receiveQty) <= b.remainingQty &&
+          recQtyNum > 0 &&
+          recQtyNum <= b.remainingQty &&
+          checksValid &&
+          returnedOverrideValid &&
           !receiveBatch.isPending;
 
         const destOptions: Array<{
@@ -782,6 +1056,8 @@ export function WorkshopStepPanel({ order }: { order: OrderDetail }) {
                     setReceiveQty("");
                     setReceiveNote("");
                     setReceiveDest("READY");
+                    setReceiveChecks({});
+                    setReturnedForFixOverride("");
                     setReceivingBatchId(isReceiving ? null : b.id);
                   }}
                 >
@@ -804,11 +1080,184 @@ export function WorkshopStepPanel({ order }: { order: OrderDetail }) {
                         placeholder={`حتى ${b.remainingQty}`}
                         placeholderTextColor={colors.textMuted}
                         value={receiveQty}
-                        onChangeText={(v) => setReceiveQty(digitsOnly(v))}
+                        onChangeText={(v) => {
+                          setReceiveQty(digitsOnly(v));
+                          setReturnedForFixOverride("");
+                        }}
                         keyboardType="number-pad"
                         textAlign="center"
                       />
                     </View>
+
+                    {/* REQUIRED INSPECTION CHECKLIST (SEWING ONLY) */}
+                    {isSewing && lineChecks.length > 0 ? (
+                      <View style={checkStyles.checklistBox}>
+                        <Text style={checkStyles.checklistTitle}>
+                          فحص البنود قبل الحفظ (مطلوب)
+                        </Text>
+
+                        {lineChecks.map((ci) => {
+                          const entry = receiveChecks[ci.id] ?? EMPTY_CHECK;
+                          const isPassed = entry.status === "PASSED";
+                          const fixNum = Number(entry.needsFixQty) || 0;
+                          const fixExceeds =
+                            entry.status === "NEEDS_FIX" &&
+                            recQtyNum > 0 &&
+                            fixNum > recQtyNum;
+
+                          return (
+                            <View key={ci.id} style={checkStyles.checkRowCard}>
+                              <View style={checkStyles.checkRowTop}>
+                                {/* Pass-all checkbox */}
+                                <Pressable
+                                  style={checkStyles.checkboxWrap}
+                                  onPress={() => {
+                                    if (isPassed) {
+                                      updateCheckDraft(ci.id, {
+                                        status: "UNSET",
+                                        needsFixQty: "",
+                                      });
+                                    } else {
+                                      updateCheckDraft(ci.id, {
+                                        status: "PASSED",
+                                        needsFixQty: "",
+                                        note: "",
+                                      });
+                                    }
+                                  }}
+                                >
+                                  <View
+                                    style={[
+                                      checkStyles.checkbox,
+                                      isPassed && checkStyles.checkboxChecked,
+                                    ]}
+                                  >
+                                    {isPassed ? (
+                                      <Ionicons
+                                        name="checkmark"
+                                        size={14}
+                                        color="#FFFFFF"
+                                      />
+                                    ) : null}
+                                  </View>
+                                  <View style={{ flexShrink: 1 }}>
+                                    <Text style={checkStyles.checkItemName}>
+                                      {ci.name}
+                                    </Text>
+                                    <Text style={checkStyles.checkItemHint}>
+                                      {isPassed
+                                        ? recQtyNum > 0
+                                          ? `سليم لكل القطع (${recQtyNum})`
+                                          : "سليم للكل"
+                                        : "حدّد إذا كان سليماً للكل"}
+                                    </Text>
+                                  </View>
+                                </Pressable>
+
+                                {/* Needs-fix quantity input */}
+                                <View style={checkStyles.fixInputCol}>
+                                  <Text style={checkStyles.fixInputLabel}>
+                                    عدد التصليح
+                                  </Text>
+                                  <TextInput
+                                    style={[
+                                      checkStyles.fixInput,
+                                      fixExceeds && checkStyles.fixInputError,
+                                    ]}
+                                    placeholder="0"
+                                    placeholderTextColor={colors.textMuted}
+                                    keyboardType="number-pad"
+                                    textAlign="center"
+                                    value={entry.needsFixQty}
+                                    onChangeText={(raw) => {
+                                      const clean = digitsOnly(raw);
+                                      const n = Number(clean) || 0;
+                                      if (n > 0) {
+                                        updateCheckDraft(ci.id, {
+                                          status: "NEEDS_FIX",
+                                          needsFixQty: clean,
+                                        });
+                                      } else {
+                                        updateCheckDraft(ci.id, {
+                                          status: "UNSET",
+                                          needsFixQty: "",
+                                          note: "",
+                                        });
+                                      }
+                                    }}
+                                  />
+                                </View>
+                              </View>
+
+                              {fixExceeds ? (
+                                <Text style={checkStyles.errorHint}>
+                                  عدد التصليح أكبر من العدد المستلم ({recQtyNum}
+                                  )
+                                </Text>
+                              ) : null}
+
+                              {entry.status === "NEEDS_FIX" ? (
+                                <TextInput
+                                  style={checkStyles.fixNoteInput}
+                                  placeholder={`ملاحظة تصليح ${ci.name} (اختياري)...`}
+                                  placeholderTextColor={colors.textMuted}
+                                  value={entry.note}
+                                  onChangeText={(txt) =>
+                                    updateCheckDraft(ci.id, { note: txt })
+                                  }
+                                  textAlign="right"
+                                />
+                              ) : null}
+                            </View>
+                          );
+                        })}
+
+                        {recQtyNum > 0 && !checksValid ? (
+                          <Text style={checkStyles.errorHint}>
+                            يرجى تحديد "سليم للكل" أو إدخال عدد تصليح صحيح لكل
+                            بند قبل الحفظ
+                          </Text>
+                        ) : null}
+
+                        {hasAnyFixes && recQtyNum > 0 ? (
+                          <View style={{ gap: 6 }}>
+                            {hasMultipleFixItems ? (
+                              <View style={checkStyles.checkRowTop}>
+                                <Text style={checkStyles.checkItemHint}>
+                                  إجمالي القطع المعادة (بين {maxFixQty} و{" "}
+                                  {maxPossibleReturned}):
+                                </Text>
+                                <TextInput
+                                  style={[
+                                    checkStyles.fixInput,
+                                    !returnedOverrideValid &&
+                                      checkStyles.fixInputError,
+                                  ]}
+                                  placeholder={String(maxPossibleReturned)}
+                                  placeholderTextColor={colors.textMuted}
+                                  keyboardType="number-pad"
+                                  textAlign="center"
+                                  value={
+                                    returnedForFixOverride !== ""
+                                      ? returnedForFixOverride
+                                      : String(maxPossibleReturned)
+                                  }
+                                  onChangeText={(raw) =>
+                                    setReturnedForFixOverride(digitsOnly(raw))
+                                  }
+                                />
+                              </View>
+                            ) : null}
+
+                            <Text style={checkStyles.fixInfoHint}>
+                              من أصل {recQtyNum} قطعة: سيتم استلام {acceptedQty}{" "}
+                              قطعة سليمة وإعادة {computedReturnedQty} قطعة
+                              للتصليح (تبقى عند المشغل حتى تعديلها واستلامها).
+                            </Text>
+                          </View>
+                        ) : null}
+                      </View>
+                    ) : null}
 
                     <Text style={styles.label}>حالة القطع المستلمة:</Text>
                     <View style={styles.chipWrap}>
@@ -850,13 +1299,34 @@ export function WorkshopStepPanel({ order }: { order: OrderDetail }) {
                           !canReceive && { opacity: 0.5 },
                         ]}
                         disabled={!canReceive}
-                        onPress={() =>
+                        onPress={() => {
+                          const checksPayload =
+                            isSewing && lineChecks.length > 0
+                              ? lineChecks.map((ci) => {
+                                  const entry =
+                                    receiveChecks[ci.id] ?? EMPTY_CHECK;
+                                  const passedAll = entry.status === "PASSED";
+                                  return {
+                                    checkItemId: ci.id,
+                                    passedAll,
+                                    needsFixQty: passedAll
+                                      ? 0
+                                      : Number(entry.needsFixQty) || 0,
+                                    note: entry.note.trim() || undefined,
+                                  };
+                                })
+                              : undefined;
+
                           receiveBatch.mutate({
                             batchId: b.id,
-                            quantity: Number(receiveQty),
+                            quantity: recQtyNum,
                             destination: receiveDest,
-                          })
-                        }
+                            returnedForFixQty: hasAnyFixes
+                              ? computedReturnedQty
+                              : undefined,
+                            checks: checksPayload,
+                          });
+                        }}
                       >
                         <Ionicons
                           name="checkmark"
@@ -881,11 +1351,45 @@ export function WorkshopStepPanel({ order }: { order: OrderDetail }) {
                 {b.receipts.map((r) => (
                   <View key={r.id} style={styles.receiptRow}>
                     <View style={styles.receiptTop}>
-                      <Text style={styles.receiptQty}>{r.quantity} قطعة</Text>
+                      <Text style={styles.receiptQty}>
+                        {r.quantity > 0
+                          ? `${r.quantity} قطعة سليمة`
+                          : "0 قطعة سليمة (مُعاد للتصليح)"}
+                      </Text>
                       <Text style={styles.meta}>{fmtDate(r.createdAt)}</Text>
                     </View>
                     {r.note ? (
                       <Text style={styles.receiptNote}>{r.note}</Text>
+                    ) : null}
+                    {r.checkResults && r.checkResults.length > 0 ? (
+                      <View style={checkStyles.resultBadgesRow}>
+                        {r.checkResults.map((cr) => (
+                          <View
+                            key={cr.id}
+                            style={[
+                              checkStyles.resultBadge,
+                              cr.passedAll
+                                ? checkStyles.resultBadgeOk
+                                : checkStyles.resultBadgeFix,
+                            ]}
+                          >
+                            <Text
+                              style={[
+                                checkStyles.resultBadgeText,
+                                cr.passedAll
+                                  ? checkStyles.resultBadgeTextOk
+                                  : checkStyles.resultBadgeTextFix,
+                              ]}
+                            >
+                              {cr.passedAll
+                                ? `✓ ${cr.itemName}`
+                                : `⚠ ${cr.itemName}: ${cr.needsFixQty} تصليح${
+                                    cr.note ? ` (${cr.note})` : ""
+                                  }`}
+                            </Text>
+                          </View>
+                        ))}
+                      </View>
                     ) : null}
                   </View>
                 ))}
@@ -897,3 +1401,197 @@ export function WorkshopStepPanel({ order }: { order: OrderDetail }) {
     </View>
   );
 }
+
+const checkStyles = StyleSheet.create({
+  holdsBox: {
+    backgroundColor: colors.dangerBg,
+    borderWidth: 1,
+    borderColor: colors.dangerBorder,
+    borderRadius: radius.md,
+    padding: 10,
+    gap: 4,
+  },
+  holdsHeader: {
+    flexDirection: rtl.row,
+    alignItems: "center",
+    gap: 6,
+  },
+  holdsTitle: {
+    fontFamily: fonts.bold,
+    fontSize: 13,
+    color: colors.dangerText,
+    writingDirection: "rtl",
+  },
+  holdItemText: {
+    fontFamily: fonts.regular,
+    fontSize: 12.5,
+    color: colors.textBody,
+    writingDirection: "rtl",
+  },
+
+  itemsListWrap: {
+    paddingTop: 8,
+    borderTopWidth: 1,
+    borderTopColor: colors.border,
+  },
+  itemChip: {
+    flexDirection: rtl.row,
+    alignItems: "center",
+    gap: 6,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: radius.pill,
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.borderStrong,
+  },
+  itemChipText: {
+    fontFamily: fonts.medium,
+    fontSize: 12.5,
+    color: colors.textPrimary,
+  },
+
+  checklistBox: {
+    backgroundColor: "#F7F9FC",
+    borderWidth: 1,
+    borderColor: colors.borderStrong,
+    borderRadius: radius.md,
+    padding: 10,
+    gap: 8,
+  },
+  checklistTitle: {
+    fontFamily: fonts.bold,
+    fontSize: 13,
+    color: colors.primary,
+    writingDirection: "rtl",
+  },
+  checkRowCard: {
+    backgroundColor: "#FFFFFF",
+    borderWidth: 1,
+    borderColor: colors.border,
+    borderRadius: radius.sm,
+    padding: 8,
+    gap: 6,
+  },
+  checkRowTop: {
+    flexDirection: rtl.row,
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 10,
+  },
+  checkboxWrap: {
+    flex: 1,
+    flexDirection: rtl.row,
+    alignItems: "center",
+    gap: 8,
+  },
+  checkbox: {
+    width: 22,
+    height: 22,
+    borderRadius: 6,
+    borderWidth: 1.5,
+    borderColor: colors.borderStrong,
+    backgroundColor: "#FFFFFF",
+    alignItems: "center",
+    justifyContent: "center",
+    flexShrink: 0,
+  },
+  checkboxChecked: {
+    backgroundColor: colors.ok,
+    borderColor: colors.ok,
+  },
+  checkItemName: {
+    fontFamily: fonts.bold,
+    fontSize: 13.5,
+    color: colors.textPrimary,
+    writingDirection: "rtl",
+  },
+  checkItemHint: {
+    fontFamily: fonts.regular,
+    fontSize: 11.5,
+    color: colors.textMuted,
+    writingDirection: "rtl",
+  },
+  fixInputCol: {
+    alignItems: "center",
+    gap: 2,
+    flexShrink: 0,
+  },
+  fixInputLabel: {
+    fontFamily: fonts.medium,
+    fontSize: 11,
+    color: colors.textSecondary,
+  },
+  fixInput: {
+    width: 64,
+    height: 34,
+    borderRadius: 8,
+    backgroundColor: colors.softSurface,
+    borderWidth: 1,
+    borderColor: colors.borderStrong,
+    fontFamily: fonts.bold,
+    fontSize: 13.5,
+    color: colors.textPrimary,
+    paddingHorizontal: 6,
+  },
+  fixInputError: {
+    borderColor: colors.dangerBorder,
+    backgroundColor: colors.dangerBg,
+  },
+  fixNoteInput: {
+    height: 36,
+    borderRadius: 8,
+    backgroundColor: colors.softSurface,
+    borderWidth: 1,
+    borderColor: colors.borderStrong,
+    paddingHorizontal: 10,
+    fontFamily: fonts.regular,
+    fontSize: 12.5,
+    color: colors.textBody,
+    writingDirection: "rtl",
+  },
+  errorHint: {
+    fontFamily: fonts.medium,
+    fontSize: 11.5,
+    color: colors.dangerText,
+    writingDirection: "rtl",
+  },
+  fixInfoHint: {
+    fontFamily: fonts.medium,
+    fontSize: 11.5,
+    color: colors.warning.title,
+    backgroundColor: colors.warning.bg,
+    borderRadius: 6,
+    paddingHorizontal: 8,
+    paddingVertical: 5,
+    writingDirection: "rtl",
+  },
+
+  resultBadgesRow: {
+    flexDirection: rtl.row,
+    flexWrap: "wrap",
+    gap: 5,
+    marginTop: 4,
+  },
+  resultBadge: {
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+    borderRadius: radius.pill,
+  },
+  resultBadgeOk: {
+    backgroundColor: colors.status.completed.bg,
+  },
+  resultBadgeFix: {
+    backgroundColor: colors.dangerBg,
+  },
+  resultBadgeText: {
+    fontFamily: fonts.bold,
+    fontSize: 11,
+  },
+  resultBadgeTextOk: {
+    color: colors.status.completed.text,
+  },
+  resultBadgeTextFix: {
+    color: colors.dangerText,
+  },
+});
