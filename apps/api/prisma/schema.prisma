@@ -246,6 +246,9 @@ model Pattern {
   stepDate          DateTime?
   spreadingLocation String?
   spreadingDate     DateTime?
+  length            Decimal?            @db.Decimal(10, 2)
+  width             Decimal?            @db.Decimal(10, 2)
+  size              String?
   note              String?
   attachments       PatternAttachment[]
   createdById       String              @db.Uuid
@@ -257,6 +260,7 @@ model Pattern {
 
   @@unique([orderId, versionNum])
 }
+
 
 model PatternAttachment {
   patternId    String     @db.Uuid

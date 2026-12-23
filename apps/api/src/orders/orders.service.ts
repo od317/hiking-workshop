@@ -868,9 +868,7 @@ export class OrdersService {
         ).length;
 
         const colors = [
-          ...new Set(
-            base.lines.map((l) => l.color.trim()).filter(Boolean),
-          ),
+          ...new Set(base.lines.map((l) => l.color.trim()).filter(Boolean)),
         ];
 
         const sumPieces = (list: typeof family) =>
@@ -1130,6 +1128,9 @@ export class OrdersService {
           stepDate: p.stepDate,
           spreadingLocation: p.spreadingLocation,
           spreadingDate: p.spreadingDate,
+          length: p.length != null ? Number(p.length) : null,
+          width: p.width != null ? Number(p.width) : null,
+          size: p.size,
           note: p.note,
           attachmentCount: p.attachments.length,
         })),
@@ -1163,8 +1164,7 @@ export class OrdersService {
               color: b.color,
               size: b.size,
               quantity: Number(b.quantity),
-              qtyPerPiece:
-                b.qtyPerPiece != null ? Number(b.qtyPerPiece) : null,
+              qtyPerPiece: b.qtyPerPiece != null ? Number(b.qtyPerPiece) : null,
               clothColors: b.clothColors?.length
                 ? b.clothColors
                 : b.clothColor
@@ -1176,13 +1176,12 @@ export class OrdersService {
       };
     };
 
-    const baseRaw = familyOrders.find((o) => o.id === rootId) ?? familyOrders[0];
+    const baseRaw =
+      familyOrders.find((o) => o.id === rootId) ?? familyOrders[0];
     const repeatsRaw = familyOrders.filter((o) => o.id !== baseRaw.id);
 
     const baseModel = formatRun(baseRaw, null);
-    const repeats = repeatsRaw
-      .map((r, idx) => formatRun(r, idx + 1))
-      .reverse();
+    const repeats = repeatsRaw.map((r, idx) => formatRun(r, idx + 1)).reverse();
 
     const allRuns = [baseModel, ...repeats];
     const customerMap = new Map<string, { id: string; name: string }>();

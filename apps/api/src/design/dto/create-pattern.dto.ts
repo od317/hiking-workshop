@@ -1,12 +1,23 @@
-import { Type } from 'class-transformer';
+import { Transform, Type } from 'class-transformer';
 import {
   IsArray,
   IsDateString,
+  IsNumber,
   IsOptional,
   IsString,
   IsUUID,
+  Min,
   ValidateNested,
 } from 'class-validator';
+
+export function toOptionalNumber(value: unknown): unknown {
+  if (value === undefined || value === null) return value;
+  if (typeof value === 'string') {
+    const trimmed = value.trim();
+    return trimmed === '' ? null : Number(trimmed);
+  }
+  return value;
+}
 
 export class PatternFileInputDto {
   @IsUUID('4')
@@ -52,4 +63,20 @@ export class CreatePatternDto {
   @ValidateNested({ each: true })
   @Type(() => PatternFileInputDto)
   files?: PatternFileInputDto[];
+
+  @IsOptional()
+  @Transform(({ value }) => toOptionalNumber(value))
+  @IsNumber({ maxDecimalPlaces: 2 })
+  @Min(0)
+  length?: number | null;
+
+  @IsOptional()
+  @Transform(({ value }) => toOptionalNumber(value))
+  @IsNumber({ maxDecimalPlaces: 2 })
+  @Min(0)
+  width?: number | null;
+
+  @IsOptional()
+  @IsString()
+  size?: string | null;
 }

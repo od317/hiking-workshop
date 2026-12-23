@@ -81,6 +81,7 @@ interface PatternPhotoMeta {
   spreadingLocation: string | null;
   length: string | null;
   width: string | null;
+  size: string | null;
   extraNote: string | null;
 }
 
@@ -98,6 +99,12 @@ function esc(value: unknown): string {
 function fmtNum(v: unknown): string {
   const n = Number(v);
   return Number.isFinite(n) ? String(n) : '0';
+}
+
+function fmtOptNum(v: unknown): string | null {
+  if (v === null || v === undefined || v === '') return null;
+  const n = Number(v);
+  return Number.isFinite(n) ? String(n) : String(v).trim() || null;
 }
 
 function isMeterUnit(unit?: string | null): boolean {
@@ -165,6 +172,7 @@ function extractPatternAttachmentMeta(
       spreadingLocation: fallbackLoc,
       length: null,
       width: null,
+      size: null,
       extraNote: null,
     };
   }
@@ -177,6 +185,7 @@ function extractPatternAttachmentMeta(
       const lenVal =
         parsed.length ?? parsed.height ?? parsed['الطول'] ?? parsed['طول'];
       const widVal = parsed.width ?? parsed['العرض'] ?? parsed['عرض'];
+      const sizeVal = parsed.size ?? parsed['القياس'] ?? parsed['قياس'];
       const noteVal = parsed.note ?? parsed['ملاحظة'];
 
       return {
@@ -193,6 +202,10 @@ function extractPatternAttachmentMeta(
           widVal != null && String(widVal).trim()
             ? String(widVal).trim()
             : null,
+        size:
+          sizeVal != null && String(sizeVal).trim()
+            ? String(sizeVal).trim()
+            : null,
         extraNote:
           noteVal != null && String(noteVal).trim()
             ? String(noteVal).trim()
@@ -206,6 +219,7 @@ function extractPatternAttachmentMeta(
   let spreadingLocation: string | null = null;
   let length: string | null = null;
   let width: string | null = null;
+  let size: string | null = null;
   const unmatched: string[] = [];
 
   const parts = note
@@ -231,6 +245,11 @@ function extractPatternAttachmentMeta(
       width = widMatch[1].trim() || null;
       continue;
     }
+    const sizeMatch = part.match(/^(?:ال?قياس|size)\s*[:=-]\s*(.+)$/i);
+    if (sizeMatch) {
+      size = sizeMatch[1].trim() || null;
+      continue;
+    }
     unmatched.push(part);
   }
 
@@ -239,6 +258,7 @@ function extractPatternAttachmentMeta(
     spreadingLocation: spreadingLocation ?? fallbackLoc,
     length,
     width,
+    size,
     extraNote: unmatched.length > 0 ? unmatched.join(' · ') : null,
   };
 }
@@ -1501,19 +1521,13 @@ export class OrderPdfService {
             .join('')}</div>`
         : '';
 
-    // Tightly hugging photo cards with zero left/right empty bars around the image
     const patternPhotosHtml = (photos: PatternPhotoMeta[]) => {
       if (photos.length === 0) return '';
       return `<div class="pattern-photo-flex">${photos
         .map(
           (ph) => `<div class="pattern-photo-card">
             <div class="pattern-photo-thumb"><img src="${ph.uri}" alt="" /></div>
-            <div class="pattern-photo-specs">
-              <div class="pp-spec-row"><span class="pp-spec-label">مكان المد:</span> <span class="pp-spec-val">${esc(ph.spreadingLocation || '—')}</span></div>
-              <div class="pp-spec-row"><span class="pp-spec-label">الطول:</span> <span class="pp-spec-val">${esc(ph.length || '—')}</span></div>
-              <div class="pp-spec-row"><span class="pp-spec-label">العرض:</span> <span class="pp-spec-val">${esc(ph.width || '—')}</span></div>
-              ${ph.extraNote ? `<div class="pp-spec-note">${esc(ph.extraNote)}</div>` : ''}
-            </div>
+            ${ph.extraNote ? `<div class="pattern-photo-specs"><div class="pp-spec-note">${esc(ph.extraNote)}</div></div>` : ''}
           </div>`,
         )
         .join('')}</div>`;
@@ -1778,7 +1792,7 @@ export class OrderPdfService {
         if (order.patterns.length === 0) {
           emptyMessage = 'لا توجد باترونات';
         } else {
-          body = order.patterns
+          const cardsHtml = order.patterns
             .map((p) => {
               const files = patternFilesByPatternId.get(p.id) ?? [];
               const filesHtml = files
@@ -1793,14 +1807,63 @@ export class OrderPdfService {
                 .join('');
               const photos = patternPhotoMap.get(p.id) ?? [];
 
-              return `<div class="subcard">
-                ${p.designerName?.trim() ? `<div class="meta-inline"><span><b>المصمم:</b> ${esc(p.designerName.trim())}</span></div>` : ''}
+              const lengthVal =
+                fmtOptNum(p.length) ??
+                photos.find((ph) => ph.length)?.length ??
+                null;
+              const widthVal =
+                fmtOptNum(p.width) ??
+                photos.find((ph) => ph.width)?.width ??
+                null;
+              const sizeVal =
+                p.size?.trim() ||
+                photos.find((ph) => ph.size)?.size ||
+                null;
+              const spreadingLocVal =
+                p.spreadingLocation?.trim() ||
+                photos.find((ph) => ph.spreadingLocation)?.spreadingLocation ||
+                null;
+              const spreadingDateVal = p.spreadingDate
+                ? fmtDate(p.spreadingDate)
+                : null;
+
+              return `<div class="subcard pattern-version-card">
+                <div class="subcard-head">
+                  <strong>نسخة #${p.versionNum}</strong>
+                  ${p.designerName?.trim() ? `<span class="note-inline">${esc(p.designerName.trim())}</span>` : ''}
+                </div>
+
+                <div class="pattern-dims-grid">
+                  <div class="pdim-cell">
+                    <span class="pdim-label">القياس</span>
+                    <span class="pdim-val">${esc(sizeVal || '—')}</span>
+                  </div>
+                  <div class="pdim-cell">
+                    <span class="pdim-label">الطول</span>
+                    <span class="pdim-val">${esc(lengthVal || '—')}</span>
+                  </div>
+                  <div class="pdim-cell">
+                    <span class="pdim-label">العرض</span>
+                    <span class="pdim-val">${esc(widthVal || '—')}</span>
+                  </div>
+                </div>
+
+                ${
+                  spreadingLocVal || spreadingDateVal
+                    ? `<div class="pattern-extra-meta">
+                        ${spreadingLocVal ? `<div class="pp-spec-row"><span class="pp-spec-label">مكان المد:</span> <span class="pp-spec-val">${esc(spreadingLocVal)}</span></div>` : ''}
+                        ${spreadingDateVal ? `<div class="pp-spec-row"><span class="pp-spec-label">تاريخ المد:</span> <span class="pp-spec-val">${esc(spreadingDateVal)}</span></div>` : ''}
+                      </div>`
+                    : ''
+                }
+
                 ${p.note?.trim() ? `<div class="note-line"><b>ملاحظة:</b> ${esc(p.note.trim())}</div>` : ''}
                 ${filesHtml ? `<div class="files-block">${filesHtml}</div>` : ''}
                 ${patternPhotosHtml(photos)}
               </div>`;
             })
             .join('');
+          body = `<div class="pattern-versions-grid${order.patterns.length > 1 ? ' multi' : ''}">${cardsHtml}</div>`;
         }
       } else if (step.type === OrderStepType.SAMPLE) {
         if (order.samples.length === 0) {
@@ -2860,9 +2923,11 @@ export class OrderPdfService {
             .join('')}</div>`
         : '';
 
+      const isThirdStep = idx === 2;
+
       stepBlocks.push({
         kind: 'full',
-        html: `<section class="section">
+        html: `<section class="section${isThirdStep ? ' white-value-rows' : ''}">
           <div class="section-head">
             <div class="head-title-group">
               <h2>${esc(stepTitle)}</h2>
@@ -3304,6 +3369,64 @@ export class OrderPdfService {
       text-overflow: ellipsis;
     }
 
+    /* Multiple pattern versions side-by-side */
+    .pattern-versions-grid {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr);
+      gap: 3px;
+      align-items: start;
+    }
+    .pattern-versions-grid.multi {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+    .pattern-version-card {
+      break-inside: avoid;
+      page-break-inside: avoid;
+    }
+    .pattern-dims-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 2px;
+      margin: 2px 0;
+    }
+    .pdim-cell {
+      background: #F8FAFD;
+      border: 1px solid #E2EAF5;
+      border-radius: 2px;
+      padding: 1.5px 3px;
+      text-align: center;
+      min-width: 0;
+      overflow: hidden;
+    }
+    .pdim-label {
+      display: block;
+      font-size: 6.8px;
+      color: #64748B;
+      line-height: 1.15;
+    }
+    .pdim-val {
+      display: block;
+      font-size: 8px;
+      font-weight: 700;
+      color: #1E293B;
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .pattern-extra-meta {
+      display: flex;
+      flex-direction: column;
+      gap: 1px;
+      margin-bottom: 1.5px;
+    }
+    .pattern-versions-grid.multi .pattern-photo-card {
+      min-width: 0;
+    }
+    .pattern-versions-grid.multi .pattern-photo-thumb img {
+      height: 52px;
+    }
+
     .acc-done-summary {
       display: flex;
       flex-wrap: wrap;
@@ -3446,6 +3569,12 @@ export class OrderPdfService {
     tbody tr:nth-child(even) { background: #FAFBFD; }
     table.grouped-table tbody tr { background: #FFF; }
     table.grouped-table tbody tr.color-group-alt { background: #F4F8FF; }
+    /* Step 3: keep header (thead) and total (tfoot) shaded, make value rows white */
+    .section.white-value-rows table tbody tr:not(.acc-group-head),
+    .section.white-value-rows table.grouped-table tbody tr.color-group-alt,
+    .section.white-value-rows table td.ws-size-cell-alt {
+      background: #FFF;
+    }
     table.grouped-table tbody tr.acc-group-head {
       background: #EEF4FF;
       border-top: 1px solid #BFD3F0;

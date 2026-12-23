@@ -55,6 +55,12 @@ function formatDateOnly(iso?: string | null) {
   return `${pad(d.getDate())}/${pad(d.getMonth() + 1)}/${d.getFullYear()}`;
 }
 
+function formatMeasure(v?: number | string | null): string | null {
+  if (v === null || v === undefined || v === "") return null;
+  const n = Number(v);
+  return Number.isFinite(n) ? String(n) : String(v);
+}
+
 function resolveUrl(url: string) {
   return url.startsWith("http") ? url : `${API_URL}${url}`;
 }
@@ -238,6 +244,19 @@ export function PatternStepPanel({ order }: { order: OrderDetail }) {
           const formattedDate = formatDateTime(p.receivedAt);
           const formattedStepDate = formatDateOnly(p.stepDate);
           const formattedSpreadingDate = formatDateOnly(p.spreadingDate);
+          const lengthLabel = formatMeasure(p.length);
+          const widthLabel = formatMeasure(p.width);
+          const sizeLabel = p.size?.trim() || null;
+          const hasMeta = Boolean(
+            p.designerName ||
+              formattedDate ||
+              formattedStepDate ||
+              p.spreadingLocation ||
+              formattedSpreadingDate ||
+              lengthLabel ||
+              widthLabel ||
+              sizeLabel,
+          );
 
           const patternFiles = (p.attachments ?? []).filter((link) => {
             const k = link.attachment?.key?.toLowerCase() ?? "";
@@ -285,12 +304,45 @@ export function PatternStepPanel({ order }: { order: OrderDetail }) {
               </View>
 
               {/* Meta Chips */}
-              {p.designerName ||
-              formattedDate ||
-              formattedStepDate ||
-              p.spreadingLocation ||
-              formattedSpreadingDate ? (
+              {hasMeta ? (
                 <View style={styles.metaRow}>
+                  {lengthLabel ? (
+                    <View style={styles.metaChip}>
+                      <Ionicons
+                        name="resize-outline"
+                        size={12}
+                        color={colors.primary}
+                      />
+                      <Text style={styles.metaText}>
+                        الطول: {lengthLabel}
+                      </Text>
+                    </View>
+                  ) : null}
+
+                  {widthLabel ? (
+                    <View style={styles.metaChip}>
+                      <Ionicons
+                        name="swap-horizontal-outline"
+                        size={12}
+                        color={colors.primary}
+                      />
+                      <Text style={styles.metaText}>
+                        العرض: {widthLabel}
+                      </Text>
+                    </View>
+                  ) : null}
+
+                  {sizeLabel ? (
+                    <View style={styles.metaChip}>
+                      <Ionicons
+                        name="pricetag-outline"
+                        size={12}
+                        color={colors.primary}
+                      />
+                      <Text style={styles.metaText}>القياس: {sizeLabel}</Text>
+                    </View>
+                  ) : null}
+
                   {p.designerName ? (
                     <View style={styles.metaChip}>
                       <Ionicons

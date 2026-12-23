@@ -204,8 +204,6 @@ export interface WorkshopBatch {
   }>;
 }
 
-
-
 export interface WorkshopLedgerEntry {
   id: string;
   workshopId: string;
@@ -397,13 +395,18 @@ export interface OrderTracking {
   pendingCount: number;
   pendingItems: TrackingPendingItem[];
 }
-
 export interface Pattern {
   id: string;
   orderId?: string;
   versionNum: number;
   designerName?: string | null;
   receivedAt?: string | null;
+  stepDate?: string | null;
+  spreadingLocation?: string | null;
+  spreadingDate?: string | null;
+  length?: number | string | null;
+  width?: number | string | null;
+  size?: string | null;
   note?: string | null;
   createdAt: string;
 }
@@ -593,7 +596,6 @@ export interface OrderAccessoryPrepSummary {
   items: OrderAccessoryPrepItem[];
 }
 
-
 export interface ModelSummary {
   id: string;
   orderNumber: string;
@@ -680,6 +682,9 @@ export interface ModelDetailRun {
     stepDate?: string | null;
     spreadingLocation?: string | null;
     spreadingDate?: string | null;
+    length?: number | null;
+    width?: number | null;
+    size?: string | null;
     note?: string | null;
     attachmentCount: number;
   }>;

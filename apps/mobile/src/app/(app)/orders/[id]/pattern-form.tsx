@@ -69,6 +69,38 @@ type PatternWithExtras = Pattern & {
 
 const pad = (n: number) => String(n).padStart(2, "0");
 
+/** Normalizes Arabic-Indic digits and decimal commas, capped at 2 decimals. */
+function normalizeDecimalInput(raw: string): string {
+  const western = raw
+    .replace(/[٠-٩]/g, (d) => String(d.charCodeAt(0) - 0x0660))
+    .replace(/[٫,]/g, ".");
+  let out = "";
+  let hasDot = false;
+  for (const ch of western) {
+    if (ch >= "0" && ch <= "9") {
+      out += ch;
+    } else if (ch === "." && !hasDot) {
+      out += ".";
+      hasDot = true;
+    }
+  }
+  const parts = out.split(".");
+  return parts.length === 2 ? `${parts[0]}.${parts[1].slice(0, 2)}` : out;
+}
+
+function parseOptionalNumber(raw: string): number | null {
+  const cleaned = normalizeDecimalInput(raw).trim();
+  if (!cleaned || cleaned === ".") return null;
+  const n = Number(cleaned);
+  return Number.isFinite(n) && n >= 0 ? n : null;
+}
+
+function formatEditableNumber(v?: number | string | null): string {
+  if (v === null || v === undefined || v === "") return "";
+  const n = Number(v);
+  return Number.isFinite(n) ? String(n) : "";
+}
+
 function formatDate(d: Date) {
   return `${pad(d.getDate())}/${pad(d.getMonth() + 1)}/${d.getFullYear()}`;
 }
@@ -166,6 +198,9 @@ export default function PatternFormScreen() {
   const [hydrated, setHydrated] = useState(false);
   const [designerName, setDesignerName] = useState("");
   const [note, setNote] = useState("");
+  const [length, setLength] = useState("");
+  const [width, setWidth] = useState("");
+  const [size, setSize] = useState("");
   const [receivedAt, setReceivedAt] = useState<Date>(new Date());
   const [stepDate, setStepDate] = useState<Date>(new Date());
   const [spreadingLocation, setSpreadingLocation] = useState("");
@@ -211,6 +246,9 @@ export default function PatternFormScreen() {
       setSpreadingDate(
         editing.spreadingDate ? new Date(editing.spreadingDate) : null,
       );
+      setLength(formatEditableNumber(editing.length));
+      setWidth(formatEditableNumber(editing.width));
+      setSize(editing.size ?? "");
 
       const notesMap: Record<string, string> = {};
       for (const link of editing.attachments ?? []) {
@@ -467,6 +505,10 @@ export default function PatternFormScreen() {
 
       const allFiles = [...mergedById.values()];
 
+      if (length.trim() === "." || width.trim() === ".") {
+        throw new Error("يرجى إدخال قيمة صحيحة للطول والعرض");
+      }
+
       const body = {
         designerName: designerName.trim() || null,
         note: note.trim() || null,
@@ -474,6 +516,9 @@ export default function PatternFormScreen() {
         stepDate: stepDate.toISOString(),
         spreadingLocation: spreadingLocation.trim() || null,
         spreadingDate: spreadingDate ? spreadingDate.toISOString() : null,
+        length: parseOptionalNumber(length),
+        width: parseOptionalNumber(width),
+        size: size.trim() || null,
         ...(editingId || allFiles.length > 0 ? { files: allFiles } : {}),
       };
 
@@ -659,6 +704,70 @@ export default function PatternFormScreen() {
               {spreadingDate ? formatDate(spreadingDate) : "اختر تاريخ المد"}
             </Text>
           </Pressable>
+        </View>
+
+        {/* Pattern Dimensions (الطول / العرض / القياس) */}
+        <View style={styles.card}>
+          <Text style={styles.cardTitle}>أبعاد الباترون والقياس</Text>
+
+          <View style={styles.dateTimeGrid}>
+            <View style={styles.dateTimeCol}>
+              <Text style={styles.subLabel}>الطول</Text>
+              <View style={styles.softRow}>
+                <Ionicons
+                  name="resize-outline"
+                  size={16}
+                  color={colors.primary}
+                />
+                <TextInput
+                  style={styles.softInput}
+                  placeholder="0"
+                  placeholderTextColor={colors.textMuted}
+                  value={length}
+                  onChangeText={(txt) => setLength(normalizeDecimalInput(txt))}
+                  keyboardType="decimal-pad"
+                  textAlign="right"
+                />
+              </View>
+            </View>
+
+            <View style={styles.dateTimeCol}>
+              <Text style={styles.subLabel}>العرض</Text>
+              <View style={styles.softRow}>
+                <Ionicons
+                  name="swap-horizontal-outline"
+                  size={16}
+                  color={colors.primary}
+                />
+                <TextInput
+                  style={styles.softInput}
+                  placeholder="0"
+                  placeholderTextColor={colors.textMuted}
+                  value={width}
+                  onChangeText={(txt) => setWidth(normalizeDecimalInput(txt))}
+                  keyboardType="decimal-pad"
+                  textAlign="right"
+                />
+              </View>
+            </View>
+          </View>
+
+          <Text style={styles.subLabel}>القياس</Text>
+          <View style={styles.softRow}>
+            <Ionicons
+              name="pricetag-outline"
+              size={16}
+              color={colors.primary}
+            />
+            <TextInput
+              style={styles.softInput}
+              placeholder="مثال: M أو S-XL أو 42"
+              placeholderTextColor={colors.textMuted}
+              value={size}
+              onChangeText={setSize}
+              textAlign="right"
+            />
+          </View>
         </View>
 
         {/* .plt & .zip Files + Per-File Note */}

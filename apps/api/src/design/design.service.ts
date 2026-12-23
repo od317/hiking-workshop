@@ -96,6 +96,9 @@ export class DesignService {
           stepDate: dto.stepDate ? new Date(dto.stepDate) : null,
           spreadingLocation: dto.spreadingLocation?.trim() || null,
           spreadingDate: dto.spreadingDate ? new Date(dto.spreadingDate) : null,
+          length: dto.length ?? null,
+          width: dto.width ?? null,
+          size: dto.size?.trim() || null,
           note: dto.note?.trim() || null,
           createdById: userId,
           ...(fileItems.length
@@ -186,6 +189,9 @@ export class DesignService {
                   : null,
               }
             : {}),
+          ...(dto.length !== undefined ? { length: dto.length ?? null } : {}),
+          ...(dto.width !== undefined ? { width: dto.width ?? null } : {}),
+          ...(dto.size !== undefined ? { size: dto.size?.trim() || null } : {}),
           ...(dto.note !== undefined ? { note: dto.note?.trim() || null } : {}),
           ...(hasFiles && fileItems.length
             ? {
