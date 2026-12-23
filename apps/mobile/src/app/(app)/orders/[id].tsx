@@ -35,6 +35,7 @@ import { confirmDialog } from "@/components/confirm-modal";
 import { ScreenHeader } from "@/components/ScreenHeader";
 import { StepPanel } from "@/components/step-panels/step-panel";
 import { EditDeleteActions } from "@/components/edit-delete-actions";
+import { StepPdfExportModal } from "@/components/step-pdf-export-modal";
 import {
   OrderDetail,
   OrderStep,
@@ -335,6 +336,7 @@ export default function OrderDetailScreen() {
   const [localSteps, setLocalSteps] = useState<OrderStep[]>([]);
   const [isDirty, setIsDirty] = useState(false);
   const [isReordering, setIsReordering] = useState(false);
+  const [pdfStepType, setPdfStepType] = useState<OrderStepType | null>(null);
   const [draggingIndex, setDraggingIndex] = useState<number | null>(null);
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [showPending, setShowPending] = useState(false);
@@ -955,9 +957,7 @@ export default function OrderDetailScreen() {
                       size={16}
                       color={colors.warning.icon}
                     />
-                    <Text style={styles.pendingTitle}>
-                      متبقي
-                    </Text>
+                    <Text style={styles.pendingTitle}>متبقي</Text>
                   </View>
                   <Ionicons
                     name={showPending ? "chevron-down" : "chevron-back"}
@@ -1061,6 +1061,33 @@ export default function OrderDetailScreen() {
                 onDragMove={handleDragMove}
                 onDragEnd={handleDragEnd}
               >
+                <Pressable
+                  style={{
+                    alignSelf: "flex-start",
+                    flexDirection: "row-reverse",
+                    alignItems: "center",
+                    gap: 5,
+                    paddingHorizontal: 10,
+                    paddingVertical: 5,
+                    marginBottom: 8,
+                    borderRadius: 8,
+                    backgroundColor: "#DBEAFE",
+                    borderWidth: 1,
+                    borderColor: "rgba(52, 125, 181, 0.22)",
+                  }}
+                  onPress={() => setPdfStepType(step.type)}
+                >
+                  <Text
+                    style={{
+                      fontSize: 12,
+                      fontWeight: "700",
+                      color: colors.primary,
+                    }}
+                  >
+                    تصدير PDF
+                  </Text>
+                </Pressable>
+
                 <StepPanel
                   order={order}
                   step={step}
@@ -1286,6 +1313,13 @@ export default function OrderDetailScreen() {
           </Pressable>
         </Pressable>
       </Modal>
+
+      <StepPdfExportModal
+        visible={pdfStepType !== null}
+        orderId={order.id}
+        stepType={pdfStepType}
+        onClose={() => setPdfStepType(null)}
+      />
     </View>
   );
 }

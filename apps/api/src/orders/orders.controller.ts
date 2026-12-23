@@ -21,12 +21,15 @@ import { UpdateStepDto } from './dto/update-step.dto';
 import { ReorderStepsDto } from './dto/reorder-steps.dto';
 import { UpdateStepNoteDto } from './dto/update-step-note.dto';
 import { OrderPdfService } from './order-pdf.service';
+import { StepPdfService } from './step-pdf.service';
+import { ExportStepPdfDto } from './dto/export-step-pdf.dto';
 
 @Controller('orders')
 export class OrdersController {
   constructor(
     private readonly orders: OrdersService,
     private readonly orderPdf: OrderPdfService,
+    private readonly stepPdf: StepPdfService,
   ) {}
   @Post()
   create(@Body() dto: CreateOrderDto, @Req() req: { user: { id: string } }) {
@@ -110,6 +113,42 @@ export class OrdersController {
         .replace(/[^\x20-\x7E]/g, '')
         .trim()
         .replace(/[^a-zA-Z0-9_-]/g, '_') || 'order';
+    const encodedUtf8 = encodeURIComponent(`${fileBaseName}.pdf`);
+
+    return new StreamableFile(buffer, {
+      type: 'application/pdf',
+      disposition: `attachment; filename="${asciiFallback}.pdf"; filename*=UTF-8''${encodedUtf8}`,
+    });
+  }
+
+  @Get(':orderId/steps/:stepType/pdf-options')
+  getStepPdfOptions(
+    @Param('orderId', ParseUUIDPipe) orderId: string,
+    @Param('stepType', new ParseEnumPipe(OrderStepType))
+    stepType: OrderStepType,
+  ) {
+    return this.stepPdf.getStepPdfOptions(orderId, stepType);
+  }
+
+  @Post(':orderId/steps/:stepType/pdf')
+  @Header('Content-Type', 'application/pdf')
+  @Header('Cache-Control', 'no-store')
+  async downloadStepPdf(
+    @Param('orderId', ParseUUIDPipe) orderId: string,
+    @Param('stepType', new ParseEnumPipe(OrderStepType))
+    stepType: OrderStepType,
+    @Body() dto: ExportStepPdfDto,
+  ): Promise<StreamableFile> {
+    const { buffer, fileBaseName } = await this.stepPdf.generateStepPdf(
+      orderId,
+      stepType,
+      dto,
+    );
+    const asciiFallback =
+      fileBaseName
+        .replace(/[^\x20-\x7E]/g, '')
+        .trim()
+        .replace(/[^a-zA-Z0-9_-]/g, '_') || 'step';
     const encodedUtf8 = encodeURIComponent(`${fileBaseName}.pdf`);
 
     return new StreamableFile(buffer, {
