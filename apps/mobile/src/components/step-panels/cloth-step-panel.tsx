@@ -4,6 +4,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { CollapsibleCard } from "@/components/collapsible-card";
+import { confirmDialog } from "@/components/confirm-modal";
 import { StepHeader } from "@/components/step-header";
 import {
   Attachment,
@@ -400,20 +401,18 @@ export function ClothStepPanel({ order }: { order: OrderDetail }) {
     const hasActivity = card.rows.some(
       (r) => r.prepared > 0 || r.delivered > 0,
     );
-    Alert.alert(
-      "حذف اللون",
-      hasActivity
+    void confirmDialog({
+      title: "حذف اللون",
+      message: hasActivity
         ? `سيتم حذف اللون ${card.color} وجميع سجلاته من كل المراحل (القص، المشاغل، الكوي، الفحص، والتسليم). هل أنت متأكد؟`
         : `حذف مقاسات اللون ${card.color}؟`,
-      [
-        { text: "إلغاء", style: "cancel" },
-        {
-          text: "حذف",
-          style: "destructive",
-          onPress: () => removeColor.mutate(card),
-        },
-      ],
-    );
+      confirmText: "حذف",
+      cancelText: "تراجع",
+      tone: "danger",
+      onConfirm: async () => {
+        await removeColor.mutateAsync(card).catch(() => {});
+      },
+    });
   };
 
   const cards = buildCards(

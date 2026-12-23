@@ -13,6 +13,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { CollapsibleCard } from "@/components/collapsible-card";
+import { confirmDialog } from "@/components/confirm-modal";
 import { StepHeader } from "@/components/step-header";
 import { AccessoryPrepTab } from "@/components/step-panels/accessory-prep-tab";
 import { TabSwitcher } from "@/components/tab-switcher";
@@ -102,20 +103,18 @@ export function AccessoriesStepPanel({ order }: { order: OrderDetail }) {
   const confirmDelete = useCallback(
     (om: OrderMaterial) => {
       const name = om.material?.name ?? om.customName ?? "الإكسسوار";
-      if (Platform.OS === "web") {
-        if (window.confirm(`هل تريد حذف ${name}؟`)) remove.mutate(om.id);
-        return;
-      }
-      Alert.alert("حذف الإكسسوار", `هل تريد حذف ${name}؟`, [
-        { text: "إلغاء", style: "cancel" },
-        {
-          text: "حذف",
-          style: "destructive",
-          onPress: () => remove.mutate(om.id),
+      void confirmDialog({
+        title: "حذف الإكسسوار",
+        message: `هل تريد حذف ${name}؟`,
+        confirmText: "حذف",
+        cancelText: "تراجع",
+        tone: "danger",
+        onConfirm: async () => {
+          await remove.mutateAsync(om.id).catch(() => {});
         },
-      ]);
+      });
     },
-    [remove.mutate],
+    [remove.mutateAsync],
   );
 
   const list = useMemo(() => {

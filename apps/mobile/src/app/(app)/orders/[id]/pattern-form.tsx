@@ -25,6 +25,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { File as FSFile } from "expo-file-system";
 
 import { ScreenHeader } from "@/components/ScreenHeader";
+import { confirmDialog } from "@/components/confirm-modal";
 import { Attachment, OrderDetail, Pattern } from "@/lib/api";
 import { API_URL, ApiError, apiFetch, apiUpload } from "@/lib/api-client";
 import { styles } from "@/styles/pattern-form.styles";
@@ -449,6 +450,29 @@ export default function PatternFormScreen() {
       ),
   });
 
+  const confirmDeleteAttachment = (
+    attachmentId: string,
+    type: "file" | "image",
+    name?: string,
+  ) => {
+    const label = type === "file" ? "الملف" : "الصورة";
+    void confirmDialog({
+      title: `حذف ${label}`,
+      message:
+        type === "file" && name
+          ? `هل تريد حذف الملف "${name}"؟`
+          : `هل تريد حذف ${label}؟`,
+      confirmText: "حذف",
+      cancelText: "تراجع",
+      tone: "danger",
+      onConfirm: async () => {
+        await deleteExistingAttachment
+          .mutateAsync(attachmentId)
+          .catch(() => {});
+      },
+    });
+  };
+
   const savePattern = useMutation({
     mutationFn: async () => {
       // ⚡ Guard: orderId must be a valid non-empty string
@@ -791,7 +815,13 @@ export default function PatternFormScreen() {
                   {file.key.split("/").pop() || file.id}
                 </Text>
                 <Pressable
-                  onPress={() => deleteExistingAttachment.mutate(file.id)}
+                  onPress={() =>
+                    confirmDeleteAttachment(
+                      file.id,
+                      "file",
+                      file.key.split("/").pop() || file.id,
+                    )
+                  }
                 >
                   <Ionicons
                     name="trash-outline"
@@ -868,7 +898,9 @@ export default function PatternFormScreen() {
                 />
                 <Pressable
                   style={styles.photoRemoveBadge}
-                  onPress={() => deleteExistingAttachment.mutate(photo.id)}
+                  onPress={() =>
+                    confirmDeleteAttachment(photo.id, "image")
+                  }
                 >
                   <Ionicons name="close" size={14} color="#FFFFFF" />
                 </Pressable>

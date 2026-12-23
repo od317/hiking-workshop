@@ -31,6 +31,7 @@ import Animated, {
   withTiming,
 } from "react-native-reanimated";
 import { exportOrderToPdf } from "@/lib/export-order-pdf";
+import { confirmDialog } from "@/components/confirm-modal";
 import { ScreenHeader } from "@/components/ScreenHeader";
 import { StepPanel } from "@/components/step-panels/step-panel";
 import { EditDeleteActions } from "@/components/edit-delete-actions";
@@ -467,18 +468,16 @@ export default function OrderDetailScreen() {
 
   const confirmDeleteOrder = () => {
     setMenuOpen(false);
-    Alert.alert(
-      "حذف الطلب",
-      `هل أنت متأكد من حذف الطلب ${formatOrderNumber(order?.orderNumber)}؟`,
-      [
-        { text: "إلغاء", style: "cancel" },
-        {
-          text: "حذف",
-          style: "destructive",
-          onPress: () => deleteOrder.mutate(),
-        },
-      ],
-    );
+    void confirmDialog({
+      title: "حذف الطلب",
+      message: `هل أنت متأكد من حذف الطلب ${formatOrderNumber(order?.orderNumber)}؟`,
+      confirmText: "حذف",
+      cancelText: "تراجع",
+      tone: "danger",
+      onConfirm: async () => {
+        await deleteOrder.mutateAsync().catch(() => {});
+      },
+    });
   };
 
   const setExpanded = useCallback((next: string | null) => {

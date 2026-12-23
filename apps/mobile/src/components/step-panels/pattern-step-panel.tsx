@@ -15,6 +15,7 @@ import * as Sharing from "expo-sharing";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 
 import { CollapsibleCard } from "@/components/collapsible-card";
+import { confirmDialog } from "@/components/confirm-modal";
 import { EditDeleteActions } from "@/components/edit-delete-actions";
 import { Attachment, OrderDetail, Pattern } from "@/lib/api";
 import { API_URL, ApiError, apiFetch } from "@/lib/api-client";
@@ -204,18 +205,16 @@ export function PatternStepPanel({ order }: { order: OrderDetail }) {
   });
 
   const confirmDelete = (p: Pattern) => {
-    Alert.alert(
-      "حذف النسخة",
-      `هل تريد حذف نسخة الباترون رقم ${p.versionNum}؟`,
-      [
-        { text: "إلغاء", style: "cancel" },
-        {
-          text: "حذف",
-          style: "destructive",
-          onPress: () => deletePattern.mutate(p.id),
-        },
-      ],
-    );
+    void confirmDialog({
+      title: "حذف النسخة",
+      message: `هل تريد حذف نسخة الباترون رقم ${p.versionNum}؟`,
+      confirmText: "حذف",
+      cancelText: "تراجع",
+      tone: "danger",
+      onConfirm: async () => {
+        await deletePattern.mutateAsync(p.id).catch(() => {});
+      },
+    });
   };
 
   const latestVersion = Math.max(0, ...order.patterns.map((p) => p.versionNum));

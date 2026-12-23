@@ -17,6 +17,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { CollapsibleCard } from "@/components/collapsible-card";
+import { confirmDialog } from "@/components/confirm-modal";
 import { EditDeleteActions } from "@/components/edit-delete-actions";
 import { PhotoGallery } from "@/components/photo-gallery";
 import { Attachment, OrderDetail } from "@/lib/api";
@@ -312,14 +313,16 @@ export function SampleStepPanel({ order }: { order: OrderDetail }) {
   });
 
   const confirmDelete = (sampleId: string, attemptNum: number) => {
-    Alert.alert("حذف المسطرة", `هل تريد حذف محاولة المسطرة #${attemptNum}؟`, [
-      { text: "إلغاء", style: "cancel" },
-      {
-        text: "حذف",
-        style: "destructive",
-        onPress: () => deleteSample.mutate(sampleId),
+    void confirmDialog({
+      title: "حذف المسطرة",
+      message: `هل تريد حذف محاولة المسطرة #${attemptNum}؟`,
+      confirmText: "حذف",
+      cancelText: "تراجع",
+      tone: "danger",
+      onConfirm: async () => {
+        await deleteSample.mutateAsync(sampleId).catch(() => {});
       },
-    ]);
+    });
   };
 
   const startEdit = (s: OrderDetail["samples"][number]) => {

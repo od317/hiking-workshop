@@ -8,6 +8,7 @@ import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
 import { I18nManager } from "react-native";
 import * as SplashScreen from "expo-splash-screen";
+import { ConfirmDialogProvider } from "@/components/confirm-modal";
 import { useFonts } from "expo-font";
 import {
   Cairo_400Regular,
@@ -78,7 +79,9 @@ export default function RootLayout() {
           edges={["bottom"]}
         >
           <QueryClientProvider client={queryClient}>
-            <AuthGate />
+            <ConfirmDialogProvider>
+              <AuthGate />
+            </ConfirmDialogProvider>
           </QueryClientProvider>
         </SafeAreaView>
       </SafeAreaProvider>

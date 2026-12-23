@@ -14,6 +14,7 @@ import * as ImagePicker from "expo-image-picker";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { File } from "expo-file-system";
 
+import { confirmDialog } from "@/components/confirm-modal";
 import { Attachment, AttachmentEntityType } from "@/lib/api";
 import { API_URL, ApiError, apiFetch, apiUpload } from "@/lib/api-client";
 import { rtl } from "@/styles/theme";
@@ -137,16 +138,18 @@ export function PhotoGallery({
                 <Pressable
                   key={p.id}
                   onPress={() => setPreviewUrl(fullUrl)}
-                  onLongPress={() =>
-                    Alert.alert("حذف الصورة", "هل تريد حذف هذه الصورة؟", [
-                      { text: "إلغاء", style: "cancel" },
-                      {
-                        text: "حذف",
-                        style: "destructive",
-                        onPress: () => deletePhoto.mutate(p.id),
+                  onLongPress={() => {
+                    void confirmDialog({
+                      title: "حذف الصورة",
+                      message: "هل تريد حذف هذه الصورة؟",
+                      confirmText: "حذف",
+                      cancelText: "تراجع",
+                      tone: "danger",
+                      onConfirm: async () => {
+                        await deletePhoto.mutateAsync(p.id).catch(() => {});
                       },
-                    ])
-                  }
+                    });
+                  }}
                 >
                   <Image source={{ uri: fullUrl }} style={styles.thumb} />
                 </Pressable>

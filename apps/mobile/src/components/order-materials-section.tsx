@@ -25,6 +25,7 @@ import { pickPhoto } from "@/lib/pick-photo";
 import { uploadAttachment } from "@/lib/upload-attachment";
 import { styles } from "@/styles/order-materials.styles";
 import { colors } from "@/styles/theme";
+import { confirmDialog } from "@/components/confirm-modal";
 import { EditDeleteActions } from "@/components/edit-delete-actions";
 
 interface FabricSizeRow {
@@ -235,13 +236,20 @@ export function OrderMaterialsSection({
       { text: "تغيير الصورة", onPress: pickAndSave },
       {
         text: "حذف الصورة",
-        style: "destructive",
-        onPress: () =>
-          updateSavedColorImage.mutate({
-            orderMaterialId,
-            color,
-            localUri: null,
-          }),
+        onPress: () => {
+          void confirmDialog({
+            title: "حذف الصورة",
+            message: `هل تريد حذف صورة اللون ${color}؟`,
+            confirmText: "حذف",
+            cancelText: "تراجع",
+            tone: "danger",
+            onConfirm: async () => {
+              await updateSavedColorImage
+                .mutateAsync({ orderMaterialId, color, localUri: null })
+                .catch(() => {});
+            },
+          });
+        },
       },
       { text: "إلغاء", style: "cancel" },
     ]);
@@ -258,18 +266,17 @@ export function OrderMaterialsSection({
   });
 
   const confirmDelete = (om: OrderMaterial) => {
-    Alert.alert(
-      "حذف المادة",
-      `هل تريد حذف ${om.material?.name ?? om.customName}؟`,
-      [
-        { text: "إلغاء", style: "cancel" },
-        {
-          text: "حذف",
-          style: "destructive",
-          onPress: () => remove.mutate(om.id),
-        },
-      ],
-    );
+    const name = om.material?.name ?? om.customName ?? "المادة";
+    void confirmDialog({
+      title: "حذف المادة",
+      message: `هل تريد حذف ${name}؟`,
+      confirmText: "حذف",
+      cancelText: "تراجع",
+      tone: "danger",
+      onConfirm: async () => {
+        await remove.mutateAsync(om.id).catch(() => {});
+      },
+    });
   };
 
   return (

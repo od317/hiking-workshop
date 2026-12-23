@@ -17,6 +17,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { confirmDialog } from "@/components/confirm-modal";
 import { MaterialActivityModal } from "@/components/material-activity-modal";
 import { Material, MaterialKind } from "@/lib/api";
 import { API_URL, ApiError, apiFetch } from "@/lib/api-client";
@@ -37,6 +38,7 @@ const FILTER_TABS: Array<{
   kind?: MaterialKind;
   keyword?: string;
 }> = [
+  { key: "ALL", label: "الكل" },
   { key: "FABRIC", label: "أقمشة", kind: "FABRIC" },
   { key: "ACCESSORY", label: "إكسسوارات", kind: "ACCESSORY" },
 ];
@@ -123,20 +125,27 @@ export default function MaterialsTab() {
   });
 
   const confirmDelete = (item: Material) => {
-    Alert.alert("حذف المادة", `هل تريد حذف "${item.name}" من المخزون؟`, [
-      { text: "إلغاء", style: "cancel" },
-      {
-        text: "حذف",
-        style: "destructive",
-        onPress: () => deleteMaterial.mutate(item.id),
+    void confirmDialog({
+      title: "حذف المادة",
+      message: `هل تريد حذف "${item.name}" من المخزون؟`,
+      confirmText: "حذف",
+      cancelText: "تراجع",
+      tone: "danger",
+      onConfirm: async () => {
+        await deleteMaterial.mutateAsync(item.id).catch(() => {});
       },
-    ]);
+    });
   };
 
   return (
     <View style={styles.container}>
       {/* Top Bar */}
-      <View style={styles.header}>
+      <View
+        style={[
+          styles.header,
+          { paddingTop: Math.max(insets.top, 12) + 8 },
+        ]}
+      >
         <Text style={styles.screenTitle}>المخزون</Text>
 
         <View ref={moreBtnRef} collapsable={false}>
@@ -330,33 +339,27 @@ export default function MaterialsTab() {
                             </View>
 
                             <View style={styles.variantLeftGroup}>
-                              <Text
-                                style={styles.variantQtyText}
-                                numberOfLines={1}
-                              >
-                                {v.currentStock} {item.unit}
-                              </Text>
-
-                              {v.unitCostMinor != null ? (
+                              <View style={styles.variantQtyCol}>
                                 <Text
-                                  style={styles.variantPriceText}
+                                  style={styles.variantQtyText}
                                   numberOfLines={1}
                                 >
-                                  {v.unitCostMinor}$ / {item.unit}
+                                  {v.currentStock} {item.unit}
                                 </Text>
-                              ) : null}
+
+                                {v.unitCostMinor != null ? (
+                                  <Text
+                                    style={styles.variantPriceText}
+                                    numberOfLines={1}
+                                  >
+                                    {v.unitCostMinor}$ / {item.unit}
+                                  </Text>
+                                ) : null}
+                              </View>
 
                               {item.kind === "FABRIC" ? (
                                 <Pressable
-                                  style={{
-                                    marginTop: 4,
-                                    paddingHorizontal: 8,
-                                    paddingVertical: 3,
-                                    borderRadius: 6,
-                                    backgroundColor: "#EFF6FF",
-                                    borderWidth: 1,
-                                    borderColor: "#BFDBFE",
-                                  }}
+                                  style={styles.adjustBtn}
                                   onPress={() =>
                                     setActivityTarget({
                                       materialId: item.id,
@@ -367,13 +370,7 @@ export default function MaterialsTab() {
                                     })
                                   }
                                 >
-                                  <Text
-                                    style={{
-                                      fontSize: 14.5,
-                                      fontWeight: "700",
-                                      color: "#1D4ED8",
-                                    }}
-                                  >
+                                  <Text style={styles.adjustBtnText}>
                                     تسوية
                                   </Text>
                                 </Pressable>
