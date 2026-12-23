@@ -11,7 +11,7 @@ import {
 } from "react-native";
 import { Stack, useRouter } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { TodayWorkView } from "@/components/today-work-view";
 import { OrderSummary } from "@/lib/api";
@@ -30,6 +30,10 @@ import {
 } from "@/lib/today-board";
 import { styles } from "@/styles/orders-list.styles";
 import { colors, fonts, radius, rtl, spacing } from "@/styles/theme";
+import {
+  GENERAL_NOTES_QUERY_KEY,
+  GeneralNotesCard,
+} from "@/components/general-notes-card";
 
 type HomeTab = "TODAY" | "ORDERS";
 type FilterKey = "ALL" | OrderStatus;
@@ -42,6 +46,7 @@ const FILTERS: { key: Exclude<FilterKey, "ALL">; label: string }[] = [
 
 export default function OrdersListScreen() {
   const router = useRouter();
+  const qc = useQueryClient();
   const insets = useSafeAreaInsets();
   const [homeTab, setHomeTab] = useState<HomeTab>("TODAY");
   const [search, setSearch] = useState("");
@@ -88,16 +93,25 @@ export default function OrdersListScreen() {
   const handleRefreshToday = () => {
     refetch();
     todayQuery.refetch();
+    qc.invalidateQueries({ queryKey: GENERAL_NOTES_QUERY_KEY });
+  };
+
+  const handleRefreshOrders = () => {
+    refetch();
+    qc.invalidateQueries({ queryKey: GENERAL_NOTES_QUERY_KEY });
   };
 
   return (
     <View style={styles.container}>
       <Stack.Screen options={{ headerShown: false }} />
 
-      {/* Header */}
-
-      {/* Full-Width Top Mode Tabs (Figma) */}
-      <View style={switchStyles.outer}>
+      {/* Full-Width Top Mode Tabs */}
+      <View
+        style={[
+          switchStyles.outer,
+          { paddingTop: Math.max(insets.top, 12) + 8 },
+        ]}
+      >
         <View style={switchStyles.wrap}>
           {(
             [
@@ -121,6 +135,11 @@ export default function OrdersListScreen() {
             );
           })}
         </View>
+      </View>
+
+      {/* General Notes */}
+      <View style={switchStyles.notesWrap}>
+        <GeneralNotesCard />
       </View>
 
       {homeTab === "TODAY" ? (
@@ -200,7 +219,7 @@ export default function OrdersListScreen() {
               refreshControl={
                 <RefreshControl
                   refreshing={isRefetching}
-                  onRefresh={refetch}
+                  onRefresh={handleRefreshOrders}
                   tintColor={colors.primary}
                 />
               }
@@ -285,7 +304,10 @@ export default function OrdersListScreen() {
 const switchStyles = StyleSheet.create({
   outer: {
     paddingHorizontal: spacing.lg,
-    paddingTop: "45",
+    paddingBottom: spacing.sm,
+  },
+  notesWrap: {
+    paddingHorizontal: spacing.lg,
     paddingBottom: spacing.sm,
   },
   wrap: {

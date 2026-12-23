@@ -20,7 +20,7 @@ import { AttachmentsModule } from './attachments/attachments.module';
 import { WorkshopsModule } from './workshops/workshops.module';
 import { FormsModule } from './forms/forms.module';
 import { ReportsModule } from './reports/reports.module';
-
+import { NotesModule } from './notes/notes.module';
 @Module({
   imports: [
     ConfigModule.forRoot({
@@ -58,6 +58,7 @@ import { ReportsModule } from './reports/reports.module';
     WorkshopsModule,
     FormsModule,
     ReportsModule,
+    NotesModule,
   ],
   controllers: [HealthController],
   providers: [{ provide: APP_GUARD, useClass: ThrottlerGuard }],

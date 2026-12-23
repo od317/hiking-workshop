@@ -877,3 +877,14 @@ export interface WorkshopsReportResponse {
   };
   workshops: WorkshopReportItem[];
 }
+
+export interface GeneralNote {
+  id: string;
+  content: string;
+  createdAt: string;
+  updatedAt: string;
+  createdBy: {
+    id: string;
+    fullName: string;
+  };
+}
