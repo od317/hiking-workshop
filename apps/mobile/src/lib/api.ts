@@ -714,3 +714,166 @@ export interface ModelDetailResponse {
     distinctSeasons: string[];
   };
 }
+
+export interface ReportDateRange {
+  from: string;
+  to: string;
+}
+
+export interface StepReportModelRow {
+  orderId: string;
+  orderNumber: string;
+  title?: string | null;
+  customerName: string;
+  primaryQty: number;
+  secondaryQty: number;
+  tertiaryQty: number;
+  recordsCount: number;
+  stepDoneInRange: boolean;
+  summary?: string | null;
+}
+
+export interface StepReportItem {
+  step: OrderStepType;
+  label: string;
+  unitLabel: string;
+  kind: "task" | "qty";
+  primaryTotal: number;
+  secondaryTotal: number;
+  secondaryLabel?: string | null;
+  tertiaryTotal: number;
+  tertiaryLabel?: string | null;
+  stepsCompletedCount: number;
+  modelsCount: number;
+  models: StepReportModelRow[];
+}
+
+export interface ReportsOverviewResponse {
+  range: ReportDateRange;
+  selectedSteps: OrderStepType[];
+  kpis: {
+    activeModelsCount: number;
+    stepsCompletedCount: number;
+    cutPieces: number;
+    workshopReceivedPieces: number;
+    ironedAndPackagedPieces: number;
+    deliveredPieces: number;
+  };
+  steps: StepReportItem[];
+}
+
+export interface FabricReportColorRow {
+  color: string;
+  consumedQty: number;
+  cutQty: number;
+  workshopReceivedQty: number;
+  ironedQty: number;
+  packagedQty: number;
+  fittedQty: number;
+  qcPassedQty: number;
+  deliveredQty: number;
+}
+
+export interface FabricReportModelRow {
+  orderId: string;
+  orderNumber: string;
+  title?: string | null;
+  customerName: string;
+  consumedQty: number;
+  cutQty: number;
+  workshopReceivedQty: number;
+  ironedQty: number;
+  packagedQty: number;
+  fittedQty: number;
+  qcPassedQty: number;
+  deliveredQty: number;
+  colors: string[];
+}
+
+export interface FabricReportItem {
+  fabricKey: string;
+  materialId?: string | null;
+  name: string;
+  unit: string;
+  supplier?: string | null;
+  consumedQty: number;
+  cutQty: number;
+  workshopReceivedQty: number;
+  ironedQty: number;
+  packagedQty: number;
+  fittedQty: number;
+  qcPassedQty: number;
+  deliveredQty: number;
+  modelsCount: number;
+  colors: FabricReportColorRow[];
+  models: FabricReportModelRow[];
+}
+
+export interface FabricsReportResponse {
+  range: ReportDateRange;
+  selectedSteps: OrderStepType[];
+  totals: {
+    fabricsCount: number;
+    totalCutPieces: number;
+    totalWorkshopReceived: number;
+    totalDelivered: number;
+  };
+  fabrics: FabricReportItem[];
+}
+
+export interface WorkshopReportActivityLine {
+  key: string;
+  stage: "SEWING" | "BUTTONHOLES" | "ACCESSORY_PREP";
+  stageLabel: string;
+  itemLabel: string;
+  unit: string;
+  sentQty: number;
+  receivedQty: number;
+  needsFixQty: number;
+}
+
+export interface WorkshopReportModelRow {
+  orderId: string;
+  orderNumber: string;
+  title?: string | null;
+  customerName: string;
+  sewingSent: number;
+  sewingReceived: number;
+  buttonholesSent: number;
+  buttonholesReceived: number;
+  accessorySent: number;
+  accessoryReady: number;
+  accessoryNeedsFix: number;
+  lines: WorkshopReportActivityLine[];
+}
+
+export interface WorkshopReportItem {
+  workshopId: string;
+  name: string;
+  phone?: string | null;
+  sewingSent: number;
+  sewingReceived: number;
+  buttonholesSent: number;
+  buttonholesReceived: number;
+  accessorySent: number;
+  accessoryReady: number;
+  accessoryNeedsFix: number;
+  totalGarmentSent: number;
+  totalGarmentReceived: number;
+  batchesCount: number;
+  receiptsCount: number;
+  modelsCount: number;
+  models: WorkshopReportModelRow[];
+}
+
+export interface WorkshopsReportResponse {
+  range: ReportDateRange;
+  selectedSteps: OrderStepType[];
+  totals: {
+    workshopsCount: number;
+    totalGarmentSent: number;
+    totalGarmentReceived: number;
+    totalAccessoryReady: number;
+  };
+  workshops: WorkshopReportItem[];
+}
