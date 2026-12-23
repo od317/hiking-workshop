@@ -320,7 +320,7 @@ export const styles = StyleSheet.create({
   },
   pendingTitle: {
     fontFamily: fonts.bold,
-    fontSize: 13,
+    fontSize: 15,
     color: colors.warning.title,
   },
   pendingList: {

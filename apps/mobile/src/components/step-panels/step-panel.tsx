@@ -3,6 +3,7 @@ import { useRouter } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 
 import { StepFlowBar } from "@/components/step-flow-bar";
+import { StepSkipAction } from "@/components/step-header";
 import { AccessoriesStepPanel } from "@/components/step-panels/accessories-step-panel";
 import { ClothStepPanel } from "@/components/step-panels/cloth-step-panel";
 import { CuttingStepPanel } from "@/components/step-panels/cutting-step-panel";
@@ -42,9 +43,11 @@ export function StepPanel({
       case "WORKSHOP":
         return <WorkshopStepPanel order={order} />;
       case "IRONING":
-        return <FinishingStepPanel order={order} stage="IRONING" />;
+        return <FinishingStepPanel order={order} stage="IRONING" hideSkip />;
       case "ACCESSORY_FITTING":
-        return <FinishingStepPanel order={order} stage="ACCESSORY_FITTING" />;
+        return (
+          <FinishingStepPanel order={order} stage="ACCESSORY_FITTING" hideSkip />
+        );
       case "FINAL_CHECK":
         return <FulfillmentStepPanel order={order} stage="FINAL_CHECK" />;
       case "DELIVERY":
@@ -66,6 +69,13 @@ export function StepPanel({
 
   return (
     <View style={{ gap: 10 }}>
+      {(step.type === "IRONING" || step.type === "ACCESSORY_FITTING") && (
+        <StepSkipAction
+          orderId={order.id}
+          stepType={step.type}
+          status={step.status}
+        />
+      )}
       <StepFlowBar order={order} step={step} onOpenStep={onOpenStep} />
       {renderBody()}
     </View>

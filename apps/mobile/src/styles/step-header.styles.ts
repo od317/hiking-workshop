@@ -30,10 +30,15 @@ export const styles = StyleSheet.create({
   },
   actionBtnComplete: { backgroundColor: colors.status.completed.dot },
   actionBtnPrimary: { backgroundColor: colors.primary },
-  actionBtnNeutral: {
-    backgroundColor: colors.surface,
+  actionBtnSkip: {
+    flex: 0,
+    width: 82,
+    height: 28,
+    paddingHorizontal: 6,
+    borderRadius: 6,
+    backgroundColor: "rgba(242, 242, 242, 0.77)",
     borderWidth: 1,
-    borderColor: colors.borderStrong,
+    borderColor: "rgba(52, 125, 181, 0.1)",
   },
   actionBtnDisabled: { opacity: 0.5 },
   actionText: {
@@ -42,7 +47,12 @@ export const styles = StyleSheet.create({
     fontSize: 14,
     color: colors.onPrimary,
   },
-  actionTextNeutral: { color: colors.textSecondary },
+  actionTextSkip: {
+    fontFamily: fonts.regular,
+    fontSize: 11,
+    lineHeight: 14,
+    color: "#6E7174",
+  },
 
   // ── Photos ────────────────────────────────────────────────
   photosCard: {

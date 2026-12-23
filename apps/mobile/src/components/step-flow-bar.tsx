@@ -222,7 +222,7 @@ export function StepFlowBar({
                 color={colors.warning.icon}
               />
               <Text style={styles.carryTitle}>
-                متبقي من مراحل سابقة ({upstreamGroups.length})
+                متبقي
               </Text>
             </View>
             <Ionicons

@@ -7,24 +7,24 @@ import { OrderDetail, OrderStepStatus, OrderStepType } from "@/lib/api";
 import { ApiError, apiFetch } from "@/lib/api-client";
 import { STEP_LABELS } from "@/lib/step-labels";
 import { styles } from "@/styles/step-header.styles";
-import { colors } from "@/styles/theme";
-import { StepNote } from "./step-note";
 
 interface StepHeaderProps {
   orderId: string;
   stepType: OrderStepType;
   hidePhotos?: boolean;
+  hideSkip?: boolean;
 }
 
-export function StepHeader({ orderId, stepType, hidePhotos }: StepHeaderProps) {
+export function StepSkipAction({
+  orderId,
+  stepType,
+  status,
+}: {
+  orderId: string;
+  stepType: OrderStepType;
+  status: OrderStepStatus;
+}) {
   const qc = useQueryClient();
-
-  const { data: order } = useQuery({
-    queryKey: ["order", orderId],
-    queryFn: () => apiFetch<OrderDetail>(`/orders/${orderId}`),
-    enabled: Boolean(orderId),
-  });
-
   const updateStep = useMutation({
     mutationFn: (status: OrderStepStatus) =>
       apiFetch(`/orders/${orderId}/steps/${stepType}`, {
@@ -43,42 +43,65 @@ export function StepHeader({ orderId, stepType, hidePhotos }: StepHeaderProps) {
     },
   });
 
-  const currentStep = order?.steps.find((s) => s.type === stepType);
-  const isDone = currentStep?.status === "DONE";
-  const isSkipped = currentStep?.status === "SKIPPED";
+  const isDone = status === "DONE";
+  const isSkipped = status === "SKIPPED";
   const canSkip = stepType === "IRONING" || stepType === "ACCESSORY_FITTING";
   const busy = updateStep.isPending;
 
-  if (!currentStep) return null;
+  if (!canSkip || isDone) return null;
 
   return (
     <View style={styles.wrap}>
       <View style={styles.actionsRow}>
-        {canSkip && !isDone ? (
-          <Pressable
-            style={[
-              styles.actionBtn,
-              isSkipped ? styles.actionBtnPrimary : styles.actionBtnNeutral,
-              busy && styles.actionBtnDisabled,
-            ]}
-            disabled={busy}
-            onPress={() =>
-              updateStep.mutate(isSkipped ? "NOT_STARTED" : "SKIPPED")
-            }
+        <Pressable
+          style={[
+            styles.actionBtn,
+            isSkipped ? styles.actionBtnPrimary : styles.actionBtnSkip,
+            busy && styles.actionBtnDisabled,
+          ]}
+          disabled={busy}
+          onPress={() =>
+            updateStep.mutate(isSkipped ? "NOT_STARTED" : "SKIPPED")
+          }
+        >
+          <Text
+            style={[styles.actionText, !isSkipped && styles.actionTextSkip]}
+            numberOfLines={1}
+            adjustsFontSizeToFit
           >
-            <Text
-              style={[
-                styles.actionText,
-                !isSkipped && styles.actionTextNeutral,
-              ]}
-              numberOfLines={1}
-              adjustsFontSizeToFit
-            >
-              {isSkipped ? "تفعيل المرحلة" : "غير مطلوب"}
-            </Text>
-          </Pressable>
-        ) : null}
+            {isSkipped ? "تفعيل المرحلة" : "تخطي الخطوة"}
+          </Text>
+        </Pressable>
       </View>
+    </View>
+  );
+}
+
+export function StepHeader({
+  orderId,
+  stepType,
+  hidePhotos,
+  hideSkip,
+}: StepHeaderProps) {
+  const { data: order } = useQuery({
+    queryKey: ["order", orderId],
+    queryFn: () => apiFetch<OrderDetail>(`/orders/${orderId}`),
+    enabled: Boolean(orderId) && !(hideSkip && hidePhotos),
+  });
+
+  const currentStep = order?.steps.find((s) => s.type === stepType);
+
+  if (!currentStep || (hideSkip && hidePhotos)) return null;
+
+  return (
+    <View style={styles.wrap}>
+      {hideSkip ? null : (
+        <StepSkipAction
+          orderId={orderId}
+          stepType={stepType}
+          status={currentStep.status}
+        />
+      )}
 
       {hidePhotos ? null : (
         <View style={styles.photosCard}>

@@ -41,9 +41,11 @@ function digitsOnly(v: string) {
 export function FinishingStepPanel({
   order,
   stage,
+  hideSkip,
 }: {
   order: OrderDetail;
   stage: StageType;
+  hideSkip?: boolean;
 }) {
   const id = order.id;
   const qc = useQueryClient();
@@ -115,7 +117,12 @@ export function FinishingStepPanel({
   if (isLoading) {
     return (
       <View style={panelStyles.panel}>
-        <StepHeader orderId={id} stepType={stage} hidePhotos />
+        <StepHeader
+          orderId={id}
+          stepType={stage}
+          hidePhotos
+          hideSkip={hideSkip}
+        />
         <ActivityIndicator color={colors.primary} />
       </View>
     );
@@ -124,7 +131,12 @@ export function FinishingStepPanel({
   if (isError || !data) {
     return (
       <View style={panelStyles.panel}>
-        <StepHeader orderId={id} stepType={stage} hidePhotos />
+        <StepHeader
+          orderId={id}
+          stepType={stage}
+          hidePhotos
+          hideSkip={hideSkip}
+        />
         <Text style={styles.errorText}>
           {error instanceof ApiError ? error.message : "تعذر التحميل"}
         </Text>
@@ -174,7 +186,12 @@ export function FinishingStepPanel({
 
   return (
     <View style={panelStyles.panel}>
-      <StepHeader orderId={id} stepType={stage} hidePhotos />
+      <StepHeader
+        orderId={id}
+        stepType={stage}
+        hidePhotos
+        hideSkip={hideSkip}
+      />
 
       {skipped ? (
         <Text style={styles.empty}>

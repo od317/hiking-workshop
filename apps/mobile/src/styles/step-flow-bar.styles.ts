@@ -32,7 +32,7 @@ export const styles = StyleSheet.create({
   carryTitle: {
     flex: 1,
     fontFamily: fonts.bold,
-    fontSize: 13,
+    fontSize: 15,
     color: colors.warning.title,
   },
   carryBody: {

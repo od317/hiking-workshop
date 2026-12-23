@@ -956,7 +956,7 @@ export default function OrderDetailScreen() {
                       color={colors.warning.icon}
                     />
                     <Text style={styles.pendingTitle}>
-                      عناصر متبقية من مراحل سابقة ({tracking.pendingCount})
+                      متبقي
                     </Text>
                   </View>
                   <Ionicons
