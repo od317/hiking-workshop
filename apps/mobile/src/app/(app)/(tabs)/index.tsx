@@ -95,11 +95,6 @@ export default function OrdersListScreen() {
       <Stack.Screen options={{ headerShown: false }} />
 
       {/* Header */}
-      <View style={[styles.header, { paddingTop: insets.top + spacing.lg }]}>
-        <Text style={styles.headerTitle}>
-          {homeTab === "TODAY" ? "عمل اليوم" : "طلباتي"}
-        </Text>
-      </View>
 
       {/* Full-Width Top Mode Tabs (Figma) */}
       <View style={switchStyles.outer}>
@@ -290,7 +285,7 @@ export default function OrdersListScreen() {
 const switchStyles = StyleSheet.create({
   outer: {
     paddingHorizontal: spacing.lg,
-    paddingTop: spacing.md,
+    paddingTop: "45",
     paddingBottom: spacing.sm,
   },
   wrap: {
