@@ -25,17 +25,32 @@ export const styles = StyleSheet.create({
   },
   summaryHeader: {
     width: "100%",
-    gap: 2,
+    gap: 4,
+  },
+  summaryTopRow: {
+    width: "100%",
+    flexDirection: rtl.row,
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: spacing.sm,
   },
   summaryTitle: {
-    width: "100%",
+    flex: 1,
+    minWidth: 0,
     fontFamily: fonts.bold,
     fontSize: 14,
     color: colors.textPrimary,
     writingDirection: "rtl",
   },
-  summarySub: {
+  summaryActionsWrap: {
+    flexShrink: 0,
+  },
+  summarySubRow: {
     width: "100%",
+    flexDirection: "row",
+    justifyContent: "flex-start",
+  },
+  summarySub: {
     fontFamily: fonts.regular,
     fontSize: 13,
     color: colors.textSecondary,
@@ -114,6 +129,7 @@ export const styles = StyleSheet.create({
     fontFamily: fonts.bold,
     fontSize: 15,
     color: colors.textPrimary,
+    writingDirection: "rtl",
   },
   lineSubRow: {
     width: "100%",
@@ -135,7 +151,6 @@ export const styles = StyleSheet.create({
     fontFamily: fonts.regular,
     fontSize: 13,
     color: colors.textSecondary,
-    textAlign: "right",
     writingDirection: "rtl",
   },
   lineDivider: {
@@ -144,7 +159,6 @@ export const styles = StyleSheet.create({
     backgroundColor: colors.driver,
   },
 
-  // ── Stats Toggle Pill Bar ─────────────────────────────────
   // ── Stats Toggle Pill Bar ─────────────────────────────────
   lineStatsBar: {
     width: "100%",
@@ -221,7 +235,6 @@ export const styles = StyleSheet.create({
     fontFamily: fonts.medium,
     fontSize: 14,
     color: colors.textPrimary,
-    textAlign: "right",
     writingDirection: "rtl",
   },
   saveBtn: {

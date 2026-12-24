@@ -224,14 +224,24 @@ export function CuttingStepPanel({ order }: { order: OrderDetail }) {
 
   return (
     <View style={panelStyles.panel}>
-      {/* SUMMARY CARD */}
       <View style={styles.summaryCard}>
-        {cuttingStep ? <StepActionsBar step={cuttingStep} /> : null}
         <View style={styles.summaryHeader}>
-          <Text style={styles.summaryTitle}>ملخص إنجاز عمليات القص</Text>
-          <Text style={styles.summarySub}>
-            تم قص {cutQty} من أصل {orderedQty} مطلوب
-          </Text>
+          <View style={styles.summaryTopRow}>
+            <Text style={styles.summaryTitle} numberOfLines={1}>
+              ملخص إنجاز عمليات القص
+            </Text>
+            {cuttingStep ? (
+              <View style={styles.summaryActionsWrap}>
+                <StepActionsBar step={cuttingStep} />
+              </View>
+            ) : null}
+          </View>
+
+          <View style={styles.summarySubRow}>
+            <Text style={styles.summarySub}>
+              تم قص {cutQty} من أصل {orderedQty} مطلوب
+            </Text>
+          </View>
         </View>
 
         <View style={styles.statsRow}>
@@ -449,7 +459,6 @@ export function CuttingStepPanel({ order }: { order: OrderDetail }) {
                                     }))
                                   }
                                   keyboardType="number-pad"
-                                  textAlign="right"
                                 />
 
                                 <Pressable
