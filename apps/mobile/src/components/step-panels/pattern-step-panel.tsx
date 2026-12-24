@@ -238,7 +238,7 @@ export function PatternStepPanel({ order }: { order: OrderDetail }) {
       {order.patterns.length === 0 ? (
         <Text style={styles.empty}>لا يوجد باترون بعد</Text>
       ) : (
-        order.patterns.map((rawP) => {
+        order.patterns.map((rawP, i) => {
           const p = rawP as PatternWithExtras;
           const isLatest = p.versionNum === latestVersion;
           const formattedDate = formatDateTime(p.receivedAt);
@@ -249,13 +249,13 @@ export function PatternStepPanel({ order }: { order: OrderDetail }) {
           const sizeLabel = p.size?.trim() || null;
           const hasMeta = Boolean(
             p.designerName ||
-              formattedDate ||
-              formattedStepDate ||
-              p.spreadingLocation ||
-              formattedSpreadingDate ||
-              lengthLabel ||
-              widthLabel ||
-              sizeLabel,
+            formattedDate ||
+            formattedStepDate ||
+            p.spreadingLocation ||
+            formattedSpreadingDate ||
+            lengthLabel ||
+            widthLabel ||
+            sizeLabel,
           );
 
           const patternFiles = (p.attachments ?? []).filter((link) => {
@@ -277,7 +277,7 @@ export function PatternStepPanel({ order }: { order: OrderDetail }) {
               subtitle={p.designerName?.trim() || formattedDate || undefined}
               completed={isLatest}
               completedLabel="معتمدة"
-              defaultExpanded={false}
+              defaultExpanded={i == 0}
             >
               {/* Body: Square Thumbnail + Notes */}
               <View style={styles.bodyRow}>
@@ -310,9 +310,7 @@ export function PatternStepPanel({ order }: { order: OrderDetail }) {
                         size={12}
                         color={colors.primary}
                       />
-                      <Text style={styles.metaText}>
-                        الطول: {lengthLabel}
-                      </Text>
+                      <Text style={styles.metaText}>الطول: {lengthLabel}</Text>
                     </View>
                   ) : null}
 
@@ -323,9 +321,7 @@ export function PatternStepPanel({ order }: { order: OrderDetail }) {
                         size={12}
                         color={colors.primary}
                       />
-                      <Text style={styles.metaText}>
-                        العرض: {widthLabel}
-                      </Text>
+                      <Text style={styles.metaText}>العرض: {widthLabel}</Text>
                     </View>
                   ) : null}
 

@@ -222,7 +222,6 @@ const cardStyles = StyleSheet.create({
     fontSize: 14,
     fontWeight: "700",
     color: "#0F172A",
-    textAlign: "right",
   },
   titleCompleted: {
     color: colors.status.completed.text,
@@ -241,7 +240,7 @@ const cardStyles = StyleSheet.create({
   sub: {
     fontSize: 12,
     color: colors.textMuted,
-    textAlign: "right",
+
     flexShrink: 1,
   },
   subCompleted: {
