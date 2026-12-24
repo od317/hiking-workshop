@@ -37,6 +37,11 @@ import { StepPanel } from "@/components/step-panels/step-panel";
 import { EditDeleteActions } from "@/components/edit-delete-actions";
 import { StepPdfExportModal } from "@/components/step-pdf-export-modal";
 import { StepBackfillModal } from "@/components/step-backfill-modal";
+import { SendBackModal } from "@/components/send-back-action";
+import {
+  StepActionsBar,
+  StepActionsProvider,
+} from "@/components/step-actions-menu";
 import {
   OrderDetail,
   OrderStep,
@@ -50,6 +55,7 @@ import {
   STATUS_META,
   STEP_STATUS_UI,
 } from "@/lib/order-status";
+import { getSendBackTargets } from "@/lib/step-carryover";
 import { STATUS_LABELS, STEP_LABELS } from "@/lib/step-labels";
 import { ROW_HEIGHT, styles } from "@/styles/order-detail.styles";
 import { colors } from "@/styles/theme";
@@ -65,13 +71,8 @@ const SEASON_PRESETS = [
   "خريفي",
 ];
 
-const BACKFILL_STEPS = new Set<OrderStepType>([
-  "WORKSHOP",
-  "IRONING",
-  "ACCESSORY_FITTING",
-  "FINAL_CHECK",
-  "DELIVERY",
-]);
+// Add each step type here as you move its custom button (e.g. إضافة قماش) into <StepActionsBar />
+const STEPS_WITH_OWN_BAR = new Set<OrderStepType>(["CUTTING"]);
 
 function computeTargetIndex(heights: number[], from: number, y: number) {
   const tops: number[] = [];
@@ -348,6 +349,8 @@ export default function OrderDetailScreen() {
   const [isReordering, setIsReordering] = useState(false);
   const [pdfStepType, setPdfStepType] = useState<OrderStepType | null>(null);
   const [backfillStepType, setBackfillStepType] =
+    useState<OrderStepType | null>(null);
+  const [sendBackStepType, setSendBackStepType] =
     useState<OrderStepType | null>(null);
   const [draggingIndex, setDraggingIndex] = useState<number | null>(null);
   const [expandedId, setExpandedId] = useState<string | null>(null);
@@ -674,6 +677,42 @@ export default function OrderDetailScreen() {
       );
     },
   });
+
+  const toggleSkipStep = useMutation({
+    mutationFn: (step: OrderStep) =>
+      apiFetch(`/orders/${id}/steps/${step.type}`, {
+        method: "PATCH",
+        body: {
+          status: step.status === "SKIPPED" ? "NOT_STARTED" : "SKIPPED",
+        },
+      }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["order", id] });
+      qc.invalidateQueries({ queryKey: ["orders"] });
+    },
+    onError: (err) => {
+      Alert.alert(
+        "تعذر تحديث المرحلة",
+        err instanceof ApiError ? err.message : "حدث خطأ",
+      );
+    },
+  });
+
+  const handleToggleSkip = (step: OrderStep) => {
+    const isSkipped = step.status === "SKIPPED";
+    void confirmDialog({
+      title: isSkipped ? "إلغاء تخطي المرحلة" : "تخطي المرحلة",
+      message: isSkipped
+        ? `هل تريد إعادة تفعيل مرحلة "${STEP_LABELS[step.type]}"؟`
+        : `هل تريد تخطي مرحلة "${STEP_LABELS[step.type]}"؟`,
+      confirmText: isSkipped ? "إعادة التفعيل" : "تخطي",
+      cancelText: "تراجع",
+      tone: "primary",
+      onConfirm: async () => {
+        await toggleSkipStep.mutateAsync(step).catch(() => {});
+      },
+    });
+  };
 
   const startReordering = () => {
     setExpanded(null);
@@ -1045,115 +1084,59 @@ export default function OrderDetailScreen() {
           )}
         </View>
 
-        <View
-          style={styles.stepsList}
-          onLayout={(e) => {
-            stepsListYRef.current = e.nativeEvent.layout.y;
+        <StepActionsProvider
+          value={{
+            onExportPdf: (stepType) => setPdfStepType(stepType),
+            onToggleSkip: handleToggleSkip,
+            onAddNew: (stepType) => setBackfillStepType(stepType),
+            onSendBack: (stepType) => setSendBackStepType(stepType),
+            canSendBack: (stepType) =>
+              (board?.lines?.length ?? 0) > 0 &&
+              getSendBackTargets(localSteps, stepType).length > 0,
           }}
         >
-          {localSteps.map((step, index) => {
-            const isExpanded = expandedId === step.id;
-            return (
-              <DraggableStepRow
-                key={step.id}
-                step={step}
-                index={index}
-                activeIdx={activeIdx}
-                targetIdx={targetIdx}
-                dragY={dragY}
-                isBeingDragged={draggingIndex === index}
-                isExpanded={isExpanded}
-                isReordering={isReordering}
-                reworkCount={reworkCountByStage.get(step.type) ?? 0}
-                onToggle={() => setExpanded(isExpanded ? null : step.id)}
-                onBodyLayout={(h) => {
-                  bodyHeightRef.current = h;
-                }}
-                onDragStart={handleDragStart}
-                onDragMove={handleDragMove}
-                onDragEnd={handleDragEnd}
-              >
-                <View
-                  style={{
-                    flexDirection: "row-reverse",
-                    flexWrap: "wrap",
-                    gap: 8,
-                    marginBottom: 8,
-                  }}
-                >
-                  <Pressable
-                    style={{
-                      flexDirection: "row-reverse",
-                      alignItems: "center",
-                      gap: 5,
-                      paddingHorizontal: 10,
-                      paddingVertical: 5,
-                      borderRadius: 8,
-                      backgroundColor: "#DBEAFE",
-                      borderWidth: 1,
-                      borderColor: "rgba(52, 125, 181, 0.22)",
-                    }}
-                    onPress={() => setPdfStepType(step.type)}
-                  >
-                    <Ionicons
-                      name="document-text-outline"
-                      size={14}
-                      color={colors.primary}
-                    />
-                    <Text
-                      style={{
-                        fontSize: 12,
-                        fontWeight: "700",
-                        color: colors.primary,
-                      }}
-                    >
-                      تصدير PDF
-                    </Text>
-                  </Pressable>
-
-                  {BACKFILL_STEPS.has(step.type) &&
-                  step.status !== "SKIPPED" ? (
-                    <Pressable
-                      style={{
-                        flexDirection: "row-reverse",
-                        alignItems: "center",
-                        gap: 5,
-                        paddingHorizontal: 10,
-                        paddingVertical: 5,
-                        borderRadius: 8,
-                        backgroundColor: "rgba(15, 157, 88, 0.12)",
-                        borderWidth: 1,
-                        borderColor: "rgba(15, 157, 88, 0.28)",
-                      }}
-                      onPress={() => setBackfillStepType(step.type)}
-                    >
-                      <Ionicons
-                        name="flash-outline"
-                        size={14}
-                        color={colors.ok}
-                      />
-                      <Text
-                        style={{
-                          fontSize: 12,
-                          fontWeight: "700",
-                          color: colors.ok,
-                        }}
-                      >
-                        إدخال مع إكمال السابق
-                      </Text>
-                    </Pressable>
-                  ) : null}
-                </View>
-
-                <StepPanel
-                  order={order}
+          <View
+            style={styles.stepsList}
+            onLayout={(e) => {
+              stepsListYRef.current = e.nativeEvent.layout.y;
+            }}
+          >
+            {localSteps.map((step, index) => {
+              const isExpanded = expandedId === step.id;
+              return (
+                <DraggableStepRow
+                  key={step.id}
                   step={step}
-                  onOpenStep={openStepByType}
-                />
-              </DraggableStepRow>
-            );
-          })}
-        </View>
+                  index={index}
+                  activeIdx={activeIdx}
+                  targetIdx={targetIdx}
+                  dragY={dragY}
+                  isBeingDragged={draggingIndex === index}
+                  isExpanded={isExpanded}
+                  isReordering={isReordering}
+                  reworkCount={reworkCountByStage.get(step.type) ?? 0}
+                  onToggle={() => setExpanded(isExpanded ? null : step.id)}
+                  onBodyLayout={(h) => {
+                    bodyHeightRef.current = h;
+                  }}
+                  onDragStart={handleDragStart}
+                  onDragMove={handleDragMove}
+                  onDragEnd={handleDragEnd}
+                >
+                  {!STEPS_WITH_OWN_BAR.has(step.type) ? (
+                    <StepActionsBar step={step} />
+                  ) : null}
+
+                  <StepPanel
+                    order={order}
+                    step={step}
+                    onOpenStep={openStepByType}
+                  />
+                </DraggableStepRow>
+              );
+            })}
+          </View>
+        </StepActionsProvider>
       </ScrollView>
 
       {/* Anchored 3-Dots Dropdown Popover (Right Side) */}
@@ -1383,6 +1366,13 @@ export default function OrderDetailScreen() {
         orderId={order.id}
         targetStep={backfillStepType}
         onClose={() => setBackfillStepType(null)}
+      />
+
+      <SendBackModal
+        visible={sendBackStepType !== null}
+        order={order}
+        stepType={sendBackStepType}
+        onClose={() => setSendBackStepType(null)}
       />
     </View>
   );

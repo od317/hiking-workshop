@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   Alert,
   KeyboardAvoidingView,
@@ -33,38 +33,48 @@ function digitsOnly(v: string) {
   return out;
 }
 
-export function SendBackAction({
+export interface SendBackModalProps {
+  visible: boolean;
+  order: OrderDetail;
+  stepType: OrderStepType | null;
+  onClose: () => void;
+}
+
+export function SendBackModal({
+  visible,
   order,
   stepType,
-  label = "إرجاع قطعة",
-}: {
-  order: OrderDetail;
-  stepType: OrderStepType;
-  label?: string;
-}) {
+  onClose,
+}: SendBackModalProps) {
   const orderId = order.id;
   const qc = useQueryClient();
   const insets = useSafeAreaInsets();
 
-  const [modalOpen, setModalOpen] = useState(false);
   const [selectedLineId, setSelectedLineId] = useState<string | null>(null);
   const [targetStage, setTargetStage] = useState<OrderStepType | null>(null);
   const [qty, setQty] = useState("1");
   const [reason, setReason] = useState("");
 
   const targets = useMemo(
-    () => getSendBackTargets(order.steps, stepType),
+    () => (stepType ? getSendBackTargets(order.steps, stepType) : []),
     [order.steps, stepType],
   );
 
   const { data: board } = useQuery({
     queryKey: ["production", orderId],
     queryFn: () => apiFetch<ProductionBoard>(`/orders/${orderId}/production`),
-    enabled: targets.length > 0,
+    enabled: visible && targets.length > 0,
   });
 
   const lines = board?.lines ?? [];
-  const canShow = targets.length > 0 && lines.length > 0;
+
+  useEffect(() => {
+    if (!visible || !stepType) return;
+    setSelectedLineId(lines[0]?.id ?? null);
+    setTargetStage(targets[targets.length - 1] ?? null);
+    setQty("1");
+    setReason("");
+  }, [visible, stepType, lines.length, targets]);
 
   const sendBack = useMutation({
     mutationFn: () =>
@@ -79,10 +89,11 @@ export function SendBackAction({
         },
       }),
     onSuccess: () => {
-      setModalOpen(false);
+      onClose();
       setReason("");
       setQty("1");
       qc.invalidateQueries({ queryKey: ["production", orderId] });
+      qc.invalidateQueries({ queryKey: ["workshop-summary", orderId] });
       qc.invalidateQueries({ queryKey: ["fulfillment", orderId] });
       qc.invalidateQueries({ queryKey: ["order", orderId] });
       qc.invalidateQueries({ queryKey: ["orders", "today"] });
@@ -95,21 +106,12 @@ export function SendBackAction({
     },
   });
 
-  if (!canShow) return null;
-
-  const openModal = () => {
-    setSelectedLineId(lines[0]?.id ?? null);
-    setTargetStage(targets[targets.length - 1] ?? null);
-    setQty("1");
-    setReason("");
-    setModalOpen(true);
-  };
-
   const selectedLine = lines.find((l) => l.id === selectedLineId);
   const qtyNum = Number(qty) || 0;
   const maxQty = selectedLine?.orderedQty ?? 0;
   const exceedsQty = Boolean(selectedLine) && qtyNum > maxQty;
   const canSubmit =
+    Boolean(stepType) &&
     Boolean(selectedLineId) &&
     Boolean(targetStage) &&
     qtyNum > 0 &&
@@ -118,165 +120,197 @@ export function SendBackAction({
     !sendBack.isPending;
 
   return (
+    <Modal
+      visible={visible}
+      transparent
+      statusBarTranslucent
+      animationType="slide"
+      onRequestClose={() => !sendBack.isPending && onClose()}
+    >
+      <KeyboardAvoidingView
+        style={flowStyles.modalBackdrop}
+        behavior={Platform.OS === "ios" ? "padding" : undefined}
+      >
+        <View
+          style={[
+            flowStyles.modalSheet,
+            { paddingBottom: Math.max(insets.bottom, spacing.lg) },
+          ]}
+        >
+          <View style={flowStyles.modalHeader}>
+            <Text style={flowStyles.modalTitle}>إرجاع قطع لمرحلة سابقة</Text>
+            <Pressable
+              style={flowStyles.modalCloseBtn}
+              disabled={sendBack.isPending}
+              onPress={onClose}
+            >
+              <Ionicons name="close" size={18} color={colors.textPrimary} />
+            </Pressable>
+          </View>
+
+          <ScrollView
+            contentContainerStyle={flowStyles.modalScroll}
+            keyboardShouldPersistTaps="handled"
+          >
+            <View style={flowStyles.fieldBlock}>
+              <Text style={flowStyles.fieldLabel}>اختر اللون والمقاس</Text>
+              <View style={flowStyles.chipsWrap}>
+                {lines.map((l) => {
+                  const active = l.id === selectedLineId;
+                  return (
+                    <Pressable
+                      key={l.id}
+                      style={[flowStyles.chip, active && flowStyles.chipActive]}
+                      onPress={() => setSelectedLineId(l.id)}
+                    >
+                      <View
+                        style={[
+                          flowStyles.dot,
+                          { backgroundColor: colorDot(l.color) },
+                        ]}
+                      />
+                      <Text
+                        style={[
+                          flowStyles.chipText,
+                          active && flowStyles.chipTextActive,
+                        ]}
+                      >
+                        {l.color} - {l.size}
+                      </Text>
+                    </Pressable>
+                  );
+                })}
+              </View>
+            </View>
+
+            <View style={flowStyles.fieldBlock}>
+              <Text style={flowStyles.fieldLabel}>إرجاع إلى مرحلة</Text>
+              <View style={flowStyles.chipsWrap}>
+                {targets.map((t) => {
+                  const active = t === targetStage;
+                  return (
+                    <Pressable
+                      key={t}
+                      style={[flowStyles.chip, active && flowStyles.chipActive]}
+                      onPress={() => setTargetStage(t)}
+                    >
+                      <Text
+                        style={[
+                          flowStyles.chipText,
+                          active && flowStyles.chipTextActive,
+                        ]}
+                      >
+                        {STEP_LABELS[t]}
+                      </Text>
+                    </Pressable>
+                  );
+                })}
+              </View>
+            </View>
+
+            <View style={flowStyles.fieldBlock}>
+              <Text style={flowStyles.fieldLabel}>
+                عدد القطع {maxQty > 0 ? `(حتى ${maxQty})` : ""}
+              </Text>
+              <TextInput
+                style={flowStyles.input}
+                placeholder="1"
+                placeholderTextColor={colors.textMuted}
+                value={qty}
+                onChangeText={(v) => setQty(digitsOnly(v))}
+                keyboardType="number-pad"
+                textAlign="center"
+              />
+              {exceedsQty ? (
+                <Text style={flowStyles.errorHint}>
+                  الحد الأقصى لهذا المقاس هو {maxQty} قطعة
+                </Text>
+              ) : null}
+            </View>
+
+            <View style={flowStyles.fieldBlock}>
+              <Text style={flowStyles.fieldLabel}>
+                ملاحظة التعديل المطلوب *
+              </Text>
+              <TextInput
+                style={flowStyles.textarea}
+                placeholder="اكتب سبب الإرجاع والتعديل المطلوب..."
+                placeholderTextColor={colors.textMuted}
+                value={reason}
+                onChangeText={setReason}
+                multiline
+                textAlign="right"
+              />
+            </View>
+          </ScrollView>
+
+          <View style={flowStyles.modalFooter}>
+            <Pressable
+              style={[flowStyles.submitBtn, !canSubmit && { opacity: 0.5 }]}
+              disabled={!canSubmit}
+              onPress={() => sendBack.mutate()}
+            >
+              <Ionicons
+                name="return-up-back-outline"
+                size={17}
+                color={colors.onPrimary}
+              />
+              <Text style={flowStyles.submitBtnText}>
+                {sendBack.isPending ? "جاري الإرسال..." : "إرسال للتعديل"}
+              </Text>
+            </Pressable>
+
+            <Pressable
+              style={flowStyles.cancelModalBtn}
+              disabled={sendBack.isPending}
+              onPress={onClose}
+            >
+              <Text style={flowStyles.cancelModalText}>إلغاء</Text>
+            </Pressable>
+          </View>
+        </View>
+      </KeyboardAvoidingView>
+    </Modal>
+  );
+}
+
+/** Kept for backward compatibility until individual step panels remove inline SendBackAction. */
+export function SendBackAction({
+  order,
+  stepType,
+  label = "إرجاع قطعة",
+}: {
+  order: OrderDetail;
+  stepType: OrderStepType;
+  label?: string;
+}) {
+  const [modalOpen, setModalOpen] = useState(false);
+
+  const targets = useMemo(
+    () => getSendBackTargets(order.steps, stepType),
+    [order.steps, stepType],
+  );
+
+  const { data: board } = useQuery({
+    queryKey: ["production", order.id],
+    queryFn: () => apiFetch<ProductionBoard>(`/orders/${order.id}/production`),
+    enabled: targets.length > 0,
+  });
+
+  if (targets.length === 0 || (board?.lines?.length ?? 0) === 0) return null;
+
+  return (
     <>
-      <Pressable style={btnStyles.btn} onPress={openModal}>
+      <Pressable style={btnStyles.btn} onPress={() => setModalOpen(true)}>
         <Text style={btnStyles.text}>{label}</Text>
       </Pressable>
 
-      <Modal
+      <SendBackModal
         visible={modalOpen}
-        transparent
-        animationType="slide"
-        onRequestClose={() => setModalOpen(false)}
-      >
-        <KeyboardAvoidingView
-          style={flowStyles.modalBackdrop}
-          behavior={Platform.OS === "ios" ? "padding" : undefined}
-        >
-          <View
-            style={[
-              flowStyles.modalSheet,
-              { paddingBottom: Math.max(insets.bottom, spacing.lg) },
-            ]}
-          >
-            <View style={flowStyles.modalHeader}>
-              <Text style={flowStyles.modalTitle}>إرجاع قطع لمرحلة سابقة</Text>
-              <Pressable
-                style={flowStyles.modalCloseBtn}
-                onPress={() => setModalOpen(false)}
-              >
-                <Ionicons name="close" size={18} color={colors.textPrimary} />
-              </Pressable>
-            </View>
-
-            <ScrollView
-              contentContainerStyle={flowStyles.modalScroll}
-              keyboardShouldPersistTaps="handled"
-            >
-              <View style={flowStyles.fieldBlock}>
-                <Text style={flowStyles.fieldLabel}>اختر اللون والمقاس</Text>
-                <View style={flowStyles.chipsWrap}>
-                  {lines.map((l) => {
-                    const active = l.id === selectedLineId;
-                    return (
-                      <Pressable
-                        key={l.id}
-                        style={[
-                          flowStyles.chip,
-                          active && flowStyles.chipActive,
-                        ]}
-                        onPress={() => setSelectedLineId(l.id)}
-                      >
-                        <View
-                          style={[
-                            flowStyles.dot,
-                            { backgroundColor: colorDot(l.color) },
-                          ]}
-                        />
-                        <Text
-                          style={[
-                            flowStyles.chipText,
-                            active && flowStyles.chipTextActive,
-                          ]}
-                        >
-                          {l.color} - {l.size}
-                        </Text>
-                      </Pressable>
-                    );
-                  })}
-                </View>
-              </View>
-
-              <View style={flowStyles.fieldBlock}>
-                <Text style={flowStyles.fieldLabel}>إرجاع إلى مرحلة</Text>
-                <View style={flowStyles.chipsWrap}>
-                  {targets.map((t) => {
-                    const active = t === targetStage;
-                    return (
-                      <Pressable
-                        key={t}
-                        style={[
-                          flowStyles.chip,
-                          active && flowStyles.chipActive,
-                        ]}
-                        onPress={() => setTargetStage(t)}
-                      >
-                        <Text
-                          style={[
-                            flowStyles.chipText,
-                            active && flowStyles.chipTextActive,
-                          ]}
-                        >
-                          {STEP_LABELS[t]}
-                        </Text>
-                      </Pressable>
-                    );
-                  })}
-                </View>
-              </View>
-
-              <View style={flowStyles.fieldBlock}>
-                <Text style={flowStyles.fieldLabel}>
-                  عدد القطع {maxQty > 0 ? `(حتى ${maxQty})` : ""}
-                </Text>
-                <TextInput
-                  style={flowStyles.input}
-                  placeholder="1"
-                  placeholderTextColor={colors.textMuted}
-                  value={qty}
-                  onChangeText={(v) => setQty(digitsOnly(v))}
-                  keyboardType="number-pad"
-                  textAlign="center"
-                />
-                {exceedsQty ? (
-                  <Text style={flowStyles.errorHint}>
-                    الحد الأقصى لهذا المقاس هو {maxQty} قطعة
-                  </Text>
-                ) : null}
-              </View>
-
-              <View style={flowStyles.fieldBlock}>
-                <Text style={flowStyles.fieldLabel}>
-                  ملاحظة التعديل المطلوب *
-                </Text>
-                <TextInput
-                  style={flowStyles.textarea}
-                  placeholder="اكتب سبب الإرجاع والتعديل المطلوب..."
-                  placeholderTextColor={colors.textMuted}
-                  value={reason}
-                  onChangeText={setReason}
-                  multiline
-                  textAlign="right"
-                />
-              </View>
-            </ScrollView>
-
-            <View style={flowStyles.modalFooter}>
-              <Pressable
-                style={[flowStyles.submitBtn, !canSubmit && { opacity: 0.5 }]}
-                disabled={!canSubmit}
-                onPress={() => sendBack.mutate()}
-              >
-                <Ionicons
-                  name="return-up-back-outline"
-                  size={17}
-                  color={colors.onPrimary}
-                />
-                <Text style={flowStyles.submitBtnText}>
-                  {sendBack.isPending ? "جاري الإرسال..." : "إرسال للتعديل"}
-                </Text>
-              </Pressable>
-
-              <Pressable
-                style={flowStyles.cancelModalBtn}
-                onPress={() => setModalOpen(false)}
-              >
-                <Text style={flowStyles.cancelModalText}>إلغاء</Text>
-              </Pressable>
-            </View>
-          </View>
-        </KeyboardAvoidingView>
-      </Modal>
+        order={order}
+        stepType={stepType}
+        onClose={() => setModalOpen(false)}
+      />
     </>
   );
 }

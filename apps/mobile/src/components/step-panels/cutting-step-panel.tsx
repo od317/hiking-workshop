@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
@@ -7,17 +7,65 @@ import {
   TextInput,
   View,
 } from "react-native";
+import { Ionicons } from "@expo/vector-icons";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
-import { CollapsibleCard } from "@/components/collapsible-card";
+import { StepActionsBar } from "@/components/step-actions-menu";
 import { OrderDetail, ProductionBoard } from "@/lib/api";
 import { ApiError, apiFetch } from "@/lib/api-client";
 import { colorDot } from "@/lib/color-dot";
+import { groupStyles } from "@/styles/cutting-groups.styles";
 import { styles } from "@/styles/cutting-step.styles";
 import { styles as panelStyles } from "@/styles/step-panel.styles";
 import { colors } from "@/styles/theme";
 
 type LineMode = "TOTAL" | "CUT";
+type BoardLine = ProductionBoard["lines"][number] & {
+  lastCutAt?: string | null;
+  lastCuttingAt?: string | null;
+  updatedAt?: string | null;
+};
+
+interface ColorGroup {
+  color: string;
+  orderedQty: number;
+  cutQty: number;
+  lastCutMs: number | null;
+  lines: BoardLine[];
+}
+
+const MONTHS = [
+  "يناير",
+  "فبراير",
+  "مارس",
+  "أبريل",
+  "مايو",
+  "يونيو",
+  "يوليو",
+  "أغسطس",
+  "سبتمبر",
+  "أكتوبر",
+  "نوفمبر",
+  "ديسمبر",
+];
+
+const pad = (n: number) => String(n).padStart(2, "0");
+
+function extractLineCutMs(line: BoardLine): number | null {
+  const raw = line.lastCutAt ?? line.lastCuttingAt ?? line.updatedAt ?? null;
+  if (!raw) return null;
+  const ms = new Date(raw).getTime();
+  return Number.isNaN(ms) ? null : ms;
+}
+
+function formatLastCutDate(ms: number | null): string {
+  if (ms === null) return "—";
+  const d = new Date(ms);
+  const h = d.getHours();
+  const period = h >= 12 ? "م" : "ص";
+  const h12 = h % 12 || 12;
+  return `${d.getDate()} ${MONTHS[d.getMonth()]} ${d.getFullYear()}، ${pad(h12)}:${pad(d.getMinutes())} ${period}`;
+}
 
 function digitsOnly(v: string) {
   let out = "";
@@ -30,8 +78,14 @@ function digitsOnly(v: string) {
 export function CuttingStepPanel({ order }: { order: OrderDetail }) {
   const id = order.id;
   const qc = useQueryClient();
+  const cuttingStep = order.steps.find((s) => s.type === "CUTTING");
 
-  // Active mode per line: "CUT" (اضافة للقص) or "TOTAL" (اضافة للعدد الكلي)
+  const [expandedColors, setExpandedColors] = useState<Record<string, boolean>>(
+    {},
+  );
+  const [expandedLines, setExpandedLines] = useState<Record<string, boolean>>(
+    {},
+  );
   const [modeMap, setModeMap] = useState<Record<string, LineMode>>({});
   const [qtyMap, setQtyMap] = useState<Record<string, string>>({});
 
@@ -45,6 +99,41 @@ export function CuttingStepPanel({ order }: { order: OrderDetail }) {
     queryKey: ["production", id],
     queryFn: () => apiFetch<ProductionBoard>(`/orders/${id}/production`),
   });
+
+  const colorGroups = useMemo<ColorGroup[]>(() => {
+    const rawLines = (board?.lines ?? []) as BoardLine[];
+    if (rawLines.length === 0) return [];
+
+    const map = new Map<string, ColorGroup>();
+
+    for (const line of rawLines) {
+      const key = line.color.trim() || "بدون لون";
+      const lineCutMs = line.cutQty > 0 ? extractLineCutMs(line) : null;
+      const existing = map.get(key);
+
+      if (existing) {
+        existing.orderedQty += line.orderedQty;
+        existing.cutQty += line.cutQty;
+        if (
+          lineCutMs !== null &&
+          (existing.lastCutMs === null || lineCutMs > existing.lastCutMs)
+        ) {
+          existing.lastCutMs = lineCutMs;
+        }
+        existing.lines.push(line);
+      } else {
+        map.set(key, {
+          color: key,
+          orderedQty: line.orderedQty,
+          cutQty: line.cutQty,
+          lastCutMs: lineCutMs,
+          lines: [line],
+        });
+      }
+    }
+
+    return Array.from(map.values());
+  }, [board?.lines]);
 
   const invalidate = () => {
     qc.invalidateQueries({ queryKey: ["production", id] });
@@ -108,6 +197,7 @@ export function CuttingStepPanel({ order }: { order: OrderDetail }) {
   if (isLoading) {
     return (
       <View style={panelStyles.panel}>
+        {cuttingStep ? <StepActionsBar step={cuttingStep} /> : null}
         <ActivityIndicator color={colors.primary} />
       </View>
     );
@@ -116,6 +206,7 @@ export function CuttingStepPanel({ order }: { order: OrderDetail }) {
   if (isError || !board) {
     return (
       <View style={panelStyles.panel}>
+        {cuttingStep ? <StepActionsBar step={cuttingStep} /> : null}
         <Text style={styles.errorText}>
           {error instanceof ApiError
             ? `خطأ ${error.status}: ${error.message}`
@@ -135,16 +226,17 @@ export function CuttingStepPanel({ order }: { order: OrderDetail }) {
     <View style={panelStyles.panel}>
       {/* SUMMARY CARD */}
       <View style={styles.summaryCard}>
+        {cuttingStep ? <StepActionsBar step={cuttingStep} /> : null}
         <View style={styles.summaryHeader}>
           <Text style={styles.summaryTitle}>ملخص إنجاز عمليات القص</Text>
           <Text style={styles.summarySub}>
-            تم قص {cutQty} من أصل {orderedQty} قطعة
+            تم قص {cutQty} من أصل {orderedQty} مطلوب
           </Text>
         </View>
 
         <View style={styles.statsRow}>
           <View style={styles.statBoxTotal}>
-            <Text style={styles.statLabel}>إجمالي المطلوب</Text>
+            <Text style={styles.statLabel}>المطلوب</Text>
             <Text style={styles.statValue}>{orderedQty} قطعة</Text>
           </View>
 
@@ -155,147 +247,231 @@ export function CuttingStepPanel({ order }: { order: OrderDetail }) {
         </View>
       </View>
 
-      {/* CUTTING BATCH CARDS */}
-      {board.lines.length === 0 ? (
+      {/* COLOR GROUPS */}
+      {colorGroups.length === 0 ? (
         <Text style={styles.empty}>
           حدد الألوان والمقاسات والكميات في مرحلة القماش أولاً
         </Text>
       ) : (
-        board.lines.map((line) => {
-          const mode: LineMode = modeMap[line.id] ?? "CUT";
-          const qtyValue = qtyMap[line.id] ?? "";
-          const numVal = Number(qtyValue);
-          const isDone = line.orderedQty > 0 && line.cutQty >= line.orderedQty;
-
-          const handleSave = () => {
-            if (!numVal || numVal <= 0) return;
-
-            if (mode === "CUT") {
-              recordCutting.mutate({
-                orderLineId: line.id,
-                quantity: numVal,
-              });
-            } else {
-              updateOrderedQty.mutate({
-                orderLineId: line.id,
-                color: line.color,
-                size: line.size,
-                orderedQty: numVal,
-              });
-            }
-          };
+        colorGroups.map((group) => {
+          const isColorOpen = Boolean(expandedColors[group.color]);
 
           return (
-            <CollapsibleCard
-              key={line.id}
-              title={`دفعة قص - ${line.color} - مقاس ${line.size}`}
-              subtitle={`تم قص ${line.cutQty} من ${line.orderedQty} قطعة`}
-              dotColor={colorDot(line.color)}
-              completed={isDone}
-              completedLabel="مكتملة"
-              defaultExpanded={false}
-            >
-              <View style={styles.lineDivider} />
-
-              {/* Toggleable Stats Bar */}
-              <View style={styles.lineStatsBar}>
-                <Pressable
-                  style={[
-                    styles.lineStatCell,
-                    mode === "TOTAL" && styles.lineStatCellActive,
-                  ]}
-                  onPress={() => {
-                    setModeMap((prev) => ({ ...prev, [line.id]: "TOTAL" }));
-                    setQtyMap((prev) => ({
-                      ...prev,
-                      [line.id]: String(line.orderedQty),
-                    }));
-                  }}
-                >
-                  <Text
+            <View key={group.color} style={groupStyles.colorCard}>
+              <Pressable
+                style={groupStyles.colorHeader}
+                onPress={() =>
+                  setExpandedColors((prev) => ({
+                    ...prev,
+                    [group.color]: !prev[group.color],
+                  }))
+                }
+              >
+                <View style={groupStyles.headerRight}>
+                  <View
                     style={[
-                      styles.lineStatLabel,
-                      mode === "TOTAL" && styles.lineStatLabelActive,
+                      groupStyles.dot,
+                      { backgroundColor: colorDot(group.color) },
                     ]}
-                  >
-                    العدد الكلي
-                  </Text>
-                  <Text
-                    style={[
-                      styles.lineStatValue,
-                      mode === "TOTAL" && styles.lineStatValueActive,
-                    ]}
-                  >
-                    {line.orderedQty} قطع
-                  </Text>
-                </Pressable>
-
-                <View style={styles.lineStatDivider} />
-
-                <Pressable
-                  style={[
-                    styles.lineStatCell,
-                    mode === "CUT" && styles.lineStatCellActive,
-                  ]}
-                  onPress={() => {
-                    setModeMap((prev) => ({ ...prev, [line.id]: "CUT" }));
-                    setQtyMap((prev) => ({ ...prev, [line.id]: "" }));
-                  }}
-                >
-                  <Text
-                    style={[
-                      styles.lineStatLabel,
-                      mode === "CUT" && styles.lineStatLabelActive,
-                    ]}
-                  >
-                    تم قصه
-                  </Text>
-                  <Text
-                    style={[
-                      styles.lineStatValue,
-                      mode === "CUT" && styles.lineStatValueActive,
-                    ]}
-                  >
-                    {line.cutQty} قطع
-                  </Text>
-                </Pressable>
-              </View>
-
-              {/* Inline Input + Save */}
-              <View style={styles.inputBlock}>
-                <Text style={styles.inputLabel}>
-                  {mode === "TOTAL" ? "تعديل العدد الكلي :" : "اضافة للقص :"}
-                </Text>
-
-                <View style={styles.inputRow}>
-                  <TextInput
-                    style={styles.input}
-                    placeholder="----"
-                    placeholderTextColor={colors.textMuted}
-                    value={qtyValue}
-                    onChangeText={(v) =>
-                      setQtyMap((prev) => ({
-                        ...prev,
-                        [line.id]: digitsOnly(v),
-                      }))
-                    }
-                    keyboardType="number-pad"
-                    textAlign="right"
                   />
-
-                  <Pressable
-                    style={[
-                      styles.saveBtn,
-                      (!numVal || isBusy) && { opacity: 0.5 },
-                    ]}
-                    disabled={!numVal || isBusy}
-                    onPress={handleSave}
-                  >
-                    <Text style={styles.saveBtnText}>حفظ</Text>
-                  </Pressable>
+                  <View style={groupStyles.titleCol}>
+                    <Text style={groupStyles.colorTitle} numberOfLines={1}>
+                      {group.color}
+                    </Text>
+                    <Text style={groupStyles.lastCutText} numberOfLines={1}>
+                      آخر قص: {formatLastCutDate(group.lastCutMs)}
+                    </Text>
+                  </View>
                 </View>
-              </View>
-            </CollapsibleCard>
+
+                <View style={groupStyles.headerLeft}>
+                  <View style={groupStyles.countChip}>
+                    <Text style={groupStyles.countChipText}>
+                      {group.cutQty} / {group.orderedQty}
+                    </Text>
+                  </View>
+                  <Ionicons
+                    name={isColorOpen ? "chevron-up" : "chevron-down"}
+                    size={16}
+                    color={colors.textSecondary}
+                  />
+                </View>
+              </Pressable>
+
+              {isColorOpen ? (
+                <View style={groupStyles.sizesStack}>
+                  {group.lines.map((line) => {
+                    const isLineOpen = Boolean(expandedLines[line.id]);
+                    const mode: LineMode = modeMap[line.id] ?? "CUT";
+                    const qtyValue = qtyMap[line.id] ?? "";
+                    const numVal = Number(qtyValue);
+
+                    const handleSave = () => {
+                      if (!numVal || numVal <= 0) return;
+
+                      if (mode === "CUT") {
+                        recordCutting.mutate({
+                          orderLineId: line.id,
+                          quantity: numVal,
+                        });
+                      } else {
+                        updateOrderedQty.mutate({
+                          orderLineId: line.id,
+                          color: line.color,
+                          size: line.size,
+                          orderedQty: numVal,
+                        });
+                      }
+                    };
+
+                    return (
+                      <View key={line.id} style={groupStyles.sizeCard}>
+                        <Pressable
+                          style={groupStyles.sizeHeader}
+                          onPress={() =>
+                            setExpandedLines((prev) => ({
+                              ...prev,
+                              [line.id]: !prev[line.id],
+                            }))
+                          }
+                        >
+                          <Text style={groupStyles.sizeTitle} numberOfLines={1}>
+                            مقاس {line.size}
+                          </Text>
+
+                          <View style={groupStyles.headerLeft}>
+                            <Text style={groupStyles.sizeMeta}>
+                              قص {line.cutQty} · مطلوب {line.orderedQty}
+                            </Text>
+                            <Ionicons
+                              name={isLineOpen ? "chevron-up" : "chevron-down"}
+                              size={15}
+                              color={colors.textSecondary}
+                            />
+                          </View>
+                        </Pressable>
+
+                        {isLineOpen ? (
+                          <View style={groupStyles.sizeBody}>
+                            <View style={styles.lineStatsBar}>
+                              <Pressable
+                                style={[
+                                  styles.lineStatCell,
+                                  mode === "TOTAL" && styles.lineStatCellActive,
+                                ]}
+                                onPress={() => {
+                                  setModeMap((prev) => ({
+                                    ...prev,
+                                    [line.id]: "TOTAL",
+                                  }));
+                                  setQtyMap((prev) => ({
+                                    ...prev,
+                                    [line.id]: String(line.orderedQty),
+                                  }));
+                                }}
+                              >
+                                <Text
+                                  style={[
+                                    styles.lineStatLabel,
+                                    mode === "TOTAL" &&
+                                      styles.lineStatLabelActive,
+                                  ]}
+                                >
+                                  المطلوب
+                                </Text>
+                                <Text
+                                  style={[
+                                    styles.lineStatValue,
+                                    mode === "TOTAL" &&
+                                      styles.lineStatValueActive,
+                                  ]}
+                                >
+                                  {line.orderedQty} قطع
+                                </Text>
+                              </Pressable>
+
+                              <View style={styles.lineStatDivider} />
+
+                              <Pressable
+                                style={[
+                                  styles.lineStatCell,
+                                  mode === "CUT" && styles.lineStatCellActive,
+                                ]}
+                                onPress={() => {
+                                  setModeMap((prev) => ({
+                                    ...prev,
+                                    [line.id]: "CUT",
+                                  }));
+                                  setQtyMap((prev) => ({
+                                    ...prev,
+                                    [line.id]: "",
+                                  }));
+                                }}
+                              >
+                                <Text
+                                  style={[
+                                    styles.lineStatLabel,
+                                    mode === "CUT" &&
+                                      styles.lineStatLabelActive,
+                                  ]}
+                                >
+                                  تم قصه
+                                </Text>
+                                <Text
+                                  style={[
+                                    styles.lineStatValue,
+                                    mode === "CUT" &&
+                                      styles.lineStatValueActive,
+                                  ]}
+                                >
+                                  {line.cutQty} قطع
+                                </Text>
+                              </Pressable>
+                            </View>
+
+                            <View style={styles.inputBlock}>
+                              <Text style={styles.inputLabel}>
+                                {mode === "TOTAL"
+                                  ? "تعديل المطلوب :"
+                                  : "اضافة للقص :"}
+                              </Text>
+
+                              <View style={styles.inputRow}>
+                                <TextInput
+                                  style={styles.input}
+                                  placeholder="----"
+                                  placeholderTextColor={colors.textMuted}
+                                  value={qtyValue}
+                                  onChangeText={(v) =>
+                                    setQtyMap((prev) => ({
+                                      ...prev,
+                                      [line.id]: digitsOnly(v),
+                                    }))
+                                  }
+                                  keyboardType="number-pad"
+                                  textAlign="right"
+                                />
+
+                                <Pressable
+                                  style={[
+                                    styles.saveBtn,
+                                    (!numVal || isBusy) && { opacity: 0.5 },
+                                  ]}
+                                  disabled={!numVal || isBusy}
+                                  onPress={handleSave}
+                                >
+                                  <Text style={styles.saveBtnText}>حفظ</Text>
+                                </Pressable>
+                              </View>
+                            </View>
+                          </View>
+                        ) : null}
+                      </View>
+                    );
+                  })}
+                </View>
+              ) : null}
+            </View>
           );
         })
       )}
