@@ -11,6 +11,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { StepActionsBar } from "@/components/step-actions-menu";
+import { TabSwitcher } from "@/components/tab-switcher";
 import { OrderDetail, ProductionBoard } from "@/lib/api";
 import { ApiError, apiFetch } from "@/lib/api-client";
 import { colorDot } from "@/lib/color-dot";
@@ -20,14 +21,17 @@ import { styles as panelStyles } from "@/styles/step-panel.styles";
 import { colors } from "@/styles/theme";
 
 type LineMode = "TOTAL" | "CUT";
+type GroupBy = "COLOR" | "SIZE";
+
 type BoardLine = ProductionBoard["lines"][number] & {
   lastCutAt?: string | null;
   lastCuttingAt?: string | null;
   updatedAt?: string | null;
 };
 
-interface ColorGroup {
-  color: string;
+interface LineGroup {
+  key: string;
+  label: string;
   orderedQty: number;
   cutQty: number;
   lastCutMs: number | null;
@@ -80,7 +84,8 @@ export function CuttingStepPanel({ order }: { order: OrderDetail }) {
   const qc = useQueryClient();
   const cuttingStep = order.steps.find((s) => s.type === "CUTTING");
 
-  const [expandedColors, setExpandedColors] = useState<Record<string, boolean>>(
+  const [groupBy, setGroupBy] = useState<GroupBy>("COLOR");
+  const [expandedGroups, setExpandedGroups] = useState<Record<string, boolean>>(
     {},
   );
   const [expandedLines, setExpandedLines] = useState<Record<string, boolean>>(
@@ -100,14 +105,18 @@ export function CuttingStepPanel({ order }: { order: OrderDetail }) {
     queryFn: () => apiFetch<ProductionBoard>(`/orders/${id}/production`),
   });
 
-  const colorGroups = useMemo<ColorGroup[]>(() => {
+  const groups = useMemo<LineGroup[]>(() => {
     const rawLines = (board?.lines ?? []) as BoardLine[];
     if (rawLines.length === 0) return [];
 
-    const map = new Map<string, ColorGroup>();
+    const map = new Map<string, LineGroup>();
 
     for (const line of rawLines) {
-      const key = line.color.trim() || "بدون لون";
+      const key =
+        groupBy === "COLOR"
+          ? line.color.trim() || "بدون لون"
+          : line.size.trim() || "بدون مقاس";
+      const label = groupBy === "COLOR" ? key : `مقاس ${key}`;
       const lineCutMs = line.cutQty > 0 ? extractLineCutMs(line) : null;
       const existing = map.get(key);
 
@@ -123,7 +132,8 @@ export function CuttingStepPanel({ order }: { order: OrderDetail }) {
         existing.lines.push(line);
       } else {
         map.set(key, {
-          color: key,
+          key,
+          label,
           orderedQty: line.orderedQty,
           cutQty: line.cutQty,
           lastCutMs: lineCutMs,
@@ -133,7 +143,7 @@ export function CuttingStepPanel({ order }: { order: OrderDetail }) {
     }
 
     return Array.from(map.values());
-  }, [board?.lines]);
+  }, [board?.lines, groupBy]);
 
   const invalidate = () => {
     qc.invalidateQueries({ queryKey: ["production", id] });
@@ -197,7 +207,6 @@ export function CuttingStepPanel({ order }: { order: OrderDetail }) {
   if (isLoading) {
     return (
       <View style={panelStyles.panel}>
-        {cuttingStep ? <StepActionsBar step={cuttingStep} /> : null}
         <ActivityIndicator color={colors.primary} />
       </View>
     );
@@ -206,7 +215,6 @@ export function CuttingStepPanel({ order }: { order: OrderDetail }) {
   if (isError || !board) {
     return (
       <View style={panelStyles.panel}>
-        {cuttingStep ? <StepActionsBar step={cuttingStep} /> : null}
         <Text style={styles.errorText}>
           {error instanceof ApiError
             ? `خطأ ${error.status}: ${error.message}`
@@ -224,6 +232,7 @@ export function CuttingStepPanel({ order }: { order: OrderDetail }) {
 
   return (
     <View style={panelStyles.panel}>
+      {/* SUMMARY CARD */}
       <View style={styles.summaryCard}>
         <View style={styles.summaryHeader}>
           <View style={styles.summaryTopRow}>
@@ -257,36 +266,57 @@ export function CuttingStepPanel({ order }: { order: OrderDetail }) {
         </View>
       </View>
 
-      {/* COLOR GROUPS */}
-      {colorGroups.length === 0 ? (
+      {/* GROUPING SWITCHER */}
+      {groups.length > 0 ? (
+        <TabSwitcher
+          value={groupBy}
+          onChange={setGroupBy}
+          tabs={[
+            { key: "COLOR", label: "حسب اللون" },
+            { key: "SIZE", label: "حسب المقاس" },
+          ]}
+        />
+      ) : null}
+
+      {/* GROUPS */}
+      {groups.length === 0 ? (
         <Text style={styles.empty}>
           حدد الألوان والمقاسات والكميات في مرحلة القماش أولاً
         </Text>
       ) : (
-        colorGroups.map((group) => {
-          const isColorOpen = Boolean(expandedColors[group.color]);
+        groups.map((group) => {
+          const groupKey = `${groupBy}:${group.key}`;
+          const isGroupOpen = Boolean(expandedGroups[groupKey]);
 
           return (
-            <View key={group.color} style={groupStyles.colorCard}>
+            <View key={groupKey} style={groupStyles.colorCard}>
               <Pressable
                 style={groupStyles.colorHeader}
                 onPress={() =>
-                  setExpandedColors((prev) => ({
+                  setExpandedGroups((prev) => ({
                     ...prev,
-                    [group.color]: !prev[group.color],
+                    [groupKey]: !prev[groupKey],
                   }))
                 }
               >
                 <View style={groupStyles.headerRight}>
-                  <View
-                    style={[
-                      groupStyles.dot,
-                      { backgroundColor: colorDot(group.color) },
-                    ]}
-                  />
+                  {groupBy === "COLOR" ? (
+                    <View
+                      style={[
+                        groupStyles.dot,
+                        { backgroundColor: colorDot(group.key) },
+                      ]}
+                    />
+                  ) : (
+                    <Ionicons
+                      name="resize-outline"
+                      size={16}
+                      color={colors.primary}
+                    />
+                  )}
                   <View style={groupStyles.titleCol}>
                     <Text style={groupStyles.colorTitle} numberOfLines={1}>
-                      {group.color}
+                      {group.label}
                     </Text>
                     <Text style={groupStyles.lastCutText} numberOfLines={1}>
                       آخر قص: {formatLastCutDate(group.lastCutMs)}
@@ -301,17 +331,18 @@ export function CuttingStepPanel({ order }: { order: OrderDetail }) {
                     </Text>
                   </View>
                   <Ionicons
-                    name={isColorOpen ? "chevron-up" : "chevron-down"}
+                    name={isGroupOpen ? "chevron-up" : "chevron-down"}
                     size={16}
                     color={colors.textSecondary}
                   />
                 </View>
               </Pressable>
 
-              {isColorOpen ? (
+              {isGroupOpen ? (
                 <View style={groupStyles.sizesStack}>
                   {group.lines.map((line) => {
-                    const isLineOpen = Boolean(expandedLines[line.id]);
+                    const lineKey = `${groupBy}:${line.id}`;
+                    const isLineOpen = Boolean(expandedLines[lineKey]);
                     const mode: LineMode = modeMap[line.id] ?? "CUT";
                     const qtyValue = qtyMap[line.id] ?? "";
                     const numVal = Number(qtyValue);
@@ -335,19 +366,39 @@ export function CuttingStepPanel({ order }: { order: OrderDetail }) {
                     };
 
                     return (
-                      <View key={line.id} style={groupStyles.sizeCard}>
+                      <View key={lineKey} style={groupStyles.sizeCard}>
                         <Pressable
                           style={groupStyles.sizeHeader}
                           onPress={() =>
                             setExpandedLines((prev) => ({
                               ...prev,
-                              [line.id]: !prev[line.id],
+                              [lineKey]: !prev[lineKey],
                             }))
                           }
                         >
-                          <Text style={groupStyles.sizeTitle} numberOfLines={1}>
-                            مقاس {line.size}
-                          </Text>
+                          {groupBy === "COLOR" ? (
+                            <Text
+                              style={groupStyles.sizeTitle}
+                              numberOfLines={1}
+                            >
+                              مقاس {line.size}
+                            </Text>
+                          ) : (
+                            <View style={groupStyles.headerRight}>
+                              <View
+                                style={[
+                                  groupStyles.dot,
+                                  { backgroundColor: colorDot(line.color) },
+                                ]}
+                              />
+                              <Text
+                                style={groupStyles.sizeTitle}
+                                numberOfLines={1}
+                              >
+                                {line.color}
+                              </Text>
+                            </View>
+                          )}
 
                           <View style={groupStyles.headerLeft}>
                             <Text style={groupStyles.sizeMeta}>
