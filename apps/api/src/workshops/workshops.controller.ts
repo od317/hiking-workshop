@@ -5,10 +5,12 @@ import {
   Get,
   Param,
   ParseUUIDPipe,
+  Patch,
   Post,
   Query,
   Req,
 } from '@nestjs/common';
+import { UpdateBatchDto } from './dto/update-batch.dto';
 import { WorkshopsService } from './workshops.service';
 import { CreateWorkshopDto } from './dto/create-workshop.dto';
 import { CreateBatchDto } from './dto/create-batch.dto';
@@ -94,5 +96,18 @@ export class WorkshopsController {
     @Req() req: { user: { id: string } },
   ) {
     return this.workshops.createTransfer(orderId, dto, req.user.id);
+  }
+  @Patch('workshop-batches/:batchId')
+  updateBatch(
+    @Param('batchId', ParseUUIDPipe) batchId: string,
+    @Body() dto: UpdateBatchDto,
+    @Req() req: { user: { id: string } },
+  ) {
+    return this.workshops.updateBatch(batchId, dto, req.user.id);
+  }
+
+  @Delete('workshop-batches/:batchId')
+  deleteBatch(@Param('batchId', ParseUUIDPipe) batchId: string) {
+    return this.workshops.deleteBatch(batchId);
   }
 }

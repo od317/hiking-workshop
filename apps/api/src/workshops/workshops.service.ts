@@ -5,6 +5,7 @@ import {
 } from '@nestjs/common';
 import { ReceiveBatchDto, ReceiveDestination } from './dto/receive-batch.dto';
 import { CreateWorkshopTransferDto } from './dto/create-transfer.dto';
+import { UpdateBatchDto } from './dto/update-batch.dto';
 import {
   HoldStatus,
   OrderStepStatus,
@@ -1010,6 +1011,187 @@ export class WorkshopsService {
         entry,
         balanceMinor: agg._sum.amountMinor ?? 0,
       };
+    });
+  }
+  async updateBatch(batchId: string, dto: UpdateBatchDto, userId: string) {
+    return this.prisma.$transaction(async (tx) => {
+      const batch = await tx.workshopBatch.findUnique({
+        where: { id: batchId },
+        include: {
+          receipts: true,
+        },
+      });
+      if (!batch) throw new NotFoundException('الدفعة غير موجودة');
+
+      const alreadyReceived = batch.receipts.reduce(
+        (sum, r) => sum + r.quantity,
+        0,
+      );
+
+      const nextWorkshopId = dto.workshopId ?? batch.workshopId;
+      const nextOrderLineId = dto.orderLineId ?? batch.orderLineId;
+      const nextSentQty = dto.sentQty ?? batch.sentQty;
+      const nextRate = dto.ratePerPieceMinor ?? batch.ratePerPieceMinor;
+      const nextNote =
+        dto.note !== undefined ? dto.note.trim() || null : batch.note;
+
+      const lineChanged = nextOrderLineId !== batch.orderLineId;
+
+      if (lineChanged && batch.receipts.length > 0) {
+        throw new BadRequestException(
+          'لا يمكن تغيير اللون أو المقاس بعد تسجيل استلامات على هذه الدفعة. يمكنك تعديل المشغل أو العدد أو الأجر فقط.',
+        );
+      }
+
+      if (nextSentQty < alreadyReceived) {
+        throw new BadRequestException(
+          `لا يمكن تقليل العدد المرسل أقل من المستلم (${alreadyReceived} قطعة).`,
+        );
+      }
+
+      const [workshop, line] = await Promise.all([
+        tx.workshop.findFirst({
+          where: { id: nextWorkshopId, deletedAt: null },
+          select: { id: true },
+        }),
+        tx.orderLine.findFirst({
+          where: { id: nextOrderLineId, orderId: batch.orderId },
+          select: { id: true },
+        }),
+      ]);
+      if (!workshop) throw new NotFoundException('المشغل غير موجود');
+      if (!line) {
+        throw new NotFoundException('اللون والمقاس غير موجود في هذا الطلب');
+      }
+
+      // Check availability on the target line/section
+      let activeStats = await this.getLineSectionStats(
+        tx,
+        nextOrderLineId,
+        batch.section,
+      );
+      const requiredExtra = lineChanged
+        ? nextSentQty
+        : Math.max(0, nextSentQty - batch.sentQty);
+
+      if (
+        requiredExtra > activeStats.availableToSend &&
+        dto.autoCompletePrevious &&
+        batch.section === WorkshopSection.SEWING
+      ) {
+        const deficit = requiredExtra - activeStats.availableToSend;
+        await tx.cuttingRecord.create({
+          data: {
+            orderLineId: nextOrderLineId,
+            quantity: deficit,
+            note: 'إكمال تلقائي عند تعديل دفعة الخياطة',
+            createdById: userId,
+          },
+        });
+        await syncStepCompletion(tx, batch.orderId, 'CUTTING');
+        activeStats = await this.getLineSectionStats(
+          tx,
+          nextOrderLineId,
+          batch.section,
+        );
+      }
+
+      if (requiredExtra > activeStats.availableToSend) {
+        const maxAllowed = lineChanged
+          ? activeStats.availableToSend
+          : activeStats.availableToSend + batch.sentQty;
+        throw new BadRequestException(
+          `لا يمكن حفظ ${nextSentQty} قطعة. المتوفر للإرسال هو ${maxAllowed} قطعة فقط.`,
+        );
+      }
+
+      const updated = await tx.workshopBatch.update({
+        where: { id: batch.id },
+        data: {
+          workshopId: nextWorkshopId,
+          orderLineId: nextOrderLineId,
+          sentQty: nextSentQty,
+          ratePerPieceMinor: nextRate,
+          note: nextNote,
+          version: { increment: 1 },
+        },
+        include: {
+          workshop: { select: { id: true, name: true } },
+          orderLine: { select: { id: true, color: true, size: true } },
+          receipts: {
+            orderBy: { createdAt: 'desc' },
+            include: {
+              checkResults: { orderBy: { createdAt: 'asc' } },
+            },
+          },
+        },
+      });
+
+      // Keep ledger CHARGE entries aligned if the workshop or piece rate changed after receipts
+      const workshopChanged = nextWorkshopId !== batch.workshopId;
+      const rateChanged = nextRate !== batch.ratePerPieceMinor;
+
+      if (batch.receipts.length > 0 && (workshopChanged || rateChanged)) {
+        await tx.workshopLedgerEntry.deleteMany({
+          where: {
+            batchId: batch.id,
+            type: WorkshopLedgerEntryType.CHARGE,
+          },
+        });
+
+        if (nextRate > 0) {
+          const chargeRows = batch.receipts
+            .filter((r) => r.quantity > 0)
+            .map((r) => ({
+              workshopId: nextWorkshopId,
+              type: WorkshopLedgerEntryType.CHARGE,
+              amountMinor: r.quantity * nextRate,
+              batchId: batch.id,
+              note:
+                r.note?.trim() || `Received ${r.quantity} pcs @ ${nextRate}`,
+              createdById: r.createdById,
+              createdAt: r.createdAt,
+            }));
+
+          if (chargeRows.length > 0) {
+            await tx.workshopLedgerEntry.createMany({ data: chargeRows });
+          }
+        }
+      }
+
+      return {
+        ...updated,
+        receivedQty: alreadyReceived,
+        remainingQty: Math.max(0, updated.sentQty - alreadyReceived),
+      };
+    });
+  }
+
+  async deleteBatch(batchId: string) {
+    return this.prisma.$transaction(async (tx) => {
+      const batch = await tx.workshopBatch.findUnique({
+        where: { id: batchId },
+        include: {
+          receipts: { select: { id: true } },
+        },
+      });
+      if (!batch) throw new NotFoundException('الدفعة غير موجودة');
+
+      if (batch.receipts.length > 0) {
+        throw new BadRequestException(
+          'لا يمكن حذف الدفعة بعد تسجيل استلامات عليها. يمكنك تعديل المشغل أو العدد أو الأجر بدلاً من ذلك.',
+        );
+      }
+
+      await tx.workshopLedgerEntry.deleteMany({
+        where: { batchId: batch.id },
+      });
+
+      await tx.workshopBatch.delete({
+        where: { id: batch.id },
+      });
+
+      return { deleted: true, batchId: batch.id };
     });
   }
 }

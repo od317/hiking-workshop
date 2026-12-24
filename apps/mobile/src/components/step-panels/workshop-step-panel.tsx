@@ -2,7 +2,9 @@ import { useState } from "react";
 import {
   ActivityIndicator,
   Alert,
+  Modal,
   Pressable,
+  ScrollView,
   StyleSheet,
   Text,
   TextInput,
@@ -86,6 +88,14 @@ export function WorkshopStepPanel({ order }: { order: OrderDetail }) {
     Record<string, ReceiveCheckDraft>
   >({});
   const [returnedForFixOverride, setReturnedForFixOverride] = useState("");
+  const [editingBatch, setEditingBatch] = useState<
+    WorkshopSummary["batches"][number] | null
+  >(null);
+  const [editWorkshopId, setEditWorkshopId] = useState("");
+  const [editOrderLineId, setEditOrderLineId] = useState("");
+  const [editSentQty, setEditSentQty] = useState("");
+  const [editRate, setEditRate] = useState("");
+  const [editNote, setEditNote] = useState("");
 
   // Check-items manager state (SEWING only — applies to whole model)
   const [newCheckName, setNewCheckName] = useState("");
@@ -120,6 +130,15 @@ export function WorkshopStepPanel({ order }: { order: OrderDetail }) {
     qc.invalidateQueries({ queryKey: ["orders", "today"] });
   };
 
+  const openEditBatch = (batch: WorkshopSummary["batches"][number]) => {
+    setEditingBatch(batch);
+    setEditWorkshopId(batch.workshop.id);
+    setEditOrderLineId(batch.orderLine.id);
+    setEditSentQty(String(batch.sentQty));
+    setEditRate(String(batch.ratePerPieceMinor));
+    setEditNote(batch.note ?? "");
+  };
+
   const draftKey = (lineId: string) => `${section}:${lineId}`;
   const getDraft = (lineId: string): SendDraft =>
     drafts[draftKey(lineId)] ?? EMPTY_DRAFT;
@@ -139,6 +158,68 @@ export function WorkshopStepPanel({ order }: { order: OrderDetail }) {
       ...prev,
       [checkItemId]: { ...(prev[checkItemId] ?? EMPTY_CHECK), ...patch },
     }));
+  };
+
+  const updateBatch = useMutation({
+    mutationFn: (vars: {
+      batchId: string;
+      workshopId: string;
+      orderLineId: string;
+      sentQty: number;
+      ratePerPieceMinor: number;
+      note: string;
+      autoCompletePrevious?: boolean;
+    }) =>
+      apiFetch(`/workshop-batches/${vars.batchId}`, {
+        method: "PATCH",
+        body: {
+          workshopId: vars.workshopId,
+          orderLineId: vars.orderLineId,
+          sentQty: vars.sentQty,
+          ratePerPieceMinor: vars.ratePerPieceMinor,
+          note: vars.note,
+          ...(vars.autoCompletePrevious ? { autoCompletePrevious: true } : {}),
+        },
+      }),
+    onSuccess: () => {
+      setEditingBatch(null);
+      invalidate();
+    },
+    onError: (err) => {
+      Alert.alert(
+        "تعذر تعديل الدفعة",
+        err instanceof ApiError ? err.message : "حدث خطأ",
+      );
+    },
+  });
+
+  const deleteBatch = useMutation({
+    mutationFn: (batchId: string) =>
+      apiFetch(`/workshop-batches/${batchId}`, { method: "DELETE" }),
+    onSuccess: () => {
+      invalidate();
+    },
+    onError: (err) => {
+      Alert.alert(
+        "تعذر حذف الدفعة",
+        err instanceof ApiError ? err.message : "حدث خطأ",
+      );
+    },
+  });
+
+  const handleConfirmDeleteBatch = (
+    batch: WorkshopSummary["batches"][number],
+  ) => {
+    void confirmDialog({
+      title: "حذف الدفعة",
+      message: `هل أنت متأكد من حذف دفعة "${batch.workshop.name}" (${batch.orderLine.color} - مقاس ${batch.orderLine.size} · ${batch.sentQty} قطعة)؟`,
+      confirmText: "حذف",
+      cancelText: "تراجع",
+      tone: "danger",
+      onConfirm: async () => {
+        await deleteBatch.mutateAsync(batch.id).catch(() => {});
+      },
+    });
   };
 
   const addCheckItem = useMutation({
@@ -1045,6 +1126,36 @@ export function WorkshopStepPanel({ order }: { order: OrderDetail }) {
               <Text style={styles.batchNote}>ملاحظة التسليم: {b.note}</Text>
             ) : null}
 
+            {/* Edit / Delete Batch Actions */}
+            <View style={checkStyles.batchActionsRow}>
+              <Pressable
+                style={checkStyles.batchEditBtn}
+                onPress={() => openEditBatch(b)}
+              >
+                <Ionicons
+                  name="create-outline"
+                  size={15}
+                  color={colors.primary}
+                />
+                <Text style={checkStyles.batchEditBtnText}>تعديل الدفعة</Text>
+              </Pressable>
+
+              {(b.receipts?.length ?? 0) === 0 ? (
+                <Pressable
+                  style={checkStyles.batchDeleteBtn}
+                  disabled={deleteBatch.isPending}
+                  onPress={() => handleConfirmDeleteBatch(b)}
+                >
+                  <Ionicons
+                    name="trash-outline"
+                    size={15}
+                    color={colors.dangerText}
+                  />
+                  <Text style={checkStyles.batchDeleteBtnText}>حذف</Text>
+                </Pressable>
+              ) : null}
+            </View>
+
             {b.remainingQty > 0 ? (
               <>
                 <Pressable
@@ -1398,6 +1509,271 @@ export function WorkshopStepPanel({ order }: { order: OrderDetail }) {
           </CollapsibleCard>
         );
       })}
+
+      {/* EDIT BATCH MODAL */}
+      <Modal
+        visible={editingBatch !== null}
+        transparent
+        statusBarTranslucent
+        animationType="fade"
+        onRequestClose={() => !updateBatch.isPending && setEditingBatch(null)}
+      >
+        <View style={checkStyles.modalBackdrop}>
+          <Pressable
+            style={StyleSheet.absoluteFill}
+            onPress={() => !updateBatch.isPending && setEditingBatch(null)}
+          />
+
+          {editingBatch
+            ? (() => {
+                const hasReceipts = (editingBatch.receipts?.length ?? 0) > 0;
+                const targetLine = summary.lines.find(
+                  (l) => l.id === editOrderLineId,
+                );
+                const sameLine = editOrderLineId === editingBatch.orderLine.id;
+                const isBatchSewing =
+                  (editingBatch.section ?? "SEWING") === "SEWING";
+                const targetStats = targetLine
+                  ? isBatchSewing
+                    ? targetLine.sewing
+                    : targetLine.buttonholes
+                  : null;
+
+                const editQtyNum = Number(editSentQty) || 0;
+                const availOnTarget = targetStats
+                  ? targetStats.availableToSend +
+                    (sameLine ? editingBatch.sentQty : 0)
+                  : 0;
+                const remOrderedOnTarget =
+                  targetLine && targetStats
+                    ? Math.max(0, targetLine.orderedQty - targetStats.sent) +
+                      (sameLine ? editingBatch.sentQty : 0)
+                    : 0;
+                const maxEditable = isBatchSewing
+                  ? Math.max(availOnTarget, remOrderedOnTarget)
+                  : availOnTarget;
+
+                const requiredExtra = sameLine
+                  ? Math.max(0, editQtyNum - editingBatch.sentQty)
+                  : editQtyNum;
+                const willAutoFillEdit =
+                  isBatchSewing &&
+                  targetStats !== null &&
+                  requiredExtra > targetStats.availableToSend;
+
+                const qtyValid =
+                  editQtyNum >= Math.max(1, editingBatch.receivedQty) &&
+                  editQtyNum <= maxEditable;
+                const canSaveEdit =
+                  Boolean(editWorkshopId) &&
+                  Boolean(editOrderLineId) &&
+                  qtyValid &&
+                  !updateBatch.isPending;
+
+                return (
+                  <View style={checkStyles.modalCard}>
+                    <View style={checkStyles.modalHeader}>
+                      <Text style={checkStyles.modalTitle}>
+                        تعديل بيانات الدفعة
+                      </Text>
+                      <Pressable
+                        hitSlop={8}
+                        disabled={updateBatch.isPending}
+                        onPress={() => setEditingBatch(null)}
+                      >
+                        <Ionicons
+                          name="close"
+                          size={20}
+                          color={colors.textPrimary}
+                        />
+                      </Pressable>
+                    </View>
+
+                    <ScrollView
+                      style={{ maxHeight: 460 }}
+                      contentContainerStyle={{ gap: 10, paddingVertical: 4 }}
+                      keyboardShouldPersistTaps="handled"
+                    >
+                      {/* Workshop Selector */}
+                      <View style={{ gap: 6 }}>
+                        <Text style={styles.label}>المشغل:</Text>
+                        <View style={styles.chipWrap}>
+                          {workshops.map((w) => {
+                            const active = editWorkshopId === w.id;
+                            return (
+                              <Pressable
+                                key={w.id}
+                                style={[
+                                  styles.chip,
+                                  active && styles.chipActive,
+                                ]}
+                                onPress={() => setEditWorkshopId(w.id)}
+                              >
+                                <Text
+                                  style={[
+                                    styles.chipText,
+                                    active && styles.chipTextActive,
+                                  ]}
+                                >
+                                  {w.name}
+                                </Text>
+                              </Pressable>
+                            );
+                          })}
+                        </View>
+                      </View>
+
+                      {/* Color / Size Selector */}
+                      <View style={{ gap: 6 }}>
+                        <Text style={styles.label}>اللون والمقاس:</Text>
+                        {hasReceipts ? (
+                          <Text style={checkStyles.lockedHint}>
+                            لا يمكن تغيير اللون/المقاس بعد تسجيل استلامات (
+                            {editingBatch.orderLine.color} - مقاس{" "}
+                            {editingBatch.orderLine.size})
+                          </Text>
+                        ) : (
+                          <View style={styles.chipWrap}>
+                            {summary.lines.map((l) => {
+                              const active = editOrderLineId === l.id;
+                              return (
+                                <Pressable
+                                  key={l.id}
+                                  style={[
+                                    styles.chip,
+                                    active && styles.chipActive,
+                                  ]}
+                                  onPress={() => setEditOrderLineId(l.id)}
+                                >
+                                  <Text
+                                    style={[
+                                      styles.chipText,
+                                      active && styles.chipTextActive,
+                                    ]}
+                                  >
+                                    {l.color} - {l.size}
+                                  </Text>
+                                </Pressable>
+                              );
+                            })}
+                          </View>
+                        )}
+                      </View>
+
+                      {/* Quantity & Rate */}
+                      <View style={styles.fieldRow}>
+                        <View style={styles.field}>
+                          <Text style={styles.label}>
+                            العدد المرسل (حتى {maxEditable})
+                          </Text>
+                          <TextInput
+                            style={[styles.input, { textAlign: "center" }]}
+                            keyboardType="number-pad"
+                            textAlign="center"
+                            value={editSentQty}
+                            onChangeText={(v) => setEditSentQty(digitsOnly(v))}
+                          />
+                          {editingBatch.receivedQty > 0 &&
+                          editQtyNum < editingBatch.receivedQty ? (
+                            <Text style={checkStyles.errorHint}>
+                              أقل من المستلم ({editingBatch.receivedQty})
+                            </Text>
+                          ) : editQtyNum > maxEditable ? (
+                            <Text style={checkStyles.errorHint}>
+                              أكثر من المتوفر ({maxEditable})
+                            </Text>
+                          ) : willAutoFillEdit && targetStats ? (
+                            <Text style={styles.meta}>
+                              سيُكمل القص تلقائياً لـ{" "}
+                              {requiredExtra - targetStats.availableToSend} قطعة
+                            </Text>
+                          ) : null}
+                        </View>
+
+                        <View style={styles.field}>
+                          <Text style={styles.label}>أجر القطعة</Text>
+                          <View style={styles.currencyInputWrap}>
+                            <TextInput
+                              style={styles.currencyInputInner}
+                              keyboardType="number-pad"
+                              textAlign="center"
+                              value={editRate}
+                              onChangeText={(v) => setEditRate(digitsOnly(v))}
+                            />
+                            <Text style={styles.currencySuffix}>ل.س</Text>
+                          </View>
+                        </View>
+                      </View>
+
+                      {/* Note */}
+                      <View style={{ gap: 4 }}>
+                        <Text style={styles.label}>
+                          ملاحظة التسليم (اختياري):
+                        </Text>
+                        <TextInput
+                          style={styles.inputSoft}
+                          placeholder="أضف ملاحظة..."
+                          placeholderTextColor={colors.textMuted}
+                          value={editNote}
+                          onChangeText={setEditNote}
+                          textAlign="right"
+                        />
+                      </View>
+
+                      {hasReceipts ? (
+                        <Text style={checkStyles.fixInfoHint}>
+                          عند تغيير المشغل أو الأجر، سيتم تحديث قيود الحساب
+                          تلقائياً للكميات المستلمة سابقاً.
+                        </Text>
+                      ) : null}
+                    </ScrollView>
+
+                    <View style={checkStyles.modalFooter}>
+                      <Pressable
+                        style={[
+                          styles.saveBtn,
+                          { flex: 1 },
+                          !canSaveEdit && { opacity: 0.5 },
+                        ]}
+                        disabled={!canSaveEdit}
+                        onPress={() =>
+                          updateBatch.mutate({
+                            batchId: editingBatch.id,
+                            workshopId: editWorkshopId,
+                            orderLineId: editOrderLineId,
+                            sentQty: editQtyNum,
+                            ratePerPieceMinor: Number(editRate) || 0,
+                            note: editNote.trim(),
+                            autoCompletePrevious: willAutoFillEdit,
+                          })
+                        }
+                      >
+                        <Ionicons
+                          name="checkmark"
+                          size={16}
+                          color={colors.onPrimary}
+                        />
+                        <Text style={styles.saveBtnText}>
+                          {updateBatch.isPending
+                            ? "جاري الحفظ..."
+                            : "حفظ التعديل"}
+                        </Text>
+                      </Pressable>
+
+                      <Pressable
+                        style={checkStyles.modalCancelBtn}
+                        disabled={updateBatch.isPending}
+                        onPress={() => setEditingBatch(null)}
+                      >
+                        <Text style={checkStyles.modalCancelText}>إلغاء</Text>
+                      </Pressable>
+                    </View>
+                  </View>
+                );
+              })()
+            : null}
+        </View>
+      </Modal>
     </View>
   );
 }
@@ -1458,6 +1834,106 @@ const checkStyles = StyleSheet.create({
     borderRadius: radius.md,
     padding: 10,
     gap: 8,
+  },
+  batchActionsRow: {
+    flexDirection: rtl.row,
+    alignItems: "center",
+    gap: 8,
+    marginTop: 4,
+  },
+  batchEditBtn: {
+    flex: 1,
+    height: 36,
+    borderRadius: radius.sm,
+    backgroundColor: "#DBEAFE",
+    borderWidth: 1,
+    borderColor: "rgba(52, 125, 181, 0.22)",
+    flexDirection: rtl.row,
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 5,
+  },
+  batchEditBtnText: {
+    fontFamily: fonts.bold,
+    fontSize: 12.5,
+    color: colors.primary,
+  },
+  batchDeleteBtn: {
+    height: 36,
+    paddingHorizontal: 12,
+    borderRadius: radius.sm,
+    backgroundColor: colors.dangerBg,
+    borderWidth: 1,
+    borderColor: colors.dangerBorder,
+    flexDirection: rtl.row,
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 4,
+  },
+  batchDeleteBtnText: {
+    fontFamily: fonts.bold,
+    fontSize: 12.5,
+    color: colors.dangerText,
+  },
+
+  modalBackdrop: {
+    flex: 1,
+    backgroundColor: "rgba(15, 23, 42, 0.45)",
+    justifyContent: "center",
+    paddingHorizontal: 18,
+  },
+  modalCard: {
+    backgroundColor: "#FFFFFF",
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: colors.borderStrong,
+    padding: 16,
+    gap: 12,
+    boxShadow: "0px 20px 40px -12px rgba(0, 0, 0, 0.25)",
+  },
+  modalHeader: {
+    flexDirection: rtl.row,
+    alignItems: "center",
+    justifyContent: "space-between",
+    paddingBottom: 8,
+    borderBottomWidth: 1,
+    borderBottomColor: colors.border,
+  },
+  modalTitle: {
+    fontFamily: fonts.bold,
+    fontSize: 16,
+    color: colors.textPrimary,
+    writingDirection: "rtl",
+  },
+  lockedHint: {
+    fontFamily: fonts.medium,
+    fontSize: 12,
+    color: colors.textSecondary,
+    backgroundColor: colors.softSurface,
+    borderRadius: radius.sm,
+    paddingHorizontal: 10,
+    paddingVertical: 7,
+    writingDirection: "rtl",
+  },
+  modalFooter: {
+    flexDirection: rtl.row,
+    gap: 10,
+    paddingTop: 8,
+    borderTopWidth: 1,
+    borderTopColor: colors.border,
+  },
+  modalCancelBtn: {
+    height: 42,
+    paddingHorizontal: 16,
+    borderRadius: 8,
+    backgroundColor: "#F5F6F6",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  modalCancelText: {
+    fontFamily: fonts.bold,
+    fontSize: 13.5,
+    color: "rgba(51, 51, 51, 0.72)",
   },
   checklistTitle: {
     fontFamily: fonts.bold,
