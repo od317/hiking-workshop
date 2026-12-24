@@ -1,8 +1,9 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
   Pressable,
+  StyleSheet,
   Text,
   TextInput,
   View,
@@ -10,14 +11,14 @@ import {
 import { Ionicons } from "@expo/vector-icons";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
-import { CollapsibleCard } from "@/components/collapsible-card";
-import { StepHeader } from "@/components/step-header";
+import { StepActionsBar } from "@/components/step-actions-menu";
 import { FulfillmentLine, FulfillmentSummary, OrderDetail } from "@/lib/api";
 import { ApiError, apiFetch } from "@/lib/api-client";
 import { colorDot } from "@/lib/color-dot";
+import { groupStyles } from "@/styles/cutting-groups.styles";
 import { styles } from "@/styles/finishing-step.styles";
 import { styles as panelStyles } from "@/styles/step-panel.styles";
-import { colors } from "@/styles/theme";
+import { colors, fonts, radius, rtl, shadows, spacing } from "@/styles/theme";
 import { TabSwitcher } from "../tab-switcher";
 
 type StageType = "IRONING" | "ACCESSORY_FITTING";
@@ -26,6 +27,13 @@ type IroningSubTab = "IRONING" | "PACKAGING";
 interface LineDraft {
   qty: string;
   price: string;
+}
+
+interface ColorGroup {
+  color: string;
+  orderedQty: number;
+  doneQty: number;
+  lines: FulfillmentLine[];
 }
 
 const EMPTY_DRAFT: LineDraft = { qty: "", price: "" };
@@ -41,7 +49,6 @@ function digitsOnly(v: string) {
 export function FinishingStepPanel({
   order,
   stage,
-  hideSkip,
 }: {
   order: OrderDetail;
   stage: StageType;
@@ -49,8 +56,15 @@ export function FinishingStepPanel({
 }) {
   const id = order.id;
   const qc = useQueryClient();
+  const currentStep = order.steps.find((s) => s.type === stage);
 
   const [subTab, setSubTab] = useState<IroningSubTab>("IRONING");
+  const [expandedColors, setExpandedColors] = useState<Record<string, boolean>>(
+    {},
+  );
+  const [expandedLines, setExpandedLines] = useState<Record<string, boolean>>(
+    {},
+  );
   const [drafts, setDrafts] = useState<Record<string, LineDraft>>({});
 
   const activeStage = stage === "IRONING" ? subTab : "ACCESSORY_FITTING";
@@ -60,12 +74,20 @@ export function FinishingStepPanel({
       : activeStage === "PACKAGING"
         ? "packaging"
         : "accessory-fitting";
+
+  const summaryTitle =
+    activeStage === "IRONING"
+      ? "ملخص عمليات الكوي"
+      : activeStage === "PACKAGING"
+        ? "ملخص عمليات الامبلاج"
+        : "ملخص تركيب الإكسسوارات";
+
   const readyLabel =
     activeStage === "IRONING"
-      ? "المستلم للكوي:"
+      ? "المستلم للكوي"
       : activeStage === "PACKAGING"
-        ? "المستلم للامبلاج:"
-        : "المستلم للتركيب:";
+        ? "المستلم للامبلاج"
+        : "المستلم للتركيب";
 
   const draftKey = (lineId: string) => `${activeStage}:${lineId}`;
   const getDraft = (lineId: string): LineDraft =>
@@ -83,6 +105,56 @@ export function FinishingStepPanel({
     queryKey: ["fulfillment", id],
     queryFn: () => apiFetch<FulfillmentSummary>(`/orders/${id}/fulfillment`),
   });
+
+  const doneOf = (l: FulfillmentLine) =>
+    activeStage === "IRONING"
+      ? l.ironedQty
+      : activeStage === "PACKAGING"
+        ? (l.packagedQty ?? 0)
+        : l.fittedQty;
+
+  const availableOf = (l: FulfillmentLine) =>
+    activeStage === "IRONING"
+      ? (l.availableForIroningQty ??
+        Math.max(0, (l.workshopOutputQty ?? 0) - l.ironedQty))
+      : activeStage === "PACKAGING"
+        ? (l.availableForPackagingQty ??
+          Math.max(0, (l.workshopOutputQty ?? 0) - (l.packagedQty ?? 0)))
+        : (l.availableForFittingQty ??
+          Math.max(0, (l.workshopOutputQty ?? 0) - l.fittedQty));
+
+  const colorGroups = useMemo<ColorGroup[]>(() => {
+    const rawLines = data?.lines ?? [];
+    if (rawLines.length === 0) return [];
+
+    const map = new Map<string, ColorGroup>();
+
+    for (const line of rawLines) {
+      const key = line.color.trim() || "بدون لون";
+      const doneQty =
+        activeStage === "IRONING"
+          ? line.ironedQty
+          : activeStage === "PACKAGING"
+            ? (line.packagedQty ?? 0)
+            : line.fittedQty;
+
+      const existing = map.get(key);
+      if (existing) {
+        existing.orderedQty += line.orderedQty;
+        existing.doneQty += doneQty;
+        existing.lines.push(line);
+      } else {
+        map.set(key, {
+          color: key,
+          orderedQty: line.orderedQty,
+          doneQty,
+          lines: [line],
+        });
+      }
+    }
+
+    return Array.from(map.values());
+  }, [data?.lines, activeStage]);
 
   const record = useMutation({
     mutationFn: (vars: {
@@ -117,12 +189,6 @@ export function FinishingStepPanel({
   if (isLoading) {
     return (
       <View style={panelStyles.panel}>
-        <StepHeader
-          orderId={id}
-          stepType={stage}
-          hidePhotos
-          hideSkip={hideSkip}
-        />
         <ActivityIndicator color={colors.primary} />
       </View>
     );
@@ -131,12 +197,6 @@ export function FinishingStepPanel({
   if (isError || !data) {
     return (
       <View style={panelStyles.panel}>
-        <StepHeader
-          orderId={id}
-          stepType={stage}
-          hidePhotos
-          hideSkip={hideSkip}
-        />
         <Text style={styles.errorText}>
           {error instanceof ApiError ? error.message : "تعذر التحميل"}
         </Text>
@@ -149,23 +209,6 @@ export function FinishingStepPanel({
 
   const skipped =
     data.steps.find((s) => s.type === stage)?.status === "SKIPPED";
-
-  const doneOf = (l: FulfillmentLine) =>
-    activeStage === "IRONING"
-      ? l.ironedQty
-      : activeStage === "PACKAGING"
-        ? (l.packagedQty ?? 0)
-        : l.fittedQty;
-
-  const availableOf = (l: FulfillmentLine) =>
-    activeStage === "IRONING"
-      ? (l.availableForIroningQty ??
-        Math.max(0, (l.workshopOutputQty ?? 0) - l.ironedQty))
-      : activeStage === "PACKAGING"
-        ? (l.availableForPackagingQty ??
-          Math.max(0, (l.workshopOutputQty ?? 0) - (l.packagedQty ?? 0)))
-        : (l.availableForFittingQty ??
-          Math.max(0, (l.workshopOutputQty ?? 0) - l.fittedQty));
 
   const orderedTotal = data.lines.reduce((s, l) => s + l.orderedQty, 0);
   const receivedTotal = data.lines.reduce(
@@ -186,16 +229,56 @@ export function FinishingStepPanel({
 
   return (
     <View style={panelStyles.panel}>
-      <StepHeader
-        orderId={id}
-        stepType={stage}
-        hidePhotos
-        hideSkip={hideSkip}
-      />
+      {stage === "IRONING" && !skipped && data.lines.length > 0 ? (
+        <TabSwitcher
+          value={subTab}
+          onChange={setSubTab}
+          tabs={[
+            { key: "IRONING", label: `كوي (${ironedTotal})` },
+            { key: "PACKAGING", label: `امبلاج (${packagedTotal})` },
+          ]}
+        />
+      ) : null}
+
+      {/* SUMMARY CARD */}
+      <View style={local.summaryCard}>
+        <View style={local.summaryHeader}>
+          <View style={local.summaryTopRow}>
+            <Text style={local.summaryTitle} numberOfLines={1}>
+              {summaryTitle}
+            </Text>
+            {currentStep ? (
+              <View style={local.summaryActionsWrap}>
+                <StepActionsBar step={currentStep} />
+              </View>
+            ) : null}
+          </View>
+
+          <View style={local.summarySubRow}>
+            <Text style={local.summarySub}>
+              تم إنجاز {doneTotal} من أصل {orderedTotal} مطلوب
+            </Text>
+          </View>
+        </View>
+
+        <View style={local.statsRow}>
+          <View style={local.statBox}>
+            <Text style={local.statLabel}>{readyLabel}</Text>
+            <Text style={local.statValue}>
+              {receivedTotal} / {orderedTotal} قطعة
+            </Text>
+          </View>
+
+          <View style={local.statBoxDone}>
+            <Text style={local.statLabel}>المنجز</Text>
+            <Text style={local.statValueDone}>{doneTotal} قطعة</Text>
+          </View>
+        </View>
+      </View>
 
       {skipped ? (
         <Text style={styles.empty}>
-          هذه المرحلة غير مطلوبة لهذا الطلب. اضغط «تفعيل المرحلة» إن احتجتها.
+          هذه المرحلة غير مطلوبة لهذا الطلب. يمكنك إلغاء التخطي من القائمة.
         </Text>
       ) : data.lines.length === 0 ? (
         <Text style={styles.empty}>
@@ -203,32 +286,6 @@ export function FinishingStepPanel({
         </Text>
       ) : (
         <>
-          {stage === "IRONING" ? (
-            <TabSwitcher
-              value={subTab}
-              onChange={setSubTab}
-              tabs={[
-                { key: "IRONING", label: `كوي (${ironedTotal})` },
-                { key: "PACKAGING", label: `امبلاج (${packagedTotal})` },
-              ]}
-            />
-          ) : null}
-
-          {/* SUMMARY CARD */}
-          <View style={styles.summaryCard}>
-            <View style={styles.summaryTotalWrap}>
-              <Text style={styles.summaryText}>{readyLabel}</Text>
-              <Text style={styles.summaryValue}>
-                {receivedTotal} / {orderedTotal} قطعة
-              </Text>
-            </View>
-
-            <View style={styles.summaryDoneWrap}>
-              <Text style={styles.summaryText}>المنجز:</Text>
-              <Text style={styles.summaryDoneValue}>{doneTotal} قطعة</Text>
-            </View>
-          </View>
-
           {receivedTotal === 0 ? (
             <View style={styles.warningBanner}>
               <Ionicons
@@ -246,117 +303,322 @@ export function FinishingStepPanel({
           {workableLines.length === 0 ? (
             <Text style={styles.empty}>تم إنجاز جميع القطع في هذه المرحلة</Text>
           ) : null}
-          {data.lines.map((line) => {
-              const doneQty = doneOf(line);
-              const receivedQty = line.workshopOutputQty ?? 0;
-              const availableQty = availableOf(line);
-              const remainingOrdered = Math.max(0, line.orderedQty - doneQty);
-              const complete = doneQty >= line.orderedQty;
-              const draft = getDraft(line.id);
-              const qtyNum = Number(draft.qty);
-              const willAutoFill = qtyNum > availableQty;
-              const exceedsOrdered = qtyNum > remainingOrdered;
-              const canSave =
-                qtyNum > 0 && !exceedsOrdered && !record.isPending;
 
-              return (
-                <CollapsibleCard
-                  key={`${activeStage}-${line.id}`}
-                  title={`${line.color} - مقاس ${line.size}`}
-                  subtitle={`متبقي ${remainingOrdered} • ${doneQty} / ${line.orderedQty} قطعة`}
-                  dotColor={colorDot(line.color)}
-                  completed={complete}
-                  completedLabel="مكتملة"
-                  defaultExpanded={false}
+          {/* COLOR GROUPS */}
+          {colorGroups.map((group) => {
+            const colorKey = `${activeStage}:${group.color}`;
+            const isColorOpen = Boolean(expandedColors[colorKey]);
+
+            return (
+              <View key={colorKey} style={groupStyles.colorCard}>
+                <Pressable
+                  style={groupStyles.colorHeader}
+                  onPress={() =>
+                    setExpandedColors((prev) => ({
+                      ...prev,
+                      [colorKey]: !prev[colorKey],
+                    }))
+                  }
                 >
-                  <View style={styles.fieldRow}>
-                    <View style={styles.field}>
-                      <Text style={styles.label}>العدد</Text>
-                      <TextInput
-                        style={styles.input}
-                        placeholder={`حتى ${remainingOrdered}`}
-                        placeholderTextColor={colors.textMuted}
-                        value={draft.qty}
-                        onChangeText={(v) =>
-                          updateDraft(line.id, { qty: digitsOnly(v) })
-                        }
-                        keyboardType="number-pad"
-                        textAlign="center"
-                      />
-                    </View>
-
-                    {stage === "IRONING" ? (
-                      <View style={styles.field}>
-                        <Text style={styles.label}>سعر القطعة</Text>
-                        <View style={styles.currencyInputWrap}>
-                          <TextInput
-                            style={styles.currencyInputInner}
-                            placeholder="0"
-                            placeholderTextColor={colors.textMuted}
-                            value={draft.price}
-                            onChangeText={(v) =>
-                              updateDraft(line.id, { price: digitsOnly(v) })
-                            }
-                            keyboardType="number-pad"
-                            textAlign="center"
-                          />
-                          <Text style={styles.currencySuffix}>ل.س</Text>
-                        </View>
-                      </View>
-                    ) : null}
-                  </View>
-
-                  {exceedsOrdered ? (
-                    <Text style={styles.hintError}>
-                      العدد المتبقي من الطلب هو {remainingOrdered} قطعة فقط
-                    </Text>
-                  ) : willAutoFill ? (
-                    <Text style={styles.warningText}>
-                      سيتم إكمال المراحل السابقة تلقائياً لـ{" "}
-                      {qtyNum - availableQty} قطعة (المستلم من الخياطة:{" "}
-                      {receivedQty})
-                    </Text>
-                  ) : null}
-
-                  <View style={styles.actionsRow}>
-                    <Pressable
-                      style={[styles.saveBtn, !canSave && { opacity: 0.5 }]}
-                      disabled={!canSave}
-                      onPress={() =>
-                        record.mutate({
-                          lineId: line.id,
-                          quantity: qtyNum,
-                          autoCompletePrevious: willAutoFill,
-                        })
-                      }
-                    >
-                      <Ionicons
-                        name="checkmark-circle-outline"
-                        size={18}
-                        color={colors.onPrimary}
-                      />
-                      <Text style={styles.saveBtnText}>
-                        {record.isPending ? "جاري الحفظ..." : "تأكيد"}
+                  <View style={groupStyles.headerRight}>
+                    <View
+                      style={[
+                        groupStyles.dot,
+                        { backgroundColor: colorDot(group.color) },
+                      ]}
+                    />
+                    <View style={groupStyles.titleCol}>
+                      <Text style={groupStyles.colorTitle} numberOfLines={1}>
+                        {group.color}
                       </Text>
-                    </Pressable>
-
-                    <Pressable
-                      style={styles.cancelBtn}
-                      onPress={() =>
-                        setDrafts((prev) => ({
-                          ...prev,
-                          [draftKey(line.id)]: EMPTY_DRAFT,
-                        }))
-                      }
-                    >
-                      <Text style={styles.cancelText}>إلغاء</Text>
-                    </Pressable>
+                      <Text style={groupStyles.lastCutText} numberOfLines={1}>
+                        {group.lines.length} مقاس
+                      </Text>
+                    </View>
                   </View>
-                </CollapsibleCard>
-              );
-            })}
+
+                  <View style={groupStyles.headerLeft}>
+                    <View style={groupStyles.countChip}>
+                      <Text style={groupStyles.countChipText}>
+                        {group.doneQty} / {group.orderedQty}
+                      </Text>
+                    </View>
+                    <Ionicons
+                      name={isColorOpen ? "chevron-up" : "chevron-down"}
+                      size={16}
+                      color={colors.textSecondary}
+                    />
+                  </View>
+                </Pressable>
+
+                {isColorOpen ? (
+                  <View style={groupStyles.sizesStack}>
+                    {group.lines.map((line) => {
+                      const lineKey = `${activeStage}:${line.id}`;
+                      const isLineOpen = Boolean(expandedLines[lineKey]);
+                      const doneQty = doneOf(line);
+                      const receivedQty = line.workshopOutputQty ?? 0;
+                      const availableQty = availableOf(line);
+                      const remainingOrdered = Math.max(
+                        0,
+                        line.orderedQty - doneQty,
+                      );
+                      const complete = doneQty >= line.orderedQty;
+                      const draft = getDraft(line.id);
+                      const qtyNum = Number(draft.qty);
+                      const willAutoFill = qtyNum > availableQty;
+                      const exceedsOrdered = qtyNum > remainingOrdered;
+                      const canSave =
+                        qtyNum > 0 && !exceedsOrdered && !record.isPending;
+
+                      return (
+                        <View key={lineKey} style={groupStyles.sizeCard}>
+                          <Pressable
+                            style={groupStyles.sizeHeader}
+                            onPress={() =>
+                              setExpandedLines((prev) => ({
+                                ...prev,
+                                [lineKey]: !prev[lineKey],
+                              }))
+                            }
+                          >
+                            <Text
+                              style={groupStyles.sizeTitle}
+                              numberOfLines={1}
+                            >
+                              مقاس {line.size}
+                            </Text>
+
+                            <View style={groupStyles.headerLeft}>
+                              <Text
+                                style={[
+                                  groupStyles.sizeMeta,
+                                  complete && local.completeMeta,
+                                ]}
+                              >
+                                {complete
+                                  ? `مكتملة · ${doneQty}/${line.orderedQty}`
+                                  : `متبقي ${remainingOrdered} · ${doneQty}/${line.orderedQty}`}
+                              </Text>
+                              <Ionicons
+                                name={
+                                  isLineOpen ? "chevron-up" : "chevron-down"
+                                }
+                                size={15}
+                                color={colors.textSecondary}
+                              />
+                            </View>
+                          </Pressable>
+
+                          {isLineOpen ? (
+                            <View
+                              style={[groupStyles.sizeBody, local.sizeBodyPad]}
+                            >
+                              <View style={styles.fieldRow}>
+                                <View style={styles.field}>
+                                  <Text style={styles.label}>العدد</Text>
+                                  <TextInput
+                                    style={styles.input}
+                                    placeholder={`حتى ${remainingOrdered}`}
+                                    placeholderTextColor={colors.textMuted}
+                                    value={draft.qty}
+                                    onChangeText={(v) =>
+                                      updateDraft(line.id, {
+                                        qty: digitsOnly(v),
+                                      })
+                                    }
+                                    keyboardType="number-pad"
+                                    textAlign="center"
+                                  />
+                                </View>
+
+                                {stage === "IRONING" ? (
+                                  <View style={styles.field}>
+                                    <Text style={styles.label}>سعر القطعة</Text>
+                                    <View style={styles.currencyInputWrap}>
+                                      <TextInput
+                                        style={styles.currencyInputInner}
+                                        placeholder="0"
+                                        placeholderTextColor={colors.textMuted}
+                                        value={draft.price}
+                                        onChangeText={(v) =>
+                                          updateDraft(line.id, {
+                                            price: digitsOnly(v),
+                                          })
+                                        }
+                                        keyboardType="number-pad"
+                                        textAlign="center"
+                                      />
+                                      <Text style={styles.currencySuffix}>
+                                        ل.س
+                                      </Text>
+                                    </View>
+                                  </View>
+                                ) : null}
+                              </View>
+
+                              {exceedsOrdered ? (
+                                <Text style={styles.hintError}>
+                                  العدد المتبقي من الطلب هو {remainingOrdered}{" "}
+                                  قطعة فقط
+                                </Text>
+                              ) : willAutoFill ? (
+                                <Text style={styles.warningText}>
+                                  سيتم إكمال المراحل السابقة تلقائياً لـ{" "}
+                                  {qtyNum - availableQty} قطعة (المستلم من
+                                  الخياطة: {receivedQty})
+                                </Text>
+                              ) : null}
+
+                              <View style={styles.actionsRow}>
+                                <Pressable
+                                  style={[
+                                    styles.saveBtn,
+                                    !canSave && { opacity: 0.5 },
+                                  ]}
+                                  disabled={!canSave}
+                                  onPress={() =>
+                                    record.mutate({
+                                      lineId: line.id,
+                                      quantity: qtyNum,
+                                      autoCompletePrevious: willAutoFill,
+                                    })
+                                  }
+                                >
+                                  <Ionicons
+                                    name="checkmark-circle-outline"
+                                    size={18}
+                                    color={colors.onPrimary}
+                                  />
+                                  <Text style={styles.saveBtnText}>
+                                    {record.isPending
+                                      ? "جاري الحفظ..."
+                                      : "تأكيد"}
+                                  </Text>
+                                </Pressable>
+
+                                <Pressable
+                                  style={styles.cancelBtn}
+                                  onPress={() =>
+                                    setDrafts((prev) => ({
+                                      ...prev,
+                                      [draftKey(line.id)]: EMPTY_DRAFT,
+                                    }))
+                                  }
+                                >
+                                  <Text style={styles.cancelText}>إلغاء</Text>
+                                </Pressable>
+                              </View>
+                            </View>
+                          ) : null}
+                        </View>
+                      );
+                    })}
+                  </View>
+                ) : null}
+              </View>
+            );
+          })}
         </>
       )}
     </View>
   );
 }
+
+const local = StyleSheet.create({
+  summaryCard: {
+    backgroundColor: colors.card,
+    borderRadius: radius.lg,
+    padding: spacing.lg,
+    borderWidth: 1,
+    borderColor: colors.cardBorder,
+    gap: spacing.md,
+    ...shadows.card,
+  },
+  summaryHeader: {
+    width: "100%",
+    gap: 4,
+  },
+  summaryTopRow: {
+    width: "100%",
+    flexDirection: rtl.row,
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: spacing.sm,
+  },
+  summaryTitle: {
+    flex: 1,
+    minWidth: 0,
+    fontFamily: fonts.bold,
+    fontSize: 14,
+    color: colors.textPrimary,
+    writingDirection: "rtl",
+  },
+  summaryActionsWrap: {
+    flexShrink: 0,
+  },
+  summarySubRow: {
+    width: "100%",
+    flexDirection: "row",
+    justifyContent: "flex-start",
+  },
+  summarySub: {
+    fontFamily: fonts.regular,
+    fontSize: 13,
+    color: colors.textSecondary,
+    writingDirection: "rtl",
+  },
+  statsRow: {
+    width: "100%",
+    flexDirection: rtl.row,
+    gap: spacing.sm,
+  },
+  statBox: {
+    flex: 1,
+    borderRadius: radius.md,
+    paddingVertical: 12,
+    paddingHorizontal: spacing.sm,
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 2,
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: "rgba(216, 208, 200, 0.45)",
+  },
+  statBoxDone: {
+    flex: 1,
+    borderRadius: radius.md,
+    paddingVertical: 12,
+    paddingHorizontal: spacing.sm,
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 2,
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: "#E9F1F7",
+  },
+  statLabel: {
+    fontFamily: fonts.medium,
+    fontSize: 13,
+    color: colors.textSecondary,
+    textAlign: "center",
+  },
+  statValue: {
+    fontFamily: fonts.bold,
+    fontSize: 15,
+    color: colors.textPrimary,
+    textAlign: "center",
+  },
+  statValueDone: {
+    fontFamily: fonts.bold,
+    fontSize: 15,
+    color: colors.ok,
+    textAlign: "center",
+  },
+  sizeBodyPad: {
+    paddingTop: 10,
+  },
+  completeMeta: {
+    color: colors.ok,
+  },
+});

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
@@ -10,16 +10,24 @@ import {
 import { Ionicons } from "@expo/vector-icons";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
-import { CollapsibleCard } from "@/components/collapsible-card";
+import { StepActionsBar } from "@/components/step-actions-menu";
 import { FulfillmentLine, FulfillmentSummary, OrderDetail } from "@/lib/api";
 import { ApiError, apiFetch } from "@/lib/api-client";
 import { colorDot } from "@/lib/color-dot";
+import { groupStyles } from "@/styles/cutting-groups.styles";
 import { styles } from "@/styles/fulfillment-step.styles";
 import { styles as panelStyles } from "@/styles/step-panel.styles";
 import { colors } from "@/styles/theme";
 
 type Stage = "FINAL_CHECK" | "DELIVERY";
 type ActionMode = "QC" | "DELIVER" | "RETURN";
+
+interface ColorGroup {
+  color: string;
+  orderedSum: number;
+  doneSum: number;
+  lines: FulfillmentLine[];
+}
 
 function digitsOnly(v: string) {
   let out = "";
@@ -42,23 +50,60 @@ export function FulfillmentStepPanel({
   const id = order.id;
   const qc = useQueryClient();
   const isCheck = stage === "FINAL_CHECK";
+  const currentStep = order.steps.find((s) => s.type === stage);
 
-  const [active, setActive] = useState<{
-    lineId: string;
-    mode: ActionMode;
-  } | null>(null);
-  const [qty, setQty] = useState("");
-  const [rejectedQty, setRejectedQty] = useState("");
+  const [expandedColors, setExpandedColors] = useState<Record<string, boolean>>(
+    {},
+  );
+  const [expandedLines, setExpandedLines] = useState<Record<string, boolean>>(
+    {},
+  );
+  const [modeMap, setModeMap] = useState<Record<string, ActionMode>>({});
+  const [qtyMap, setQtyMap] = useState<Record<string, string>>({});
+  const [rejectedMap, setRejectedMap] = useState<Record<string, string>>({});
 
   const { data, isLoading, isError, error, refetch } = useQuery({
     queryKey: ["fulfillment", id],
     queryFn: () => apiFetch<FulfillmentSummary>(`/orders/${id}/fulfillment`),
   });
 
-  const invalidate = () => {
-    setActive(null);
-    setQty("");
-    setRejectedQty("");
+  const colorGroups = useMemo<ColorGroup[]>(() => {
+    const rawLines = data?.lines ?? [];
+    if (rawLines.length === 0) return [];
+
+    const map = new Map<string, ColorGroup>();
+
+    for (const l of rawLines) {
+      const key = l.color.trim() || "بدون لون";
+      const doneSum = isCheck
+        ? l.qcPassedQty + l.qcRejectedQty
+        : l.deliveredQty;
+      const existing = map.get(key);
+
+      if (existing) {
+        existing.orderedSum += l.orderedQty;
+        existing.doneSum += doneSum;
+        existing.lines.push(l);
+      } else {
+        map.set(key, {
+          color: key,
+          orderedSum: l.orderedQty,
+          doneSum,
+          lines: [l],
+        });
+      }
+    }
+
+    return Array.from(map.values());
+  }, [data?.lines, isCheck]);
+
+  const clearLineDraft = (lineId: string) => {
+    setQtyMap((prev) => ({ ...prev, [lineId]: "" }));
+    setRejectedMap((prev) => ({ ...prev, [lineId]: "" }));
+  };
+
+  const invalidate = (lineId: string) => {
+    clearLineDraft(lineId);
     qc.invalidateQueries({ queryKey: ["fulfillment", id] });
     qc.invalidateQueries({ queryKey: ["workshop-summary", id] });
     qc.invalidateQueries({ queryKey: ["production", id] });
@@ -70,16 +115,17 @@ export function FulfillmentStepPanel({
     mutationFn: async (vars: {
       lineId: string;
       mode: ActionMode;
+      quantity: number;
+      rejectedQty?: number;
       autoCompletePrevious?: boolean;
     }) => {
-      const n = Number(qty) || 0;
       if (vars.mode === "QC") {
         return apiFetch(`/orders/${id}/quality-checks`, {
           method: "POST",
           body: {
             orderLineId: vars.lineId,
-            passedQty: n,
-            rejectedQty: Number(rejectedQty) || 0,
+            passedQty: vars.quantity,
+            rejectedQty: vars.rejectedQty ?? 0,
             ...(vars.autoCompletePrevious
               ? { autoCompletePrevious: true }
               : {}),
@@ -90,7 +136,7 @@ export function FulfillmentStepPanel({
         return apiFetch(`/orders/${id}/deliveries`, {
           method: "POST",
           body: {
-            items: [{ orderLineId: vars.lineId, quantity: n }],
+            items: [{ orderLineId: vars.lineId, quantity: vars.quantity }],
             ...(vars.autoCompletePrevious
               ? { autoCompletePrevious: true }
               : {}),
@@ -101,12 +147,16 @@ export function FulfillmentStepPanel({
         method: "POST",
         body: {
           items: [
-            { orderLineId: vars.lineId, quantity: n, disposition: "REPAIR" },
+            {
+              orderLineId: vars.lineId,
+              quantity: vars.quantity,
+              disposition: "REPAIR",
+            },
           ],
         },
       });
     },
-    onSuccess: invalidate,
+    onSuccess: (_data, vars) => invalidate(vars.lineId),
     onError: (err) => {
       Alert.alert(
         "لا يمكن التنفيذ",
@@ -136,32 +186,31 @@ export function FulfillmentStepPanel({
     );
   }
 
-  const ironingApplies =
-    data.steps?.find((s) => s.type === "IRONING")?.status !== "SKIPPED";
-  const fittingApplies =
-    data.steps?.find((s) => s.type === "ACCESSORY_FITTING")?.status !==
-    "SKIPPED";
+  const skipped =
+    data.steps?.find((s) => s.type === stage)?.status === "SKIPPED";
 
-  const totalIroned = data.lines.reduce((s, l) => s + l.ironedQty, 0);
-  const totalFitted = data.lines.reduce((s, l) => s + l.fittedQty, 0);
+  const orderedTotal = data.lines.reduce((s, l) => s + l.orderedQty, 0);
   const totalReadyForQc = data.lines.reduce((s, l) => s + l.readyForQcQty, 0);
   const totalChecked = data.lines.reduce(
     (s, l) => s + l.qcPassedQty + l.qcRejectedQty,
     0,
   );
   const totalPassed = data.lines.reduce((s, l) => s + l.qcPassedQty, 0);
+  const totalReadyToDeliver = data.lines.reduce(
+    (s, l) => s + l.readyToDeliverQty,
+    0,
+  );
+  const totalDelivered = data.lines.reduce((s, l) => s + l.deliveredQty, 0);
 
   let blockerMessage: string | null = null;
-  if (isCheck && totalReadyForQc === 0 && totalChecked === 0) {
+  if (!skipped && isCheck && totalReadyForQc === 0 && totalChecked === 0) {
     blockerMessage =
       "لا توجد قطع جاهزة للفحص من المراحل السابقة بعد — يمكنك إدخال العدد هنا وسيتم إكمال المراحل السابقة تلقائياً.";
-  } else if (!isCheck && totalPassed === 0) {
+  } else if (!skipped && !isCheck && totalPassed === 0) {
     blockerMessage =
       "لا توجد قطع ناجحة من الفحص النهائي بعد — يمكنك التسليم هنا وسيتم إكمال المراحل السابقة تلقائياً.";
   }
 
-  // Only include lines the user can actually act on in this stage
-  // Only include lines the user can still act on in this stage
   const workableLines = data.lines.filter((l) =>
     isCheck
       ? l.qcPassedQty + l.qcRejectedQty < l.orderedQty || l.readyForQcQty > 0
@@ -170,352 +219,552 @@ export function FulfillmentStepPanel({
         returnableOf(l) > 0,
   );
 
-  // Group lines by color while preserving server order
-  const groups = new Map<string, FulfillmentLine[]>();
-  for (const l of data.lines) {
-    const g = groups.get(l.color) ?? [];
-    g.push(l);
-    groups.set(l.color, g);
-  }
-
   return (
     <View style={panelStyles.panel}>
-      {blockerMessage ? (
-        <View style={styles.warningBanner}>
-          <Ionicons
-            name="information-circle-outline"
-            size={16}
-            color={colors.warning.icon}
-          />
-          <Text style={styles.warningText}>{blockerMessage}</Text>
-        </View>
-      ) : null}
+      {/* SUMMARY CARD */}
+      <View style={styles.summaryCard}>
+        <View style={styles.summaryHeader}>
+          <View style={styles.summaryTopRow}>
+            <Text style={styles.summaryTitle} numberOfLines={1}>
+              {isCheck ? "ملخص عمليات الفحص النهائي" : "ملخص عمليات التسليم"}
+            </Text>
+            {currentStep ? (
+              <View style={styles.summaryActionsWrap}>
+                <StepActionsBar step={currentStep} />
+              </View>
+            ) : null}
+          </View>
 
-      {data.lines.length === 0 ? (
+          <View style={styles.summarySubRow}>
+            <Text style={styles.summarySub}>
+              {isCheck
+                ? `تم فحص ${totalChecked} من أصل ${orderedTotal} مطلوب`
+                : `تم تسليم ${totalDelivered} من أصل ${orderedTotal} مطلوب`}
+            </Text>
+          </View>
+        </View>
+
+        <View style={styles.statsRow}>
+          <View style={styles.statBoxTotal}>
+            <Text style={styles.statLabel}>
+              {isCheck ? "بانتظار الفحص" : "جاهز للتسليم"}
+            </Text>
+            <Text style={styles.statValue}>
+              {isCheck ? totalReadyForQc : totalReadyToDeliver} قطعة
+            </Text>
+          </View>
+
+          <View style={styles.statBoxDone}>
+            <Text style={styles.statLabel}>
+              {isCheck ? "ناجح (جاهز)" : "تم تسليمها"}
+            </Text>
+            <Text style={styles.statValueDone}>
+              {isCheck ? totalPassed : totalDelivered} قطعة
+            </Text>
+          </View>
+        </View>
+      </View>
+
+      {skipped ? (
+        <Text style={styles.empty}>
+          هذه المرحلة غير مطلوبة لهذا الطلب. يمكنك إلغاء التخطي من القائمة.
+        </Text>
+      ) : data.lines.length === 0 ? (
         <Text style={styles.empty}>
           حدد الألوان والمقاسات والكميات في مرحلة القماش أولاً
         </Text>
       ) : (
         <>
-          {workableLines.length === 0 && !blockerMessage ? (
-          <Text style={styles.empty}>
-            {isCheck
-              ? "لا توجد قطع بانتظار الفحص حالياً"
-              : "لا توجد قطع متاحة للتسليم حالياً"}
-          </Text>
+          {blockerMessage ? (
+            <View style={styles.warningBanner}>
+              <Ionicons
+                name="information-circle-outline"
+                size={16}
+                color={colors.warning.icon}
+              />
+              <Text style={styles.warningText}>{blockerMessage}</Text>
+            </View>
           ) : null}
-          {[...groups.entries()].map(([color, lines]) => {
-            const orderedSum = lines.reduce((s, l) => s + l.orderedQty, 0);
-            const checkedSum = lines.reduce(
-              (s, l) => s + l.qcPassedQty + l.qcRejectedQty,
-              0,
-            );
-            const deliveredSum = lines.reduce(
-              (s, l) => s + l.deliveredQty,
-              0,
-            );
-            const activeLine = lines.find((l) => l.id === active?.lineId);
 
-          const readyForActive =
-            active && activeLine
-              ? active.mode === "QC"
-                ? activeLine.readyForQcQty
-                : active.mode === "DELIVER"
-                  ? activeLine.readyToDeliverQty
-                  : returnableOf(activeLine)
-              : 0;
+          {workableLines.length === 0 && !blockerMessage ? (
+            <Text style={styles.empty}>
+              {isCheck
+                ? "لا توجد قطع بانتظار الفحص حالياً"
+                : "لا توجد قطع متاحة للتسليم حالياً"}
+            </Text>
+          ) : null}
 
-          const maxForActive =
-            active && activeLine
-              ? active.mode === "QC"
-                ? Math.max(
-                    activeLine.readyForQcQty,
-                    activeLine.orderedQty -
-                      (activeLine.qcPassedQty + activeLine.qcRejectedQty),
-                  )
-                : active.mode === "DELIVER"
-                  ? Math.max(
-                      activeLine.readyToDeliverQty,
-                      activeLine.orderedQty - activeLine.deliveredQty,
-                    )
-                  : returnableOf(activeLine)
-              : 0;
+          {/* COLOR GROUPS */}
+          {colorGroups.map((group) => {
+            const colorKey = `${stage}:${group.color}`;
+            const isColorOpen = Boolean(expandedColors[colorKey]);
 
-          const enteredTotal =
-            active?.mode === "QC"
-              ? (Number(qty) || 0) + (Number(rejectedQty) || 0)
-              : Number(qty) || 0;
+            return (
+              <View key={colorKey} style={groupStyles.colorCard}>
+                <Pressable
+                  style={groupStyles.colorHeader}
+                  onPress={() =>
+                    setExpandedColors((prev) => ({
+                      ...prev,
+                      [colorKey]: !prev[colorKey],
+                    }))
+                  }
+                >
+                  <View style={groupStyles.headerRight}>
+                    <View
+                      style={[
+                        groupStyles.dot,
+                        { backgroundColor: colorDot(group.color) },
+                      ]}
+                    />
+                    <View style={groupStyles.titleCol}>
+                      <Text style={groupStyles.colorTitle} numberOfLines={1}>
+                        {group.color}
+                      </Text>
+                      <Text style={groupStyles.lastCutText} numberOfLines={1}>
+                        {group.lines.length} مقاس
+                      </Text>
+                    </View>
+                  </View>
 
-          const willAutoFill =
-            Boolean(active) &&
-            active?.mode !== "RETURN" &&
-            enteredTotal > readyForActive;
-          const exceedsMax = Boolean(active) && enteredTotal > maxForActive;
-          const canSubmit =
-            Boolean(active) &&
-            enteredTotal > 0 &&
-            !exceedsMax &&
-            !runAction.isPending;
+                  <View style={groupStyles.headerLeft}>
+                    <View style={groupStyles.countChip}>
+                      <Text style={groupStyles.countChipText}>
+                        {group.doneSum} / {group.orderedSum}
+                      </Text>
+                    </View>
+                    <Ionicons
+                      name={isColorOpen ? "chevron-up" : "chevron-down"}
+                      size={16}
+                      color={colors.textSecondary}
+                    />
+                  </View>
+                </Pressable>
 
-          return (
-            <View key={color} style={styles.colorCard}>
-              {/* Color Header */}
-              <View style={styles.colorHeader}>
-                <View style={styles.colorTitleRow}>
-                  <View
-                    style={[styles.dot, { backgroundColor: colorDot(color) }]}
-                  />
-                  <Text style={styles.colorTitle} numberOfLines={1}>
-                    {color} ({orderedSum} قطع)
-                  </Text>
-                </View>
+                {isColorOpen ? (
+                  <View style={groupStyles.sizesStack}>
+                    {group.lines.map((l) => {
+                      const lineKey = `${stage}:${l.id}`;
+                      const isLineOpen = Boolean(expandedLines[lineKey]);
 
-                <Text style={styles.groupMetaText}>
-                  {isCheck ? `${checkedSum} مفحوصة` : `${deliveredSum} مسلّمة`}
-                </Text>
-              </View>
+                      const checkedCount = l.qcPassedQty + l.qcRejectedQty;
+                      const deliverEnabled =
+                        l.deliveredQty < l.orderedQty ||
+                        l.readyToDeliverQty > 0;
+                      const returnEnabled = returnableOf(l) > 0;
+                      const canAct = isCheck
+                        ? checkedCount < l.orderedQty || l.readyForQcQty > 0
+                        : deliverEnabled || returnEnabled;
 
-              {/* Size Cards */}
-              <View style={styles.sizeWrap}>
-                {lines.map((l) => {
-                  const isActive = l.id === active?.lineId;
-                  const checkedCount = l.qcPassedQty + l.qcRejectedQty;
-                  const isDone = isCheck
-                    ? checkedCount >= l.orderedQty && l.readyForQcQty <= 0
-                    : l.deliveredQty >= l.orderedQty &&
-                      l.readyToDeliverQty <= 0;
-                  const canAct = workableLines.some((line) => line.id === l.id);
-                  const initialMode: ActionMode = isCheck
-                    ? "QC"
-                    : l.deliveredQty < l.orderedQty || l.readyToDeliverQty > 0
-                      ? "DELIVER"
-                      : "RETURN";
+                      const isDone = isCheck
+                        ? checkedCount >= l.orderedQty && l.readyForQcQty <= 0
+                        : l.deliveredQty >= l.orderedQty &&
+                          l.readyToDeliverQty <= 0;
 
-                  return (
-                    <CollapsibleCard
-                      key={l.id}
-                      title={`مقاس ${l.size}`}
-                      subtitle={
-                        isCheck
-                          ? `بانتظار: ${l.readyForQcQty} • فحص: ${checkedCount} • جاهز: ${l.qcPassedQty}`
-                          : `مسلّم: ${l.deliveredQty} • مرتجع: ${l.returnedQty} • جاهز: ${l.readyToDeliverQty}`
-                      }
-                      dotColor={colorDot(color)}
-                      completed={isDone}
-                      completedLabel={isCheck ? "مكتملة" : "مسلّمة"}
-                      defaultExpanded={false}
-                      onToggle={(nextExpanded) => {
-                        if (nextExpanded) {
-                          setQty("");
-                          setRejectedQty("");
-                          setActive(
-                            canAct ? { lineId: l.id, mode: initialMode } : null,
-                          );
-                        } else if (!nextExpanded && isActive) {
-                          setQty("");
-                          setRejectedQty("");
-                          setActive(null);
-                        }
-                      }}
-                    >
-                      {isCheck ? (
-                        <>
-                          <Text style={styles.sizeLineBlue}>
-                            بانتظار: {l.readyForQcQty}
-                          </Text>
-                          <Text style={styles.sizeLine}>
-                            فحص: {checkedCount}
-                          </Text>
-                          <Text style={styles.sizeLine}>
-                            تعديل: {l.qcRejectedQty}
-                          </Text>
-                          <Text style={styles.sizeLineStrong}>
-                            جاهز: {l.qcPassedQty}
-                          </Text>
-                        </>
-                      ) : (
-                        <>
-                          <Text style={styles.sizeLine}>
-                            مسلّم: {l.deliveredQty}
-                          </Text>
-                          <Text
-                            style={
-                              l.returnedQty > 0
-                                ? styles.sizeLineDanger
-                                : styles.sizeLineBlue
+                      const defaultMode: ActionMode = isCheck
+                        ? "QC"
+                        : deliverEnabled
+                          ? "DELIVER"
+                          : "RETURN";
+                      const rawMode = modeMap[l.id] ?? defaultMode;
+                      const mode: ActionMode =
+                        !isCheck &&
+                        rawMode === "DELIVER" &&
+                        !deliverEnabled &&
+                        returnEnabled
+                          ? "RETURN"
+                          : !isCheck &&
+                              rawMode === "RETURN" &&
+                              !returnEnabled &&
+                              deliverEnabled
+                            ? "DELIVER"
+                            : rawMode;
+
+                      const qtyValue = qtyMap[l.id] ?? "";
+                      const rejectedValue = rejectedMap[l.id] ?? "";
+                      const qtyNum = Number(qtyValue) || 0;
+                      const rejectedNum = Number(rejectedValue) || 0;
+
+                      const readyForActive =
+                        mode === "QC"
+                          ? l.readyForQcQty
+                          : mode === "DELIVER"
+                            ? l.readyToDeliverQty
+                            : returnableOf(l);
+
+                      const maxForActive =
+                        mode === "QC"
+                          ? Math.max(
+                              l.readyForQcQty,
+                              l.orderedQty - checkedCount,
+                            )
+                          : mode === "DELIVER"
+                            ? Math.max(
+                                l.readyToDeliverQty,
+                                l.orderedQty - l.deliveredQty,
+                              )
+                            : returnableOf(l);
+
+                      const enteredTotal =
+                        mode === "QC" ? qtyNum + rejectedNum : qtyNum;
+                      const willAutoFill =
+                        mode !== "RETURN" && enteredTotal > readyForActive;
+                      const exceedsMax = enteredTotal > maxForActive;
+                      const canSubmit =
+                        canAct &&
+                        enteredTotal > 0 &&
+                        !exceedsMax &&
+                        !runAction.isPending;
+
+                      return (
+                        <View key={lineKey} style={groupStyles.sizeCard}>
+                          <Pressable
+                            style={groupStyles.sizeHeader}
+                            onPress={() =>
+                              setExpandedLines((prev) => ({
+                                ...prev,
+                                [lineKey]: !prev[lineKey],
+                              }))
                             }
                           >
-                            مرتجع: {l.returnedQty}
-                          </Text>
-                          <Text style={styles.sizeLineStrong}>
-                            جاهز: {l.readyToDeliverQty}
-                          </Text>
-                        </>
-                      )}
-                    </CollapsibleCard>
-                  );
-                })}
+                            <Text
+                              style={groupStyles.sizeTitle}
+                              numberOfLines={1}
+                            >
+                              مقاس {l.size}
+                            </Text>
+
+                            <View style={groupStyles.headerLeft}>
+                              <Text
+                                style={[
+                                  groupStyles.sizeMeta,
+                                  isDone && styles.completeMeta,
+                                ]}
+                              >
+                                {isCheck
+                                  ? isDone
+                                    ? `مكتملة · ${checkedCount}/${l.orderedQty}`
+                                    : `بانتظار ${l.readyForQcQty} · فحص ${checkedCount}`
+                                  : isDone
+                                    ? `مسلّمة · ${l.deliveredQty}/${l.orderedQty}`
+                                    : `جاهز ${l.readyToDeliverQty} · مسلّم ${l.deliveredQty}`}
+                              </Text>
+                              <Ionicons
+                                name={
+                                  isLineOpen ? "chevron-up" : "chevron-down"
+                                }
+                                size={15}
+                                color={colors.textSecondary}
+                              />
+                            </View>
+                          </Pressable>
+
+                          {isLineOpen ? (
+                            <View
+                              style={[groupStyles.sizeBody, styles.sizeBodyPad]}
+                            >
+                              {/* Per-size stats bar */}
+                              <View style={styles.lineStatsBar}>
+                                {isCheck ? (
+                                  <>
+                                    <View style={styles.lineStatCell}>
+                                      <Text
+                                        style={styles.lineStatLabel}
+                                        numberOfLines={1}
+                                      >
+                                        بانتظار
+                                      </Text>
+                                      <Text style={styles.lineStatValueBlue}>
+                                        {l.readyForQcQty}
+                                      </Text>
+                                    </View>
+                                    <View style={styles.lineStatDivider} />
+                                    <View style={styles.lineStatCell}>
+                                      <Text
+                                        style={styles.lineStatLabel}
+                                        numberOfLines={1}
+                                      >
+                                        فحص
+                                      </Text>
+                                      <Text style={styles.lineStatValue}>
+                                        {checkedCount}
+                                      </Text>
+                                    </View>
+                                    <View style={styles.lineStatDivider} />
+                                    <View style={styles.lineStatCell}>
+                                      <Text
+                                        style={styles.lineStatLabel}
+                                        numberOfLines={1}
+                                      >
+                                        تعديل
+                                      </Text>
+                                      <Text
+                                        style={
+                                          l.qcRejectedQty > 0
+                                            ? styles.lineStatValueDanger
+                                            : styles.lineStatValue
+                                        }
+                                      >
+                                        {l.qcRejectedQty}
+                                      </Text>
+                                    </View>
+                                    <View style={styles.lineStatDivider} />
+                                    <View style={styles.lineStatCell}>
+                                      <Text
+                                        style={styles.lineStatLabel}
+                                        numberOfLines={1}
+                                      >
+                                        جاهز
+                                      </Text>
+                                      <Text style={styles.lineStatValueDone}>
+                                        {l.qcPassedQty}
+                                      </Text>
+                                    </View>
+                                  </>
+                                ) : (
+                                  <>
+                                    <View style={styles.lineStatCell}>
+                                      <Text
+                                        style={styles.lineStatLabel}
+                                        numberOfLines={1}
+                                      >
+                                        مسلّم
+                                      </Text>
+                                      <Text style={styles.lineStatValue}>
+                                        {l.deliveredQty}
+                                      </Text>
+                                    </View>
+                                    <View style={styles.lineStatDivider} />
+                                    <View style={styles.lineStatCell}>
+                                      <Text
+                                        style={styles.lineStatLabel}
+                                        numberOfLines={1}
+                                      >
+                                        مرتجع
+                                      </Text>
+                                      <Text
+                                        style={
+                                          l.returnedQty > 0
+                                            ? styles.lineStatValueDanger
+                                            : styles.lineStatValueBlue
+                                        }
+                                      >
+                                        {l.returnedQty}
+                                      </Text>
+                                    </View>
+                                    <View style={styles.lineStatDivider} />
+                                    <View style={styles.lineStatCell}>
+                                      <Text
+                                        style={styles.lineStatLabel}
+                                        numberOfLines={1}
+                                      >
+                                        جاهز
+                                      </Text>
+                                      <Text style={styles.lineStatValueDone}>
+                                        {l.readyToDeliverQty}
+                                      </Text>
+                                    </View>
+                                  </>
+                                )}
+                              </View>
+
+                              {/* Inline Action Form */}
+                              {canAct ? (
+                                <>
+                                  <View style={styles.formHeaderRow}>
+                                    <Text style={styles.formTitle}>
+                                      {isCheck
+                                        ? "تسجيل نتيجة الفحص"
+                                        : mode === "DELIVER"
+                                          ? "تسجيل تسليم"
+                                          : "تسجيل مرتجع"}
+                                    </Text>
+                                    <View style={styles.availPill}>
+                                      <Text style={styles.availPillText}>
+                                        متاح {maxForActive}
+                                      </Text>
+                                    </View>
+                                  </View>
+
+                                  {!isCheck ? (
+                                    <View style={styles.segment}>
+                                      {(
+                                        [
+                                          ["DELIVER", "تسليم", deliverEnabled],
+                                          ["RETURN", "مرتجع", returnEnabled],
+                                        ] as const
+                                      ).map(([optMode, label, enabled]) => (
+                                        <Pressable
+                                          key={optMode}
+                                          disabled={!enabled}
+                                          style={[
+                                            styles.segmentItem,
+                                            mode === optMode &&
+                                              styles.segmentItemActive,
+                                            !enabled && { opacity: 0.4 },
+                                          ]}
+                                          onPress={() => {
+                                            clearLineDraft(l.id);
+                                            setModeMap((prev) => ({
+                                              ...prev,
+                                              [l.id]: optMode,
+                                            }));
+                                          }}
+                                        >
+                                          <Text
+                                            style={[
+                                              styles.segmentText,
+                                              mode === optMode &&
+                                                styles.segmentTextActive,
+                                            ]}
+                                          >
+                                            {label}
+                                          </Text>
+                                        </Pressable>
+                                      ))}
+                                    </View>
+                                  ) : null}
+
+                                  {mode === "QC" ? (
+                                    <View style={styles.fieldRow}>
+                                      <View style={styles.field}>
+                                        <Text style={styles.label}>الجاهز</Text>
+                                        <TextInput
+                                          style={styles.input}
+                                          placeholder="0"
+                                          placeholderTextColor={
+                                            colors.textMuted
+                                          }
+                                          value={qtyValue}
+                                          onChangeText={(v) =>
+                                            setQtyMap((prev) => ({
+                                              ...prev,
+                                              [l.id]: digitsOnly(v),
+                                            }))
+                                          }
+                                          keyboardType="number-pad"
+                                        />
+                                      </View>
+
+                                      <View style={styles.field}>
+                                        <Text style={styles.label}>تعديل</Text>
+                                        <TextInput
+                                          style={styles.input}
+                                          placeholder="0"
+                                          placeholderTextColor={
+                                            colors.textMuted
+                                          }
+                                          value={rejectedValue}
+                                          onChangeText={(v) =>
+                                            setRejectedMap((prev) => ({
+                                              ...prev,
+                                              [l.id]: digitsOnly(v),
+                                            }))
+                                          }
+                                          keyboardType="number-pad"
+                                        />
+                                      </View>
+                                    </View>
+                                  ) : (
+                                    <View style={styles.field}>
+                                      <Text style={styles.label}>العدد</Text>
+                                      <TextInput
+                                        style={styles.input}
+                                        placeholder={
+                                          maxForActive > 0
+                                            ? `حتى ${maxForActive}`
+                                            : "0"
+                                        }
+                                        placeholderTextColor={colors.textMuted}
+                                        value={qtyValue}
+                                        onChangeText={(v) =>
+                                          setQtyMap((prev) => ({
+                                            ...prev,
+                                            [l.id]: digitsOnly(v),
+                                          }))
+                                        }
+                                        keyboardType="number-pad"
+                                      />
+                                      {mode === "RETURN" ? (
+                                        <Text style={styles.hint}>
+                                          القطع المرتجعة تعود للإصلاح ثم للفحص
+                                          من جديد
+                                        </Text>
+                                      ) : null}
+                                    </View>
+                                  )}
+
+                                  {exceedsMax ? (
+                                    <Text style={styles.hintError}>
+                                      {mode === "QC"
+                                        ? `المتاح للفحص حالياً هو ${maxForActive} قطعة فقط`
+                                        : mode === "DELIVER"
+                                          ? `الجاهز للتسليم حالياً هو ${maxForActive} قطعة فقط`
+                                          : `الحد الأقصى للمرتجع هو ${maxForActive} قطعة`}
+                                    </Text>
+                                  ) : willAutoFill ? (
+                                    <Text style={styles.inlineWarningText}>
+                                      سيتم إكمال المراحل السابقة تلقائياً لـ{" "}
+                                      {enteredTotal - readyForActive} قطعة
+                                    </Text>
+                                  ) : null}
+
+                                  <View style={styles.actionsRow}>
+                                    <Pressable
+                                      style={[
+                                        styles.saveBtn,
+                                        !canSubmit && { opacity: 0.5 },
+                                      ]}
+                                      disabled={!canSubmit}
+                                      onPress={() =>
+                                        runAction.mutate({
+                                          lineId: l.id,
+                                          mode,
+                                          quantity: qtyNum,
+                                          rejectedQty: rejectedNum,
+                                          autoCompletePrevious: willAutoFill,
+                                        })
+                                      }
+                                    >
+                                      <Ionicons
+                                        name="checkmark-circle-outline"
+                                        size={18}
+                                        color={colors.onPrimary}
+                                      />
+                                      <Text style={styles.saveBtnText}>
+                                        {runAction.isPending
+                                          ? "جاري الحفظ..."
+                                          : "تأكيد"}
+                                      </Text>
+                                    </Pressable>
+
+                                    <Pressable
+                                      style={styles.cancelBtn}
+                                      onPress={() => {
+                                        clearLineDraft(l.id);
+                                        setExpandedLines((prev) => ({
+                                          ...prev,
+                                          [lineKey]: false,
+                                        }));
+                                      }}
+                                    >
+                                      <Text style={styles.cancelText}>
+                                        إلغاء
+                                      </Text>
+                                    </Pressable>
+                                  </View>
+                                </>
+                              ) : null}
+                            </View>
+                          ) : null}
+                        </View>
+                      );
+                    })}
+                  </View>
+                ) : null}
               </View>
-
-              {/* Inline Action Form */}
-              {active && activeLine ? (
-                <View style={styles.formBox}>
-                  <View style={styles.formHeaderRow}>
-                    <Text style={styles.formTitle}>
-                      {color} - مقاس {activeLine.size}
-                    </Text>
-
-                    <View style={styles.availPill}>
-                      <Text style={styles.availPillText}>
-                        متاح {maxForActive}
-                      </Text>
-                    </View>
-                  </View>
-
-                  {!isCheck ? (
-                    <View style={styles.segment}>
-                      {(
-                        [
-                          [
-                            "DELIVER",
-                            "تسليم",
-                            activeLine.deliveredQty < activeLine.orderedQty ||
-                              activeLine.readyToDeliverQty > 0,
-                          ],
-                          ["RETURN", "مرتجع", returnableOf(activeLine) > 0],
-                        ] as const
-                      ).map(([mode, label, enabled]) => (
-                        <Pressable
-                          key={mode}
-                          disabled={!enabled}
-                          style={[
-                            styles.segmentItem,
-                            active.mode === mode && styles.segmentItemActive,
-                            !enabled && { opacity: 0.4 },
-                          ]}
-                          onPress={() => {
-                            setQty("");
-                            setActive({ lineId: active.lineId, mode });
-                          }}
-                        >
-                          <Text
-                            style={[
-                              styles.segmentText,
-                              active.mode === mode && styles.segmentTextActive,
-                            ]}
-                          >
-                            {label}
-                          </Text>
-                        </Pressable>
-                      ))}
-                    </View>
-                  ) : null}
-
-                  {active.mode === "QC" ? (
-                    <View style={styles.fieldRow}>
-                      <View style={styles.field}>
-                        <Text style={styles.label}>الجاهز</Text>
-                        <TextInput
-                          style={styles.input}
-                          placeholder="0"
-                          placeholderTextColor={colors.textMuted}
-                          value={qty}
-                          onChangeText={(v) => setQty(digitsOnly(v))}
-                          keyboardType="number-pad"
-                          textAlign="center"
-                        />
-                      </View>
-
-                      <View style={styles.field}>
-                        <Text style={styles.label}>تعديل</Text>
-                        <TextInput
-                          style={styles.input}
-                          placeholder="0"
-                          placeholderTextColor={colors.textMuted}
-                          value={rejectedQty}
-                          onChangeText={(v) => setRejectedQty(digitsOnly(v))}
-                          keyboardType="number-pad"
-                          textAlign="center"
-                        />
-                      </View>
-                    </View>
-                  ) : (
-                    <View style={styles.field}>
-                      <Text style={styles.label}>العدد</Text>
-                      <TextInput
-                        style={styles.input}
-                        placeholder={
-                          maxForActive > 0 ? `حتى ${maxForActive}` : "0"
-                        }
-                        placeholderTextColor={colors.textMuted}
-                        value={qty}
-                        onChangeText={(v) => setQty(digitsOnly(v))}
-                        keyboardType="number-pad"
-                        textAlign="center"
-                      />
-                      {active.mode === "RETURN" ? (
-                        <Text style={styles.hint}>
-                          القطع المرتجعة تعود للإصلاح ثم للفحص من جديد
-                        </Text>
-                      ) : null}
-                    </View>
-                  )}
-
-                  {exceedsMax ? (
-                    <Text style={styles.hintError}>
-                      {active.mode === "QC"
-                        ? `المتاح للفحص حالياً هو ${maxForActive} قطعة فقط`
-                        : active.mode === "DELIVER"
-                          ? `الجاهز للتسليم حالياً هو ${maxForActive} قطعة فقط`
-                          : `الحد الأقصى للمرتجع هو ${maxForActive} قطعة`}
-                    </Text>
-                  ) : null}
-
-                  {!exceedsMax && willAutoFill ? (
-                    <Text style={styles.warningText}>
-                      سيتم إكمال المراحل السابقة تلقائياً لـ{" "}
-                      {enteredTotal - readyForActive} قطعة
-                    </Text>
-                  ) : null}
-
-                  <View style={styles.actionsRow}>
-                    <Pressable
-                      style={[styles.saveBtn, !canSubmit && { opacity: 0.5 }]}
-                      disabled={!canSubmit}
-                      onPress={() =>
-                        runAction.mutate({
-                          lineId: active.lineId,
-                          mode: active.mode,
-                          autoCompletePrevious: willAutoFill,
-                        })}
-                    >
-                      <Ionicons
-                        name="checkmark-circle-outline"
-                        size={18}
-                        color={colors.onPrimary}
-                      />
-                      <Text style={styles.saveBtnText}>
-                        {runAction.isPending ? "جاري الحفظ..." : "تأكيد"}
-                      </Text>
-                    </Pressable>
-
-                    <Pressable
-                      style={styles.cancelBtn}
-                      onPress={() => {
-                        setQty("");
-                        setRejectedQty("");
-                        setActive(null);
-                      }}
-                    >
-                      <Text style={styles.cancelText}>إلغاء</Text>
-                    </Pressable>
-                  </View>
-                </View>
-              ) : null}
-            </View>
-          );
-        })
-        }
+            );
+          })}
         </>
       )}
     </View>

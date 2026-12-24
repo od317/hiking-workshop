@@ -72,7 +72,16 @@ const SEASON_PRESETS = [
 ];
 
 // Add each step type here as you move its custom button (e.g. إضافة قماش) into <StepActionsBar />
-const STEPS_WITH_OWN_BAR = new Set<OrderStepType>(["CUTTING"]);
+const STEPS_WITH_OWN_BAR = new Set<OrderStepType>([
+  "SAMPLE",
+  "CLOTH",
+  "CUTTING",
+  "WORKSHOP",
+  "IRONING",
+  "ACCESSORY_FITTING",
+  "FINAL_CHECK",
+  "DELIVERY",
+]);
 
 function computeTargetIndex(heights: number[], from: number, y: number) {
   const tops: number[] = [];
@@ -688,6 +697,7 @@ export default function OrderDetailScreen() {
       }),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["order", id] });
+      qc.invalidateQueries({ queryKey: ["fulfillment", id] });
       qc.invalidateQueries({ queryKey: ["orders"] });
     },
     onError: (err) => {
@@ -1123,9 +1133,9 @@ export default function OrderDetailScreen() {
                   onDragMove={handleDragMove}
                   onDragEnd={handleDragEnd}
                 >
-                  {/* {!STEPS_WITH_OWN_BAR.has(step.type) ? (
+                  {!STEPS_WITH_OWN_BAR.has(step.type) ? (
                     <StepActionsBar step={step} />
-                  ) : null} */}
+                  ) : null}
 
                   <StepPanel
                     order={order}
@@ -1229,12 +1239,12 @@ export default function OrderDetailScreen() {
                   paddingHorizontal: 12,
                   paddingVertical: 10,
                   color: colors.textPrimary,
+                  writingDirection: "rtl",
                 }}
                 placeholder="عنوان الموديل"
                 placeholderTextColor={colors.textMuted}
                 value={editTitle}
                 onChangeText={setEditTitle}
-                textAlign="right"
               />
             </View>
 
@@ -1249,12 +1259,12 @@ export default function OrderDetailScreen() {
                   paddingHorizontal: 12,
                   paddingVertical: 10,
                   color: colors.textPrimary,
+                  writingDirection: "rtl",
                 }}
                 placeholder="مثال: شتوي 1"
                 placeholderTextColor={colors.textMuted}
                 value={editSeason}
                 onChangeText={setEditSeason}
-                textAlign="right"
               />
               <View
                 style={{
@@ -1307,13 +1317,13 @@ export default function OrderDetailScreen() {
                   minHeight: 72,
                   color: colors.textPrimary,
                   textAlignVertical: "top",
+                  writingDirection: "rtl",
                 }}
                 placeholder="ملاحظات..."
                 placeholderTextColor={colors.textMuted}
                 value={editNote}
                 onChangeText={setEditNote}
                 multiline
-                textAlign="right"
               />
             </View>
 

@@ -4,7 +4,6 @@ import { colors, fonts, radius, rtl, shadows, spacing } from "@/styles/theme";
 
 const figma = {
   groupBg: "#F2F7FB",
-  groupBorder: "#DDE8F2",
   cardBorder: "rgba(216, 208, 200, 0.45)",
   inputBorder: "#E2EAF1",
   softBlueBg: "#F0F9FF",
@@ -13,116 +12,161 @@ const figma = {
 };
 
 export const styles = StyleSheet.create({
-  // ── Color Group Card ──────────────────────────────────────
-  colorCard: {
+  // ── Summary Card ──────────────────────────────────────────
+  summaryCard: {
     backgroundColor: colors.card,
     borderRadius: radius.lg,
+    padding: spacing.lg,
     borderWidth: 1,
-    borderColor: figma.groupBorder,
-    padding: 12,
-    gap: 12,
+    borderColor: colors.cardBorder,
+    gap: spacing.md,
+    ...shadows.card,
   },
-  colorHeader: {
+  summaryHeader: {
+    width: "100%",
+    gap: 4,
+  },
+  summaryTopRow: {
+    width: "100%",
     flexDirection: rtl.row,
-    justifyContent: "space-between",
     alignItems: "center",
+    justifyContent: "space-between",
     gap: spacing.sm,
   },
-  colorTitleRow: {
+  summaryTitle: {
     flex: 1,
     minWidth: 0,
-    flexDirection: rtl.row,
-    alignItems: "center",
-    gap: 6,
+    fontFamily: fonts.bold,
+    fontSize: 14,
+    color: colors.textPrimary,
+    writingDirection: "rtl",
   },
-  dot: {
-    width: 13,
-    height: 13,
-    borderRadius: 7,
-    borderWidth: 1,
-    borderColor: figma.cardBorder,
+  summaryActionsWrap: {
     flexShrink: 0,
   },
-  colorTitle: {
-    flexShrink: 1,
-    fontFamily: fonts.bold,
-    fontSize: 15,
-    color: colors.textPrimary,
+  summarySubRow: {
+    width: "100%",
+    flexDirection: "row",
+    justifyContent: "flex-start",
   },
-  groupMetaText: {
+  summarySub: {
+    fontFamily: fonts.regular,
+    fontSize: 13,
+    color: colors.textSecondary,
+    writingDirection: "rtl",
+  },
+  statsRow: {
+    width: "100%",
+    flexDirection: rtl.row,
+    gap: spacing.sm,
+  },
+  statBoxTotal: {
+    flex: 1,
+    borderRadius: radius.md,
+    paddingVertical: 12,
+    paddingHorizontal: spacing.sm,
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 2,
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: figma.cardBorder,
+  },
+  statBoxDone: {
+    flex: 1,
+    borderRadius: radius.md,
+    paddingVertical: 12,
+    paddingHorizontal: spacing.sm,
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 2,
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: figma.statBlueBg,
+  },
+  statLabel: {
     fontFamily: fonts.medium,
     fontSize: 13,
     color: colors.textSecondary,
-    flexShrink: 0,
+    textAlign: "center",
+  },
+  statValue: {
+    fontFamily: fonts.bold,
+    fontSize: 15,
+    color: colors.textPrimary,
+    textAlign: "center",
+  },
+  statValueDone: {
+    fontFamily: fonts.bold,
+    fontSize: 15,
+    color: colors.ok,
+    textAlign: "center",
   },
 
-  // ── Size Cards Grid (3 per row) ───────────────────────────
-  sizeWrap: {
-    flexDirection: rtl.row,
-    flexWrap: "wrap",
-    gap: 8,
+  // ── Inside Size Accordion ─────────────────────────────────
+  sizeBodyPad: {
+    paddingTop: 10,
+    gap: 10,
   },
-  sizeCard: {
-    flexGrow: 1,
-    flexBasis: "30%",
-    minWidth: 80,
+  completeMeta: {
+    color: colors.ok,
+  },
+  lineStatsBar: {
+    width: "100%",
+    flexDirection: rtl.row,
+    alignItems: "center",
     backgroundColor: colors.surface,
-    borderRadius: radius.md,
-    borderWidth: 1,
-    borderColor: figma.inputBorder,
+    borderRadius: radius.sm,
     paddingVertical: 10,
     paddingHorizontal: 6,
+    gap: 4,
+  },
+  lineStatCell: {
+    flex: 1,
     alignItems: "center",
-    gap: 3,
+    justifyContent: "center",
+    paddingHorizontal: 2,
+    gap: 2,
   },
-  sizeCardActive: {
-    borderWidth: 1.5,
-    borderColor: colors.primary,
-    ...shadows.card,
+  lineStatDivider: {
+    width: 1,
+    height: 30,
+    backgroundColor: colors.driver,
   },
-  sizeTitle: {
+  lineStatLabel: {
+    fontFamily: fonts.regular,
+    fontSize: 12,
+    color: colors.textSecondary,
+    textAlign: "center",
+  },
+  lineStatValue: {
     fontFamily: fonts.bold,
     fontSize: 14,
     color: colors.textPrimary,
     textAlign: "center",
-    marginBottom: 2,
   },
-  sizeLine: {
-    fontFamily: fonts.regular,
-    fontSize: 13,
-    color: colors.textSecondary,
-    textAlign: "center",
-  },
-  sizeLineBlue: {
+  lineStatValueBlue: {
     fontFamily: fonts.bold,
-    fontSize: 13,
+    fontSize: 14,
     color: figma.cutBlue,
     textAlign: "center",
   },
-  sizeLineStrong: {
+  lineStatValueDone: {
     fontFamily: fonts.bold,
-    fontSize: 13,
-    color: colors.textPrimary,
+    fontSize: 14,
+    color: colors.ok,
     textAlign: "center",
   },
-  sizeLineDanger: {
+  lineStatValueDanger: {
     fontFamily: fonts.bold,
-    fontSize: 13,
+    fontSize: 14,
     color: colors.step.blocked.pillText,
     textAlign: "center",
   },
 
-  // ── Inner White Action Form ───────────────────────────────
-  formBox: {
-    backgroundColor: colors.surface,
-    borderRadius: radius.lg,
-    borderWidth: 1,
-    borderColor: figma.inputBorder,
-    padding: 14,
-    gap: 12,
-    ...shadows.card,
-  },
+  // ── Inline Action Form ────────────────────────────────────
   formHeaderRow: {
+    width: "100%",
     flexDirection: rtl.row,
     alignItems: "center",
     justifyContent: "space-between",
@@ -131,8 +175,9 @@ export const styles = StyleSheet.create({
   formTitle: {
     flexShrink: 1,
     fontFamily: fonts.bold,
-    fontSize: 15,
-    color: colors.textPrimary,
+    fontSize: 13.5,
+    color: colors.textSecondary,
+    writingDirection: "rtl",
   },
   availPill: {
     paddingHorizontal: 9,
@@ -145,7 +190,7 @@ export const styles = StyleSheet.create({
   },
   availPillText: {
     fontFamily: fonts.bold,
-    fontSize: 13.5,
+    fontSize: 12.5,
     color: colors.primary,
   },
 
@@ -190,11 +235,12 @@ export const styles = StyleSheet.create({
   },
   label: {
     fontFamily: fonts.bold,
-    fontSize: 14,
+    fontSize: 13.5,
     color: colors.textSecondary,
+    writingDirection: "rtl",
   },
   input: {
-    height: 44,
+    height: 42,
     backgroundColor: "#EAF2F9",
     borderWidth: 1,
     borderColor: colors.cardBorder,
@@ -206,14 +252,25 @@ export const styles = StyleSheet.create({
     textAlign: "center",
   },
   hint: {
+    width: "100%",
     fontFamily: fonts.regular,
-    fontSize: 13,
+    fontSize: 12.5,
     color: colors.textMuted,
+    writingDirection: "rtl",
   },
   hintError: {
+    width: "100%",
     fontFamily: fonts.medium,
     fontSize: 13,
     color: colors.step.blocked.pillText,
+    writingDirection: "rtl",
+  },
+  inlineWarningText: {
+    width: "100%",
+    fontFamily: fonts.medium,
+    fontSize: 13,
+    color: colors.warning.title,
+    writingDirection: "rtl",
   },
 
   // ── Actions Row (تأكيد + إلغاء) ───────────────────────────
@@ -224,7 +281,7 @@ export const styles = StyleSheet.create({
   },
   saveBtn: {
     flex: 1,
-    height: 44,
+    height: 42,
     borderRadius: radius.md,
     backgroundColor: colors.primary,
     flexDirection: rtl.row,
@@ -239,7 +296,7 @@ export const styles = StyleSheet.create({
   },
   cancelBtn: {
     minWidth: 64,
-    height: 44,
+    height: 42,
     paddingHorizontal: spacing.md,
     borderRadius: radius.md,
     backgroundColor: figma.statBlueBg,
@@ -266,6 +323,7 @@ export const styles = StyleSheet.create({
     color: colors.step.blocked.pillText,
     textAlign: "center",
   },
+
   // ── Info / Warning Banner ─────────────────────────────────
   warningBanner: {
     backgroundColor: colors.warning.bg,
@@ -281,7 +339,8 @@ export const styles = StyleSheet.create({
   warningText: {
     flex: 1,
     fontFamily: fonts.medium,
-    fontSize: 14,
+    fontSize: 13.5,
     color: colors.warning.title,
+    writingDirection: "rtl",
   },
 });
