@@ -23,14 +23,16 @@ import { TabSwitcher } from "../tab-switcher";
 
 type StageType = "IRONING" | "ACCESSORY_FITTING";
 type IroningSubTab = "IRONING" | "PACKAGING";
+type GroupBy = "COLOR" | "SIZE";
 
 interface LineDraft {
   qty: string;
   price: string;
 }
 
-interface ColorGroup {
-  color: string;
+interface LineGroup {
+  key: string;
+  label: string;
   orderedQty: number;
   doneQty: number;
   lines: FulfillmentLine[];
@@ -59,7 +61,8 @@ export function FinishingStepPanel({
   const currentStep = order.steps.find((s) => s.type === stage);
 
   const [subTab, setSubTab] = useState<IroningSubTab>("IRONING");
-  const [expandedColors, setExpandedColors] = useState<Record<string, boolean>>(
+  const [groupBy, setGroupBy] = useState<GroupBy>("COLOR");
+  const [expandedGroups, setExpandedGroups] = useState<Record<string, boolean>>(
     {},
   );
   const [expandedLines, setExpandedLines] = useState<Record<string, boolean>>(
@@ -123,14 +126,18 @@ export function FinishingStepPanel({
         : (l.availableForFittingQty ??
           Math.max(0, (l.workshopOutputQty ?? 0) - l.fittedQty));
 
-  const colorGroups = useMemo<ColorGroup[]>(() => {
+  const groups = useMemo<LineGroup[]>(() => {
     const rawLines = data?.lines ?? [];
     if (rawLines.length === 0) return [];
 
-    const map = new Map<string, ColorGroup>();
+    const map = new Map<string, LineGroup>();
 
     for (const line of rawLines) {
-      const key = line.color.trim() || "بدون لون";
+      const key =
+        groupBy === "COLOR"
+          ? line.color.trim() || "بدون لون"
+          : line.size.trim() || "بدون مقاس";
+      const label = groupBy === "COLOR" ? key : `مقاس ${key}`;
       const doneQty =
         activeStage === "IRONING"
           ? line.ironedQty
@@ -145,7 +152,8 @@ export function FinishingStepPanel({
         existing.lines.push(line);
       } else {
         map.set(key, {
-          color: key,
+          key,
+          label,
           orderedQty: line.orderedQty,
           doneQty,
           lines: [line],
@@ -154,7 +162,7 @@ export function FinishingStepPanel({
     }
 
     return Array.from(map.values());
-  }, [data?.lines, activeStage]);
+  }, [data?.lines, activeStage, groupBy]);
 
   const record = useMutation({
     mutationFn: (vars: {
@@ -304,35 +312,56 @@ export function FinishingStepPanel({
             <Text style={styles.empty}>تم إنجاز جميع القطع في هذه المرحلة</Text>
           ) : null}
 
-          {/* COLOR GROUPS */}
-          {colorGroups.map((group) => {
-            const colorKey = `${activeStage}:${group.color}`;
-            const isColorOpen = Boolean(expandedColors[colorKey]);
+          {/* GROUPING SWITCHER */}
+          {groups.length > 0 ? (
+            <TabSwitcher
+              value={groupBy}
+              onChange={setGroupBy}
+              tabs={[
+                { key: "COLOR", label: "حسب اللون" },
+                { key: "SIZE", label: "حسب المقاس" },
+              ]}
+            />
+          ) : null}
+
+          {/* GROUPS (BY COLOR OR SIZE) */}
+          {groups.map((group) => {
+            const groupKey = `${activeStage}:${groupBy}:${group.key}`;
+            const isGroupOpen = Boolean(expandedGroups[groupKey]);
 
             return (
-              <View key={colorKey} style={groupStyles.colorCard}>
+              <View key={groupKey} style={groupStyles.colorCard}>
                 <Pressable
                   style={groupStyles.colorHeader}
                   onPress={() =>
-                    setExpandedColors((prev) => ({
+                    setExpandedGroups((prev) => ({
                       ...prev,
-                      [colorKey]: !prev[colorKey],
+                      [groupKey]: !prev[groupKey],
                     }))
                   }
                 >
                   <View style={groupStyles.headerRight}>
-                    <View
-                      style={[
-                        groupStyles.dot,
-                        { backgroundColor: colorDot(group.color) },
-                      ]}
-                    />
+                    {groupBy === "COLOR" ? (
+                      <View
+                        style={[
+                          groupStyles.dot,
+                          { backgroundColor: colorDot(group.key) },
+                        ]}
+                      />
+                    ) : (
+                      <Ionicons
+                        name="resize-outline"
+                        size={16}
+                        color={colors.primary}
+                      />
+                    )}
                     <View style={groupStyles.titleCol}>
                       <Text style={groupStyles.colorTitle} numberOfLines={1}>
-                        {group.color}
+                        {group.label}
                       </Text>
                       <Text style={groupStyles.lastCutText} numberOfLines={1}>
-                        {group.lines.length} مقاس
+                        {group.lines.length}{" "}
+                        {groupBy === "COLOR" ? "مقاس" : "لون"}
                       </Text>
                     </View>
                   </View>
@@ -344,17 +373,17 @@ export function FinishingStepPanel({
                       </Text>
                     </View>
                     <Ionicons
-                      name={isColorOpen ? "chevron-up" : "chevron-down"}
+                      name={isGroupOpen ? "chevron-up" : "chevron-down"}
                       size={16}
                       color={colors.textSecondary}
                     />
                   </View>
                 </Pressable>
 
-                {isColorOpen ? (
+                {isGroupOpen ? (
                   <View style={groupStyles.sizesStack}>
                     {group.lines.map((line) => {
-                      const lineKey = `${activeStage}:${line.id}`;
+                      const lineKey = `${activeStage}:${groupBy}:${line.id}`;
                       const isLineOpen = Boolean(expandedLines[lineKey]);
                       const doneQty = doneOf(line);
                       const receivedQty = line.workshopOutputQty ?? 0;
@@ -382,12 +411,29 @@ export function FinishingStepPanel({
                               }))
                             }
                           >
-                            <Text
-                              style={groupStyles.sizeTitle}
-                              numberOfLines={1}
-                            >
-                              مقاس {line.size}
-                            </Text>
+                            {groupBy === "COLOR" ? (
+                              <Text
+                                style={groupStyles.sizeTitle}
+                                numberOfLines={1}
+                              >
+                                مقاس {line.size}
+                              </Text>
+                            ) : (
+                              <View style={groupStyles.headerRight}>
+                                <View
+                                  style={[
+                                    groupStyles.dot,
+                                    { backgroundColor: colorDot(line.color) },
+                                  ]}
+                                />
+                                <Text
+                                  style={groupStyles.sizeTitle}
+                                  numberOfLines={1}
+                                >
+                                  {line.color}
+                                </Text>
+                              </View>
+                            )}
 
                             <View style={groupStyles.headerLeft}>
                               <Text

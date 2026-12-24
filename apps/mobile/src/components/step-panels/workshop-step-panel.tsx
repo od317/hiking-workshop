@@ -16,6 +16,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { CollapsibleCard } from "@/components/collapsible-card";
 import { confirmDialog } from "@/components/confirm-modal";
 import { StepActionsBar } from "@/components/step-actions-menu";
+import { TabSwitcher } from "@/components/tab-switcher";
 import {
   OrderDetail,
   Workshop,
@@ -75,15 +76,24 @@ const fmtDate = (iso: string) => {
   return `${d.getDate()}/${d.getMonth() + 1}/${d.getFullYear()}`;
 };
 
-function groupLinesByColor<T extends { color: string }>(lines: T[]) {
-  const map = new Map<string, { color: string; lines: T[] }>();
+type GroupBy = "COLOR" | "SIZE";
+
+function groupLinesBy<T extends { color: string; size: string }>(
+  lines: T[],
+  groupBy: GroupBy,
+) {
+  const map = new Map<string, { key: string; label: string; lines: T[] }>();
   for (const line of lines) {
-    const key = line.color.trim() || "بدون لون";
+    const key =
+      groupBy === "COLOR"
+        ? line.color.trim() || "بدون لون"
+        : line.size.trim() || "بدون مقاس";
+    const label = groupBy === "COLOR" ? key : `مقاس ${key}`;
     const existing = map.get(key);
     if (existing) {
       existing.lines.push(line);
     } else {
-      map.set(key, { color: key, lines: [line] });
+      map.set(key, { key, label, lines: [line] });
     }
   }
   return Array.from(map.values());
@@ -132,6 +142,7 @@ export function WorkshopStepPanel({ order }: { order: OrderDetail }) {
   const workshopStep = order.steps.find((s) => s.type === "WORKSHOP");
 
   const [section, setSection] = useState<WorkshopSection>("SEWING");
+  const [groupBy, setGroupBy] = useState<GroupBy>("COLOR");
   const [expandedColors, setExpandedColors] = useState<Record<string, boolean>>(
     {},
   );
@@ -545,8 +556,8 @@ export function WorkshopStepPanel({ order }: { order: OrderDetail }) {
   const sendableLines = summary.lines.filter((l) => maxSendableOf(l) > 0);
   const readyLines = summary.lines.filter((l) => getStats(l).ready > 0);
 
-  const readyColorGroups = groupLinesByColor(readyLines);
-  const sendableColorGroups = groupLinesByColor(sendableLines);
+  const readyGroups = groupLinesBy(readyLines, groupBy);
+  const sendableGroups = groupLinesBy(sendableLines, groupBy);
 
   const activeBatches = sectionBatches.filter((b) => b.remainingQty > 0);
   const completedBatches = sectionBatches.filter((b) => b.remainingQty === 0);
@@ -742,44 +753,65 @@ export function WorkshopStepPanel({ order }: { order: OrderDetail }) {
         </CollapsibleCard>
       ) : null}
 
-      {/* READY PIECES GROUPED BY COLOR: MOVE TO OTHER SECTION OR SEND TO NEXT STEP */}
-      {readyColorGroups.length > 0 ? (
+      {/* GROUPING SWITCHER FOR READY & SENDABLE LINES */}
+      {readyGroups.length > 0 || sendableGroups.length > 0 ? (
+        <TabSwitcher
+          value={groupBy}
+          onChange={setGroupBy}
+          tabs={[
+            { key: "COLOR", label: "حسب اللون" },
+            { key: "SIZE", label: "حسب المقاس" },
+          ]}
+        />
+      ) : null}
+
+      {/* READY PIECES GROUPED BY COLOR OR SIZE */}
+      {readyGroups.length > 0 ? (
         <>
           <Text style={styles.sectionTitle}>
             قطع جاهزة في {sectionLabel} ({readyTotal})
           </Text>
-          {readyColorGroups.map((group) => {
-            const colorKey = `ready:${section}:${group.color}`;
-            const isColorOpen = Boolean(expandedColors[colorKey]);
+          {readyGroups.map((group) => {
+            const groupKey = `ready:${section}:${groupBy}:${group.key}`;
+            const isGroupOpen = Boolean(expandedColors[groupKey]);
             const groupReady = group.lines.reduce(
               (sum, l) => sum + getStats(l).ready,
               0,
             );
 
             return (
-              <View key={colorKey} style={groupStyles.colorCard}>
+              <View key={groupKey} style={groupStyles.colorCard}>
                 <Pressable
                   style={groupStyles.colorHeader}
                   onPress={() =>
                     setExpandedColors((prev) => ({
                       ...prev,
-                      [colorKey]: !prev[colorKey],
+                      [groupKey]: !prev[groupKey],
                     }))
                   }
                 >
                   <View style={groupStyles.headerRight}>
-                    <View
-                      style={[
-                        groupStyles.dot,
-                        { backgroundColor: colorDot(group.color) },
-                      ]}
-                    />
+                    {groupBy === "COLOR" ? (
+                      <View
+                        style={[
+                          groupStyles.dot,
+                          { backgroundColor: colorDot(group.key) },
+                        ]}
+                      />
+                    ) : (
+                      <Ionicons
+                        name="resize-outline"
+                        size={16}
+                        color={colors.primary}
+                      />
+                    )}
                     <View style={groupStyles.titleCol}>
                       <Text style={groupStyles.colorTitle} numberOfLines={1}>
-                        {group.color}
+                        {group.label}
                       </Text>
                       <Text style={groupStyles.lastCutText} numberOfLines={1}>
-                        {group.lines.length} مقاس
+                        {group.lines.length}{" "}
+                        {groupBy === "COLOR" ? "مقاس" : "لون"}
                       </Text>
                     </View>
                   </View>
@@ -791,17 +823,17 @@ export function WorkshopStepPanel({ order }: { order: OrderDetail }) {
                       </Text>
                     </View>
                     <Ionicons
-                      name={isColorOpen ? "chevron-up" : "chevron-down"}
+                      name={isGroupOpen ? "chevron-up" : "chevron-down"}
                       size={16}
                       color={colors.textSecondary}
                     />
                   </View>
                 </Pressable>
 
-                {isColorOpen ? (
+                {isGroupOpen ? (
                   <View style={groupStyles.sizesStack}>
                     {group.lines.map((line) => {
-                      const lineKey = `ready-line:${section}:${line.id}`;
+                      const lineKey = `ready-line:${section}:${groupBy}:${line.id}`;
                       const isLineOpen = Boolean(expandedLines[lineKey]);
                       const st = getStats(line);
                       const qtyStr =
@@ -823,12 +855,29 @@ export function WorkshopStepPanel({ order }: { order: OrderDetail }) {
                               }))
                             }
                           >
-                            <Text
-                              style={groupStyles.sizeTitle}
-                              numberOfLines={1}
-                            >
-                              مقاس {line.size}
-                            </Text>
+                            {groupBy === "COLOR" ? (
+                              <Text
+                                style={groupStyles.sizeTitle}
+                                numberOfLines={1}
+                              >
+                                مقاس {line.size}
+                              </Text>
+                            ) : (
+                              <View style={groupStyles.headerRight}>
+                                <View
+                                  style={[
+                                    groupStyles.dot,
+                                    { backgroundColor: colorDot(line.color) },
+                                  ]}
+                                />
+                                <Text
+                                  style={groupStyles.sizeTitle}
+                                  numberOfLines={1}
+                                >
+                                  {line.color}
+                                </Text>
+                              </View>
+                            )}
 
                             <View style={groupStyles.headerLeft}>
                               <Text style={groupStyles.sizeMeta}>
@@ -939,52 +988,61 @@ export function WorkshopStepPanel({ order }: { order: OrderDetail }) {
         </View>
       ) : null}
 
-      {/* SEND BATCH CARDS GROUPED BY COLOR */}
+      {/* SEND BATCH CARDS GROUPED BY COLOR OR SIZE */}
       {summary.lines.length === 0 ? (
         <Text style={styles.empty}>
           حدد الألوان والمقاسات والكميات في مرحلة القماش أولاً
         </Text>
-      ) : sendableColorGroups.length === 0 &&
+      ) : sendableGroups.length === 0 &&
         sectionBatches.length === 0 &&
-        readyColorGroups.length === 0 ? (
+        readyGroups.length === 0 ? (
         <Text style={styles.empty}>
           {isSewing
             ? "لا توجد قطع مقصوصة جاهزة للإرسال للخياطة بعد — سجّل القص أولاً"
             : "لا توجد قطع محوّلة إلى العراوي بعد — حوّل قطعاً من خياطة و تجميع أولاً"}
         </Text>
       ) : (
-        sendableColorGroups.map((group) => {
-          const colorKey = `send:${section}:${group.color}`;
-          const isColorOpen = Boolean(expandedColors[colorKey]);
+        sendableGroups.map((group) => {
+          const groupKey = `send:${section}:${groupBy}:${group.key}`;
+          const isGroupOpen = Boolean(expandedColors[groupKey]);
           const groupMaxSendable = group.lines.reduce(
             (sum, l) => sum + maxSendableOf(l),
             0,
           );
 
           return (
-            <View key={colorKey} style={groupStyles.colorCard}>
+            <View key={groupKey} style={groupStyles.colorCard}>
               <Pressable
                 style={groupStyles.colorHeader}
                 onPress={() =>
                   setExpandedColors((prev) => ({
                     ...prev,
-                    [colorKey]: !prev[colorKey],
+                    [groupKey]: !prev[groupKey],
                   }))
                 }
               >
                 <View style={groupStyles.headerRight}>
-                  <View
-                    style={[
-                      groupStyles.dot,
-                      { backgroundColor: colorDot(group.color) },
-                    ]}
-                  />
+                  {groupBy === "COLOR" ? (
+                    <View
+                      style={[
+                        groupStyles.dot,
+                        { backgroundColor: colorDot(group.key) },
+                      ]}
+                    />
+                  ) : (
+                    <Ionicons
+                      name="resize-outline"
+                      size={16}
+                      color={colors.primary}
+                    />
+                  )}
                   <View style={groupStyles.titleCol}>
                     <Text style={groupStyles.colorTitle} numberOfLines={1}>
-                      {group.color}
+                      {group.label}
                     </Text>
                     <Text style={groupStyles.lastCutText} numberOfLines={1}>
-                      تسليم دفعة ({sectionLabel}) · {group.lines.length} مقاس
+                      تسليم دفعة ({sectionLabel}) · {group.lines.length}{" "}
+                      {groupBy === "COLOR" ? "مقاس" : "لون"}
                     </Text>
                   </View>
                 </View>
@@ -996,17 +1054,17 @@ export function WorkshopStepPanel({ order }: { order: OrderDetail }) {
                     </Text>
                   </View>
                   <Ionicons
-                    name={isColorOpen ? "chevron-up" : "chevron-down"}
+                    name={isGroupOpen ? "chevron-up" : "chevron-down"}
                     size={16}
                     color={colors.textSecondary}
                   />
                 </View>
               </Pressable>
 
-              {isColorOpen ? (
+              {isGroupOpen ? (
                 <View style={groupStyles.sizesStack}>
                   {group.lines.map((line) => {
-                    const lineKey = `send-line:${section}:${line.id}`;
+                    const lineKey = `send-line:${section}:${groupBy}:${line.id}`;
                     const isLineOpen = Boolean(expandedLines[lineKey]);
                     const available = getStats(line).availableToSend;
                     const maxCanSend = maxSendableOf(line);
@@ -1043,9 +1101,29 @@ export function WorkshopStepPanel({ order }: { order: OrderDetail }) {
                             }))
                           }
                         >
-                          <Text style={groupStyles.sizeTitle} numberOfLines={1}>
-                            مقاس {line.size}
-                          </Text>
+                          {groupBy === "COLOR" ? (
+                            <Text
+                              style={groupStyles.sizeTitle}
+                              numberOfLines={1}
+                            >
+                              مقاس {line.size}
+                            </Text>
+                          ) : (
+                            <View style={groupStyles.headerRight}>
+                              <View
+                                style={[
+                                  groupStyles.dot,
+                                  { backgroundColor: colorDot(line.color) },
+                                ]}
+                              />
+                              <Text
+                                style={groupStyles.sizeTitle}
+                                numberOfLines={1}
+                              >
+                                {line.color}
+                              </Text>
+                            </View>
+                          )}
 
                           <View style={groupStyles.headerLeft}>
                             <Text style={groupStyles.sizeMeta}>
