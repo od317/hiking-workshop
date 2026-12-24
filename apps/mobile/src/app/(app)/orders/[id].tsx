@@ -36,6 +36,7 @@ import { ScreenHeader } from "@/components/ScreenHeader";
 import { StepPanel } from "@/components/step-panels/step-panel";
 import { EditDeleteActions } from "@/components/edit-delete-actions";
 import { StepPdfExportModal } from "@/components/step-pdf-export-modal";
+import { StepBackfillModal } from "@/components/step-backfill-modal";
 import {
   OrderDetail,
   OrderStep,
@@ -63,6 +64,15 @@ const SEASON_PRESETS = [
   "ربيعي",
   "خريفي",
 ];
+
+const BACKFILL_STEPS = new Set<OrderStepType>([
+  "WORKSHOP",
+  "IRONING",
+  "ACCESSORY_FITTING",
+  "FINAL_CHECK",
+  "DELIVERY",
+]);
+
 function computeTargetIndex(heights: number[], from: number, y: number) {
   const tops: number[] = [];
   let acc = 0;
@@ -337,6 +347,8 @@ export default function OrderDetailScreen() {
   const [isDirty, setIsDirty] = useState(false);
   const [isReordering, setIsReordering] = useState(false);
   const [pdfStepType, setPdfStepType] = useState<OrderStepType | null>(null);
+  const [backfillStepType, setBackfillStepType] =
+    useState<OrderStepType | null>(null);
   const [draggingIndex, setDraggingIndex] = useState<number | null>(null);
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [showPending, setShowPending] = useState(false);
@@ -1061,32 +1073,77 @@ export default function OrderDetailScreen() {
                 onDragMove={handleDragMove}
                 onDragEnd={handleDragEnd}
               >
-                <Pressable
+                <View
                   style={{
-                    alignSelf: "flex-start",
                     flexDirection: "row-reverse",
-                    alignItems: "center",
-                    gap: 5,
-                    paddingHorizontal: 10,
-                    paddingVertical: 5,
+                    flexWrap: "wrap",
+                    gap: 8,
                     marginBottom: 8,
-                    borderRadius: 8,
-                    backgroundColor: "#DBEAFE",
-                    borderWidth: 1,
-                    borderColor: "rgba(52, 125, 181, 0.22)",
                   }}
-                  onPress={() => setPdfStepType(step.type)}
                 >
-                  <Text
+                  <Pressable
                     style={{
-                      fontSize: 12,
-                      fontWeight: "700",
-                      color: colors.primary,
+                      flexDirection: "row-reverse",
+                      alignItems: "center",
+                      gap: 5,
+                      paddingHorizontal: 10,
+                      paddingVertical: 5,
+                      borderRadius: 8,
+                      backgroundColor: "#DBEAFE",
+                      borderWidth: 1,
+                      borderColor: "rgba(52, 125, 181, 0.22)",
                     }}
+                    onPress={() => setPdfStepType(step.type)}
                   >
-                    تصدير PDF
-                  </Text>
-                </Pressable>
+                    <Ionicons
+                      name="document-text-outline"
+                      size={14}
+                      color={colors.primary}
+                    />
+                    <Text
+                      style={{
+                        fontSize: 12,
+                        fontWeight: "700",
+                        color: colors.primary,
+                      }}
+                    >
+                      تصدير PDF
+                    </Text>
+                  </Pressable>
+
+                  {BACKFILL_STEPS.has(step.type) &&
+                  step.status !== "SKIPPED" ? (
+                    <Pressable
+                      style={{
+                        flexDirection: "row-reverse",
+                        alignItems: "center",
+                        gap: 5,
+                        paddingHorizontal: 10,
+                        paddingVertical: 5,
+                        borderRadius: 8,
+                        backgroundColor: "rgba(15, 157, 88, 0.12)",
+                        borderWidth: 1,
+                        borderColor: "rgba(15, 157, 88, 0.28)",
+                      }}
+                      onPress={() => setBackfillStepType(step.type)}
+                    >
+                      <Ionicons
+                        name="flash-outline"
+                        size={14}
+                        color={colors.ok}
+                      />
+                      <Text
+                        style={{
+                          fontSize: 12,
+                          fontWeight: "700",
+                          color: colors.ok,
+                        }}
+                      >
+                        إدخال مع إكمال السابق
+                      </Text>
+                    </Pressable>
+                  ) : null}
+                </View>
 
                 <StepPanel
                   order={order}
@@ -1319,6 +1376,13 @@ export default function OrderDetailScreen() {
         orderId={order.id}
         stepType={pdfStepType}
         onClose={() => setPdfStepType(null)}
+      />
+
+      <StepBackfillModal
+        visible={backfillStepType !== null}
+        orderId={order.id}
+        targetStep={backfillStepType}
+        onClose={() => setBackfillStepType(null)}
       />
     </View>
   );

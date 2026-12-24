@@ -1,6 +1,7 @@
 import {
   Body,
   Controller,
+  Delete,
   Get,
   Header,
   Param,
@@ -23,6 +24,8 @@ import { UpdateStepNoteDto } from './dto/update-step-note.dto';
 import { OrderPdfService } from './order-pdf.service';
 import { StepPdfService } from './step-pdf.service';
 import { ExportStepPdfDto } from './dto/export-step-pdf.dto';
+import { StepBackfillDto } from './dto/step-backfill.dto';
+import { StepBackfillService } from './step-backfill.service';
 
 @Controller('orders')
 export class OrdersController {
@@ -30,6 +33,7 @@ export class OrdersController {
     private readonly orders: OrdersService,
     private readonly orderPdf: OrderPdfService,
     private readonly stepPdf: StepPdfService,
+    private readonly stepBackfill: StepBackfillService,
   ) {}
   @Post()
   create(@Body() dto: CreateOrderDto, @Req() req: { user: { id: string } }) {
@@ -155,5 +159,29 @@ export class OrdersController {
       type: 'application/pdf',
       disposition: `attachment; filename="${asciiFallback}.pdf"; filename*=UTF-8''${encodedUtf8}`,
     });
+  }
+  @Post(':orderId/backfill/preview')
+  previewStepBackfill(
+    @Param('orderId', ParseUUIDPipe) orderId: string,
+    @Body() dto: StepBackfillDto,
+  ) {
+    return this.stepBackfill.preview(orderId, dto);
+  }
+
+  @Post(':orderId/backfill/commit')
+  commitStepBackfill(
+    @Param('orderId', ParseUUIDPipe) orderId: string,
+    @Body() dto: StepBackfillDto,
+    @Req() req: { user: { id: string } },
+  ) {
+    return this.stepBackfill.commit(orderId, dto, req.user.id);
+  }
+
+  @Delete(':orderId/backfill/:backfillGroupId')
+  undoStepBackfill(
+    @Param('orderId', ParseUUIDPipe) orderId: string,
+    @Param('backfillGroupId', ParseUUIDPipe) backfillGroupId: string,
+  ) {
+    return this.stepBackfill.undo(orderId, backfillGroupId);
   }
 }

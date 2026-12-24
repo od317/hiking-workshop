@@ -16,6 +16,7 @@ import { RecordCuttingDto } from './dto/record-cutting.dto';
 import { CreateHoldDto } from './dto/create-hold.dto';
 import { ResolveHoldDto } from './dto/resolve-hold.dto';
 import { syncStepCompletion } from '../orders/order-step-auto-complete';
+import { syncOrderLineTargetFromCutting } from '../orders/cutting-source-of-truth';
 
 const ACTIVITY_COUNTS = {
   cuttingRecords: true,
@@ -230,6 +231,8 @@ export class ProductionService {
           `Order line ${entry.orderLineId} does not belong to this order`,
         );
       }
+      // NOTE: no upper-bound check against orderedQty — cutting is allowed to
+      // raise orderedQty via syncOrderLineTargetFromCutting below.
     }
 
     await this.prisma.$transaction(async (tx) => {
@@ -254,6 +257,7 @@ export class ProductionService {
             createdById: userId,
           },
         });
+        await syncOrderLineTargetFromCutting(tx, orderId, entry.orderLineId);
       }
 
       await syncStepCompletion(tx, orderId, 'CUTTING');

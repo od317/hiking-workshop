@@ -29,6 +29,11 @@ enum AccessoryPrepSourcePool {
   NEEDS_FIX
 }
 
+enum RecordSource {
+  MANUAL
+  AUTO_BACKFILL
+}
+
 datasource db {
   provider = "postgresql"
   url      = env("DATABASE_URL")
@@ -496,11 +501,14 @@ model CuttingRecord {
   // Positive for pieces cut, negative for a count correction
   quantity    Int
   note        String?
+  source          RecordSource @default(MANUAL)
+  backfillGroupId String?      @db.Uuid
   createdById String    @db.Uuid
   createdBy   User      @relation("CuttingCreatedBy", fields: [createdById], references: [id])
   createdAt   DateTime  @default(now())
 
   @@index([orderLineId])
+  @@index([backfillGroupId])
 }
 
 
@@ -510,11 +518,14 @@ model PackagingRecord {
   orderLine   OrderLine @relation(fields: [orderLineId], references: [id])
   quantity    Int
   note        String?
+  source          RecordSource @default(MANUAL)
+  backfillGroupId String?      @db.Uuid
   createdById String    @db.Uuid
   createdBy   User      @relation("PackagingCreatedBy", fields: [createdById], references: [id])
   createdAt   DateTime  @default(now())
 
   @@index([orderLineId])
+  @@index([backfillGroupId])
 }
 
 model Hold {
@@ -577,6 +588,8 @@ model WorkshopBatch {
   sentQty           Int
   ratePerPieceMinor Int
   note              String?
+  source            RecordSource           @default(MANUAL)
+  backfillGroupId   String?                @db.Uuid
   receipts          WorkshopBatchReceipt[]
   ledgerEntries     WorkshopLedgerEntry[]
   createdById       String                 @db.Uuid
@@ -589,6 +602,7 @@ model WorkshopBatch {
   @@index([orderLineId])
   @@index([workshopId])
   @@index([orderId, section])
+  @@index([backfillGroupId])
 }
 
 model WorkshopBatchReceipt {
@@ -597,12 +611,15 @@ model WorkshopBatchReceipt {
   batch       WorkshopBatch @relation(fields: [batchId], references: [id])
   quantity    Int
   note        String?
+  source          RecordSource @default(MANUAL)
+  backfillGroupId String?      @db.Uuid
   createdById String        @db.Uuid
   createdBy   User          @relation("WorkshopReceiptCreatedBy", fields: [createdById], references: [id])
   createdAt   DateTime      @default(now())
   checkResults WorkshopReceiptCheckResult[]
 
   @@index([batchId])
+  @@index([backfillGroupId])
 }
 
 model OrderLineCheckItem {
@@ -667,6 +684,8 @@ model WorkshopTransfer {
   toTarget    WorkshopTransferTarget
   quantity    Int
   note        String?
+  source          RecordSource       @default(MANUAL)
+  backfillGroupId String?            @db.Uuid
   createdById String                 @db.Uuid
   createdBy   User                   @relation("WorkshopTransferCreatedBy", fields: [createdById], references: [id])
   createdAt   DateTime               @default(now())
@@ -674,6 +693,7 @@ model WorkshopTransfer {
   @@index([orderId])
   @@index([orderLineId])
   @@index([orderLineId, toTarget])
+  @@index([backfillGroupId])
 }
 
 enum ReturnDisposition {
@@ -689,11 +709,14 @@ model IroningRecord {
   orderLine   OrderLine @relation(fields: [orderLineId], references: [id])
   quantity    Int
   note        String?
+  source          RecordSource @default(MANUAL)
+  backfillGroupId String?      @db.Uuid
   createdById String    @db.Uuid
   createdBy   User      @relation("IroningCreatedBy", fields: [createdById], references: [id])
   createdAt   DateTime  @default(now())
 
   @@index([orderLineId])
+  @@index([backfillGroupId])
   @@map("FinishingRecord")
 }
 
@@ -703,11 +726,14 @@ model AccessoryFittingRecord {
   orderLine   OrderLine @relation(fields: [orderLineId], references: [id])
   quantity    Int
   note        String?
+  source          RecordSource @default(MANUAL)
+  backfillGroupId String?      @db.Uuid
   createdById String    @db.Uuid
   createdBy   User      @relation("AccessoryFittingCreatedBy", fields: [createdById], references: [id])
   createdAt   DateTime  @default(now())
 
   @@index([orderLineId])
+  @@index([backfillGroupId])
 }
 
 model QualityCheck {
@@ -717,11 +743,14 @@ model QualityCheck {
   passedQty   Int
   rejectedQty Int       @default(0)
   note        String?
+  source          RecordSource @default(MANUAL)
+  backfillGroupId String?      @db.Uuid
   createdById String    @db.Uuid
   createdBy   User      @relation("QualityCheckCreatedBy", fields: [createdById], references: [id])
   createdAt   DateTime  @default(now())
 
   @@index([orderLineId])
+  @@index([backfillGroupId])
 }
 
 model Delivery {
@@ -729,12 +758,15 @@ model Delivery {
   orderId     String         @db.Uuid
   order       Order          @relation(fields: [orderId], references: [id])
   note        String?
+  source          RecordSource @default(MANUAL)
+  backfillGroupId String?      @db.Uuid
   items       DeliveryItem[]
   createdById String         @db.Uuid
   createdBy   User           @relation("DeliveryCreatedBy", fields: [createdById], references: [id])
   createdAt   DateTime       @default(now())
 
   @@index([orderId])
+  @@index([backfillGroupId])
 }
 
 model DeliveryItem {

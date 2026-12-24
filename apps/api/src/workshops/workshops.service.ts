@@ -6,6 +6,7 @@ import {
 import { ReceiveBatchDto, ReceiveDestination } from './dto/receive-batch.dto';
 import { CreateWorkshopTransferDto } from './dto/create-transfer.dto';
 import { UpdateBatchDto } from './dto/update-batch.dto';
+import { syncOrderLineTargetFromCutting } from '../orders/cutting-source-of-truth';
 import {
   HoldStatus,
   OrderStepStatus,
@@ -418,7 +419,7 @@ export class WorkshopsService {
             createdById: userId,
           },
         });
-        await syncStepCompletion(tx, orderId, 'CUTTING');
+        await syncOrderLineTargetFromCutting(tx, orderId, dto.orderLineId);
         stats = await this.getLineSectionStats(tx, dto.orderLineId, section);
       }
 
