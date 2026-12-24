@@ -5,6 +5,7 @@ import {
   Image,
   Platform,
   Pressable,
+  StyleSheet,
   Text,
   View,
 } from "react-native";
@@ -14,15 +15,15 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { CollapsibleCard } from "@/components/collapsible-card";
 import { confirmDialog } from "@/components/confirm-modal";
-import { StepHeader } from "@/components/step-header";
+import { StepActionsBar } from "@/components/step-actions-menu";
 import { AccessoryPrepTab } from "@/components/step-panels/accessory-prep-tab";
 import { TabSwitcher } from "@/components/tab-switcher";
 import { OrderDetail, OrderMaterial } from "@/lib/api";
 import { API_URL, ApiError, apiFetch } from "@/lib/api-client";
 import { colorDot } from "@/lib/color-dot";
-import { styles as panelStyles } from "@/styles/step-panel.styles";
 import { styles } from "@/styles/accessories-step.styles";
-import { colors } from "@/styles/theme";
+import { styles as panelStyles } from "@/styles/step-panel.styles";
+import { colors, fonts, radius, rtl, shadows, spacing } from "@/styles/theme";
 
 type AccessoriesTab = "LIST" | "PREP";
 
@@ -40,6 +41,8 @@ export function AccessoriesStepPanel({ order }: { order: OrderDetail }) {
   const id = order.id;
   const router = useRouter();
   const qc = useQueryClient();
+  const accessoriesStep = order.steps.find((s) => s.type === "ACCESSORIES");
+
   const [subTab, setSubTab] = useState<AccessoriesTab>("LIST");
   const shownTab = useDeferredValue(subTab);
   const [prepOpened, setPrepOpened] = useState(false);
@@ -68,9 +71,8 @@ export function AccessoriesStepPanel({ order }: { order: OrderDetail }) {
       const queryKey = ["order-materials", id, "ACCESSORY"];
       await qc.cancelQueries({ queryKey });
       const previous = qc.getQueryData<OrderMaterial[]>(queryKey);
-      qc.setQueryData<OrderMaterial[]>(
-        queryKey,
-        (old) => old?.filter((item) => item.id !== materialId),
+      qc.setQueryData<OrderMaterial[]>(queryKey, (old) =>
+        old?.filter((item) => item.id !== materialId),
       );
       return { previous };
     },
@@ -245,7 +247,6 @@ export function AccessoriesStepPanel({ order }: { order: OrderDetail }) {
   if (isLoading) {
     return (
       <View style={panelStyles.panel}>
-        <StepHeader orderId={id} stepType="ACCESSORIES" hidePhotos />
         <ActivityIndicator color={colors.primary} />
       </View>
     );
@@ -254,7 +255,6 @@ export function AccessoriesStepPanel({ order }: { order: OrderDetail }) {
   if (isError || !items) {
     return (
       <View style={panelStyles.panel}>
-        <StepHeader orderId={id} stepType="ACCESSORIES" hidePhotos />
         <Text style={styles.errorText}>
           {error instanceof ApiError ? error.message : "تعذر التحميل"}
         </Text>
@@ -265,37 +265,120 @@ export function AccessoriesStepPanel({ order }: { order: OrderDetail }) {
     );
   }
 
+  const skipped = accessoriesStep?.status === "SKIPPED";
+  const totalBreakdowns = items.reduce(
+    (sum, om) => sum + (om.breakdowns?.length ?? 0),
+    0,
+  );
+
   return (
     <View style={panelStyles.panel}>
-      <StepHeader orderId={id} stepType="ACCESSORIES" hidePhotos />
+      {!skipped ? (
+        <TabSwitcher
+          value={subTab}
+          onChange={changeTab}
+          tabs={[
+            { key: "LIST", label: `الإكسسوارات (${items.length})` },
+            { key: "PREP", label: "تجهيز الإكسسوار" },
+          ]}
+        />
+      ) : null}
 
-      <TabSwitcher
-        value={subTab}
-        onChange={changeTab}
-        tabs={[
-          { key: "LIST", label: `الإكسسوارات (${items.length})` },
-          { key: "PREP", label: "تجهيز الإكسسوار" },
-        ]}
-      />
+      {/* SUMMARY CARD */}
+      <View style={local.summaryCard}>
+        <View style={local.summaryHeader}>
+          <View style={local.summaryTopRow}>
+            <Text style={local.summaryTitle} numberOfLines={1}>
+              ملخص الإكسسوارات
+            </Text>
+            {accessoriesStep ? (
+              <View style={local.summaryActionsWrap}>
+                <StepActionsBar step={accessoriesStep} />
+              </View>
+            ) : null}
+          </View>
 
-      {prepOpened && (
-        <View
-          style={{
-            display: shownTab === "PREP" ? "flex" : "none",
-            gap: 10,
-          }}
-        >
-          <AccessoryPrepTab orderId={id} />
+          <View style={local.summarySubRow}>
+            <Text style={local.summarySub}>
+              {items.length > 0
+                ? `${items.length} صنف إكسسوار · ${totalBreakdowns} لون`
+                : "لم يتم إضافة إكسسوارات بعد"}
+            </Text>
+          </View>
         </View>
-      )}
-      <View
-        style={{
-          display: shownTab === "LIST" ? "flex" : "none",
-          gap: 10,
-        }}
-      >
-        {list}
       </View>
+
+      {skipped ? (
+        <Text style={styles.empty}>
+          هذه المرحلة غير مطلوبة لهذا الطلب. يمكنك إلغاء التخطي من القائمة.
+        </Text>
+      ) : (
+        <>
+          {prepOpened ? (
+            <View
+              style={{
+                display: shownTab === "PREP" ? "flex" : "none",
+                gap: 10,
+              }}
+            >
+              <AccessoryPrepTab orderId={id} />
+            </View>
+          ) : null}
+          <View
+            style={{
+              display: shownTab === "LIST" ? "flex" : "none",
+              gap: 10,
+            }}
+          >
+            {list}
+          </View>
+        </>
+      )}
     </View>
   );
 }
+
+const local = StyleSheet.create({
+  summaryCard: {
+    backgroundColor: colors.card,
+    borderRadius: radius.lg,
+    padding: spacing.lg,
+    borderWidth: 1,
+    borderColor: colors.cardBorder,
+    gap: spacing.md,
+    ...shadows.card,
+  },
+  summaryHeader: {
+    width: "100%",
+    gap: 4,
+  },
+  summaryTopRow: {
+    width: "100%",
+    flexDirection: rtl.row,
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: spacing.sm,
+  },
+  summaryTitle: {
+    flex: 1,
+    minWidth: 0,
+    fontFamily: fonts.bold,
+    fontSize: 14,
+    color: colors.textPrimary,
+    writingDirection: "rtl",
+  },
+  summaryActionsWrap: {
+    flexShrink: 0,
+  },
+  summarySubRow: {
+    width: "100%",
+    flexDirection: "row",
+    justifyContent: "flex-start",
+  },
+  summarySub: {
+    fontFamily: fonts.regular,
+    fontSize: 13,
+    color: colors.textSecondary,
+    writingDirection: "rtl",
+  },
+});
