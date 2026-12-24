@@ -1,13 +1,5 @@
 import { useState } from "react";
-import {
-  Alert,
-  Image,
-  Pressable,
-  StyleSheet,
-  Text,
-  TextInput,
-  View,
-} from "react-native";
+import { Alert, Image, Pressable, Text, TextInput, View } from "react-native";
 import { useRouter } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import {
@@ -19,7 +11,7 @@ import {
 
 import { CollapsibleCard } from "@/components/collapsible-card";
 import { confirmDialog } from "@/components/confirm-modal";
-import { StepHeader } from "@/components/step-header";
+import { StepActionsBar } from "@/components/step-actions-menu";
 import {
   Attachment,
   FulfillmentLine,
@@ -35,8 +27,8 @@ import { colorDot } from "@/lib/color-dot";
 import { pickPhoto } from "@/lib/pick-photo";
 import { uploadAttachment } from "@/lib/upload-attachment";
 import { styles } from "@/styles/cloth-step-panel.styles";
+import { inlineStyles } from "@/styles/cloth-step-inline.styles";
 import { colors } from "@/styles/theme";
-import { SendBackAction } from "../send-back-action";
 
 const FABRIC_FORM_PATH = "/(app)/orders/[id]/fabric-form";
 const HEADERS = ["المقاس", "المطلوب", "المقصوص", "المسلم"];
@@ -818,6 +810,8 @@ export function ClothStepPanel({ order }: { order: OrderDetail }) {
   const router = useRouter();
   const qc = useQueryClient();
 
+  const clothStep = order.steps.find((s) => s.type === "CLOTH");
+
   const { data: board } = useQuery({
     queryKey: ["production", orderId],
     queryFn: () => apiFetch<ProductionBoard>(`/orders/${orderId}/production`),
@@ -1015,40 +1009,34 @@ export function ClothStepPanel({ order }: { order: OrderDetail }) {
 
   return (
     <View style={styles.panel}>
-      <StepHeader orderId={orderId} stepType="CLOTH" hidePhotos />
-
       <View style={styles.sectionRow}>
         <Text style={styles.sectionTitle}>الأقمشة المعتمدة</Text>
-        <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
-          <SendBackAction order={order} stepType="CLOTH" />
-          {cards.length > 0 ? (
-            <Pressable
-              style={[
-                styles.addBtn,
-                syncQuantities.isPending && styles.disabled,
-              ]}
-              disabled={syncQuantities.isPending}
-              onPress={() => syncQuantities.mutate()}
-            >
-              <Ionicons
-                name="sync-outline"
-                size={15}
-                color={colors.cloth.addText}
-              />
-              <Text style={styles.addBtnText}>
-                {syncQuantities.isPending ? "جاري..." : "مزامنة"}
-              </Text>
-            </Pressable>
-          ) : null}
-          <Pressable style={styles.addBtn} onPress={() => openForm()}>
-            <Ionicons
-              name="add-circle-outline"
-              size={15}
-              color={colors.cloth.addText}
-            />
-            <Text style={styles.addBtnText}>إضافة قماش</Text>
-          </Pressable>
-        </View>
+        {clothStep ? (
+          <StepActionsBar
+            step={clothStep}
+            extraMenuItems={[
+              {
+                key: "add-cloth",
+                label: "إضافة قماش",
+                color: colors.primary,
+                onPress: () => openForm(),
+              },
+              ...(cards.length > 0
+                ? [
+                    {
+                      key: "sync-quantities",
+                      label: syncQuantities.isPending
+                        ? "جاري المزامنة..."
+                        : "مزامنة",
+                      color: colors.primary,
+                      disabled: syncQuantities.isPending,
+                      onPress: () => syncQuantities.mutate(),
+                    } as const,
+                  ]
+                : []),
+            ]}
+          />
+        ) : null}
       </View>
 
       {cards.length === 0 ? (
@@ -1243,184 +1231,3 @@ export function ClothStepPanel({ order }: { order: OrderDetail }) {
     </View>
   );
 }
-
-const inlineStyles = StyleSheet.create({
-  pressed: { opacity: 0.7 },
-  qtyPill: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 4,
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    borderRadius: 6,
-    backgroundColor: "#F1F5F9",
-    borderWidth: 1,
-    borderColor: "#E2E8F0",
-  },
-  quickBar: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    gap: 8,
-    marginTop: 8,
-  },
-  quickAddBtn: {
-    flex: 1,
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 5,
-    paddingVertical: 8,
-    borderRadius: 8,
-    borderWidth: 1,
-    borderStyle: "dashed",
-    borderColor: colors.primary,
-    backgroundColor: "#F8FAFC",
-  },
-  quickAddText: {
-    fontSize: 12,
-    fontWeight: "600",
-    color: colors.primary,
-  },
-  quickEditBtn: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 4,
-    paddingVertical: 8,
-    paddingHorizontal: 12,
-    borderRadius: 8,
-    backgroundColor: "#F1F5F9",
-  },
-  quickEditText: {
-    fontSize: 12,
-    fontWeight: "600",
-    color: colors.cloth.linkHint,
-  },
-  editContainer: {
-    gap: 8,
-  },
-  qtyColHead: {
-    flex: 1.7,
-    textAlign: "center",
-  },
-  miniCol: {
-    flex: 0.75,
-    textAlign: "center",
-  },
-  delCol: {
-    width: 28,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  newBadge: {
-    fontSize: 10,
-    fontWeight: "700",
-    color: colors.primary,
-    marginTop: 1,
-  },
-  stepperWrap: {
-    flex: 1.7,
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 4,
-  },
-  stepBtn: {
-    width: 26,
-    height: 28,
-    borderRadius: 6,
-    backgroundColor: "#F1F5F9",
-    borderWidth: 1,
-    borderColor: "#CBD5E1",
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  qtyInput: {
-    minWidth: 44,
-    height: 28,
-    paddingHorizontal: 6,
-    paddingVertical: 0,
-    borderRadius: 6,
-    borderWidth: 1,
-    borderColor: colors.primary,
-    backgroundColor: "#FFFFFF",
-    textAlign: "center",
-    fontSize: 13,
-    fontWeight: "700",
-    color: "#0F172A",
-  },
-  qtyInputWarn: {
-    borderColor: "#D97706",
-    backgroundColor: "#FFFBEB",
-  },
-  addRowBox: {
-    padding: 10,
-    borderRadius: 8,
-    backgroundColor: "#F8FAFC",
-    borderWidth: 1,
-    borderColor: "#E2E8F0",
-    gap: 6,
-  },
-  addRowTitle: {
-    fontSize: 11,
-    fontWeight: "600",
-    color: "#475569",
-  },
-  addRowInputs: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 6,
-  },
-  addInput: {
-    height: 36,
-    paddingHorizontal: 8,
-    borderRadius: 7,
-    borderWidth: 1,
-    borderColor: "#CBD5E1",
-    backgroundColor: "#FFFFFF",
-    fontSize: 13,
-    color: "#0F172A",
-    textAlign: "center",
-  },
-  addConfirmBtn: {
-    width: 36,
-    height: 36,
-    borderRadius: 7,
-    backgroundColor: colors.primary,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  saveBar: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 8,
-    marginTop: 2,
-  },
-  saveBtn: {
-    flex: 1,
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 5,
-    paddingVertical: 9,
-    borderRadius: 8,
-    backgroundColor: colors.primary,
-  },
-  saveBtnText: {
-    fontSize: 13,
-    fontWeight: "700",
-    color: "#FFFFFF",
-  },
-  cancelBtn: {
-    paddingVertical: 9,
-    paddingHorizontal: 16,
-    borderRadius: 8,
-    backgroundColor: "#F1F5F9",
-  },
-  cancelBtnText: {
-    fontSize: 13,
-    fontWeight: "600",
-    color: "#475569",
-  },
-});
