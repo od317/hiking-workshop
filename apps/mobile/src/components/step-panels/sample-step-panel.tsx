@@ -20,12 +20,13 @@ import { CollapsibleCard } from "@/components/collapsible-card";
 import { confirmDialog } from "@/components/confirm-modal";
 import { EditDeleteActions } from "@/components/edit-delete-actions";
 import { PhotoGallery } from "@/components/photo-gallery";
-import { Attachment, OrderDetail } from "@/lib/api";
+import { Attachment, OrderDetail, OrderStep } from "@/lib/api";
 import { API_URL, ApiError, apiFetch } from "@/lib/api-client";
 import { pickPhoto } from "@/lib/pick-photo";
 import { uploadAttachment } from "@/lib/upload-attachment";
 import { styles } from "@/styles/sample-step-panel.styles";
 import { colors } from "@/styles/theme";
+import { StepActionsBar } from "../step-actions-menu";
 
 type SampleStatus = "PENDING" | "APPROVED" | "REJECTED";
 
@@ -124,7 +125,13 @@ function SamplePhotosStrip({
   );
 }
 
-export function SampleStepPanel({ order }: { order: OrderDetail }) {
+export function SampleStepPanel({
+  step,
+  order,
+}: {
+  step: OrderStep;
+  order: OrderDetail;
+}) {
   const qc = useQueryClient();
 
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
@@ -354,6 +361,8 @@ export function SampleStepPanel({ order }: { order: OrderDetail }) {
           سجل محاولات المساطر ({order.samples.length})
         </Text>
 
+        <StepActionsBar step={step} />
+
         {canAddNew ? (
           <Pressable
             style={styles.headerAddBtn}
@@ -466,7 +475,7 @@ export function SampleStepPanel({ order }: { order: OrderDetail }) {
       {order.samples.length === 0 ? (
         <Text style={styles.empty}>لا توجد مساطر بعد</Text>
       ) : (
-        order.samples.map((s) => {
+        order.samples.map((s, i) => {
           const ui = SAMPLE_STATUS_UI[s.status];
           const isApproved = s.status === "APPROVED";
           const isEditing = editingId === s.id;
@@ -479,7 +488,7 @@ export function SampleStepPanel({ order }: { order: OrderDetail }) {
               subtitle={ui.pillLabel}
               completed={isApproved}
               completedLabel="معتمدة"
-              defaultExpanded={false}
+              defaultExpanded={i == 0}
             >
               {isEditing ? (
                 <View style={styles.formBox}>

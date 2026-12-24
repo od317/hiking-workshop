@@ -33,7 +33,7 @@ export function StepPanel({
       case "PATTERN":
         return <PatternStepPanel order={order} />;
       case "SAMPLE":
-        return <SampleStepPanel order={order} />;
+        return <SampleStepPanel step={step} order={order} />;
       case "ACCESSORIES":
         return <AccessoriesStepPanel order={order} />;
       case "CLOTH":
@@ -46,7 +46,11 @@ export function StepPanel({
         return <FinishingStepPanel order={order} stage="IRONING" hideSkip />;
       case "ACCESSORY_FITTING":
         return (
-          <FinishingStepPanel order={order} stage="ACCESSORY_FITTING" hideSkip />
+          <FinishingStepPanel
+            order={order}
+            stage="ACCESSORY_FITTING"
+            hideSkip
+          />
         );
       case "FINAL_CHECK":
         return <FulfillmentStepPanel order={order} stage="FINAL_CHECK" />;

@@ -1123,9 +1123,9 @@ export default function OrderDetailScreen() {
                   onDragMove={handleDragMove}
                   onDragEnd={handleDragEnd}
                 >
-                  {!STEPS_WITH_OWN_BAR.has(step.type) ? (
+                  {/* {!STEPS_WITH_OWN_BAR.has(step.type) ? (
                     <StepActionsBar step={step} />
-                  ) : null}
+                  ) : null} */}
 
                   <StepPanel
                     order={order}

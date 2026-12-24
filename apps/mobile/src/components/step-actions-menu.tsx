@@ -15,8 +15,10 @@ import { colors, fonts, radius, rtl } from "@/styles/theme";
 const MENU_WIDTH = 132;
 
 const MENU_COLORS = {
+  cardFill: "#EAF2F9",
+  cardStroke: "rgba(52, 125, 181, 0.22)",
   border: "#E2E8EE",
-  triggerBg: "#F8FAFC",
+  triggerBg: "#EAF2F9",
   triggerIcon: "#334155",
   pdf: "#1D4ED8",
   skip: "#6E7174",
@@ -83,11 +85,8 @@ export function StepActionsProvider({
 
 interface StepActionsBarProps {
   step: OrderStep;
-  /** Optional step-specific button (e.g. "إضافة قماش", "إضافة إكسسوار") shown beside the 3-dots trigger */
   primaryAction?: StepPrimaryAction;
-  /** Optional extra items appended inside the 3-dots dropdown */
   extraMenuItems?: StepMenuItem[];
-  /** Override visibility or handler of built-in menu actions */
   showPdf?: boolean;
   showSkip?: boolean;
   showSendBack?: boolean;
@@ -216,29 +215,27 @@ export function StepActionsBar({
 
   return (
     <View style={s.bar}>
-      {/* Right side in RTL: Step-specific button (e.g. إضافة قماش) */}
       <View style={s.primaryWrap}>
         {primaryAction ? (
           <Pressable
             style={({ pressed }) => [
               s.primaryBtn,
               primaryAction.disabled && { opacity: 0.5 },
-              pressed && { opacity: 0.8 },
+              pressed && { opacity: 0.85 },
             ]}
             disabled={primaryAction.disabled}
             onPress={primaryAction.onPress}
           >
             <Ionicons
-              name={primaryAction.icon ?? "add"}
-              size={16}
-              color={colors.onPrimary}
+              name={primaryAction.icon ?? "add-circle-outline"}
+              size={15}
+              color={colors.primary}
             />
             <Text style={s.primaryBtnText}>{primaryAction.label}</Text>
           </Pressable>
         ) : null}
       </View>
 
-      {/* Left side in RTL: 3-dots kebab button */}
       {items.length > 0 ? (
         <View ref={triggerRef} collapsable={false}>
           <Pressable
@@ -259,7 +256,6 @@ export function StepActionsBar({
         </View>
       ) : null}
 
-      {/* Anchored Dropdown Popover */}
       <Modal
         visible={open}
         transparent
@@ -298,42 +294,44 @@ const s = StyleSheet.create({
   bar: {
     flexDirection: rtl.row,
     alignItems: "center",
-    justifyContent: "space-between",
+    justifyContent: "flex-start",
     gap: 8,
-    marginBottom: 8,
+    marginBottom: 4,
   },
   primaryWrap: {
-    flex: 1,
     flexDirection: rtl.row,
     alignItems: "center",
+    flexShrink: 1,
   },
   primaryBtn: {
     flexDirection: rtl.row,
     alignItems: "center",
     gap: 5,
-    paddingHorizontal: 12,
+    paddingHorizontal: 11,
     height: 34,
-    borderRadius: 9,
-    backgroundColor: colors.primary,
+    borderRadius: 10,
+    backgroundColor: MENU_COLORS.cardFill,
+    borderWidth: 1,
+    borderColor: MENU_COLORS.cardStroke,
   },
   primaryBtnText: {
     fontFamily: fonts.bold,
-    fontSize: 12.5,
-    color: colors.onPrimary,
+    fontSize: 13,
+    color: colors.primary,
   },
 
   triggerBtn: {
     width: 34,
     height: 34,
-    borderRadius: 9,
+    borderRadius: 10,
     backgroundColor: MENU_COLORS.triggerBg,
     borderWidth: 1,
-    borderColor: MENU_COLORS.border,
+    borderColor: MENU_COLORS.cardStroke,
     alignItems: "center",
     justifyContent: "center",
   },
   triggerBtnOpen: {
-    backgroundColor: "#EEF2F6",
+    backgroundColor: "#DCE8F4",
   },
 
   backdrop: {
