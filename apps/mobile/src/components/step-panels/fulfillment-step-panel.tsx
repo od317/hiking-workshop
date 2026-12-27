@@ -11,6 +11,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { StepActionsBar } from "@/components/step-actions-menu";
+import { TabSwitcher } from "@/components/tab-switcher";
 import { FulfillmentLine, FulfillmentSummary, OrderDetail } from "@/lib/api";
 import { ApiError, apiFetch } from "@/lib/api-client";
 import { colorDot } from "@/lib/color-dot";
@@ -21,9 +22,11 @@ import { colors } from "@/styles/theme";
 
 type Stage = "FINAL_CHECK" | "DELIVERY";
 type ActionMode = "QC" | "DELIVER" | "RETURN";
+type GroupBy = "COLOR" | "SIZE";
 
-interface ColorGroup {
-  color: string;
+interface LineGroup {
+  key: string;
+  label: string;
   orderedSum: number;
   doneSum: number;
   lines: FulfillmentLine[];
@@ -52,7 +55,8 @@ export function FulfillmentStepPanel({
   const isCheck = stage === "FINAL_CHECK";
   const currentStep = order.steps.find((s) => s.type === stage);
 
-  const [expandedColors, setExpandedColors] = useState<Record<string, boolean>>(
+  const [groupBy, setGroupBy] = useState<GroupBy>("COLOR");
+  const [expandedGroups, setExpandedGroups] = useState<Record<string, boolean>>(
     {},
   );
   const [expandedLines, setExpandedLines] = useState<Record<string, boolean>>(
@@ -67,14 +71,18 @@ export function FulfillmentStepPanel({
     queryFn: () => apiFetch<FulfillmentSummary>(`/orders/${id}/fulfillment`),
   });
 
-  const colorGroups = useMemo<ColorGroup[]>(() => {
+  const groups = useMemo<LineGroup[]>(() => {
     const rawLines = data?.lines ?? [];
     if (rawLines.length === 0) return [];
 
-    const map = new Map<string, ColorGroup>();
+    const map = new Map<string, LineGroup>();
 
     for (const l of rawLines) {
-      const key = l.color.trim() || "بدون لون";
+      const key =
+        groupBy === "COLOR"
+          ? l.color.trim() || "بدون لون"
+          : l.size.trim() || "بدون مقاس";
+      const label = groupBy === "COLOR" ? key : `مقاس ${key}`;
       const doneSum = isCheck
         ? l.qcPassedQty + l.qcRejectedQty
         : l.deliveredQty;
@@ -86,7 +94,8 @@ export function FulfillmentStepPanel({
         existing.lines.push(l);
       } else {
         map.set(key, {
-          color: key,
+          key,
+          label,
           orderedSum: l.orderedQty,
           doneSum,
           lines: [l],
@@ -95,7 +104,7 @@ export function FulfillmentStepPanel({
     }
 
     return Array.from(map.values());
-  }, [data?.lines, isCheck]);
+  }, [data?.lines, isCheck, groupBy]);
 
   const clearLineDraft = (lineId: string) => {
     setQtyMap((prev) => ({ ...prev, [lineId]: "" }));
@@ -294,35 +303,56 @@ export function FulfillmentStepPanel({
             </Text>
           ) : null}
 
-          {/* COLOR GROUPS */}
-          {colorGroups.map((group) => {
-            const colorKey = `${stage}:${group.color}`;
-            const isColorOpen = Boolean(expandedColors[colorKey]);
+          {/* GROUPING SWITCHER */}
+          {groups.length > 0 ? (
+            <TabSwitcher
+              value={groupBy}
+              onChange={setGroupBy}
+              tabs={[
+                { key: "COLOR", label: "حسب اللون" },
+                { key: "SIZE", label: "حسب المقاس" },
+              ]}
+            />
+          ) : null}
+
+          {/* GROUPS (BY COLOR OR SIZE) */}
+          {groups.map((group) => {
+            const groupKey = `${stage}:${groupBy}:${group.key}`;
+            const isGroupOpen = Boolean(expandedGroups[groupKey]);
 
             return (
-              <View key={colorKey} style={groupStyles.colorCard}>
+              <View key={groupKey} style={groupStyles.colorCard}>
                 <Pressable
                   style={groupStyles.colorHeader}
                   onPress={() =>
-                    setExpandedColors((prev) => ({
+                    setExpandedGroups((prev) => ({
                       ...prev,
-                      [colorKey]: !prev[colorKey],
+                      [groupKey]: !prev[groupKey],
                     }))
                   }
                 >
                   <View style={groupStyles.headerRight}>
-                    <View
-                      style={[
-                        groupStyles.dot,
-                        { backgroundColor: colorDot(group.color) },
-                      ]}
-                    />
+                    {groupBy === "COLOR" ? (
+                      <View
+                        style={[
+                          groupStyles.dot,
+                          { backgroundColor: colorDot(group.key) },
+                        ]}
+                      />
+                    ) : (
+                      <Ionicons
+                        name="resize-outline"
+                        size={16}
+                        color={colors.primary}
+                      />
+                    )}
                     <View style={groupStyles.titleCol}>
                       <Text style={groupStyles.colorTitle} numberOfLines={1}>
-                        {group.color}
+                        {group.label}
                       </Text>
                       <Text style={groupStyles.lastCutText} numberOfLines={1}>
-                        {group.lines.length} مقاس
+                        {group.lines.length}{" "}
+                        {groupBy === "COLOR" ? "مقاس" : "لون"}
                       </Text>
                     </View>
                   </View>
@@ -334,17 +364,17 @@ export function FulfillmentStepPanel({
                       </Text>
                     </View>
                     <Ionicons
-                      name={isColorOpen ? "chevron-up" : "chevron-down"}
+                      name={isGroupOpen ? "chevron-up" : "chevron-down"}
                       size={16}
                       color={colors.textSecondary}
                     />
                   </View>
                 </Pressable>
 
-                {isColorOpen ? (
+                {isGroupOpen ? (
                   <View style={groupStyles.sizesStack}>
                     {group.lines.map((l) => {
-                      const lineKey = `${stage}:${l.id}`;
+                      const lineKey = `${stage}:${groupBy}:${l.id}`;
                       const isLineOpen = Boolean(expandedLines[lineKey]);
 
                       const checkedCount = l.qcPassedQty + l.qcRejectedQty;
@@ -427,12 +457,29 @@ export function FulfillmentStepPanel({
                               }))
                             }
                           >
-                            <Text
-                              style={groupStyles.sizeTitle}
-                              numberOfLines={1}
-                            >
-                              مقاس {l.size}
-                            </Text>
+                            {groupBy === "COLOR" ? (
+                              <Text
+                                style={groupStyles.sizeTitle}
+                                numberOfLines={1}
+                              >
+                                مقاس {l.size}
+                              </Text>
+                            ) : (
+                              <View style={groupStyles.headerRight}>
+                                <View
+                                  style={[
+                                    groupStyles.dot,
+                                    { backgroundColor: colorDot(l.color) },
+                                  ]}
+                                />
+                                <Text
+                                  style={groupStyles.sizeTitle}
+                                  numberOfLines={1}
+                                >
+                                  {l.color}
+                                </Text>
+                              </View>
+                            )}
 
                             <View style={groupStyles.headerLeft}>
                               <Text

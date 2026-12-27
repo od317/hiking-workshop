@@ -12,14 +12,19 @@ import { Ionicons } from "@expo/vector-icons";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { StepActionsBar } from "@/components/step-actions-menu";
-import { FulfillmentLine, FulfillmentSummary, OrderDetail } from "@/lib/api";
+import { TabSwitcher } from "@/components/tab-switcher";
+import {
+  FulfillmentLine,
+  FulfillmentSummary,
+  OrderDetail,
+  OrderStep,
+} from "@/lib/api";
 import { ApiError, apiFetch } from "@/lib/api-client";
 import { colorDot } from "@/lib/color-dot";
 import { groupStyles } from "@/styles/cutting-groups.styles";
 import { styles } from "@/styles/finishing-step.styles";
 import { styles as panelStyles } from "@/styles/step-panel.styles";
 import { colors, fonts, radius, rtl, shadows, spacing } from "@/styles/theme";
-import { TabSwitcher } from "../tab-switcher";
 
 type StageType = "IRONING" | "ACCESSORY_FITTING";
 type IroningSubTab = "IRONING" | "PACKAGING";
@@ -54,11 +59,9 @@ export function FinishingStepPanel({
 }: {
   order: OrderDetail;
   stage: StageType;
-  hideSkip?: boolean;
 }) {
   const id = order.id;
   const qc = useQueryClient();
-  const currentStep = order.steps.find((s) => s.type === stage);
 
   const [subTab, setSubTab] = useState<IroningSubTab>("IRONING");
   const [groupBy, setGroupBy] = useState<GroupBy>("COLOR");
@@ -215,8 +218,15 @@ export function FinishingStepPanel({
     );
   }
 
-  const skipped =
-    data.steps.find((s) => s.type === stage)?.status === "SKIPPED";
+  const orderStep = order.steps.find((s) => s.type === stage);
+  const summaryStep = data.steps.find((s) => s.type === stage);
+  const currentStep: OrderStep | undefined = orderStep
+    ? summaryStep
+      ? { ...orderStep, status: summaryStep.status }
+      : orderStep
+    : (summaryStep as OrderStep | undefined);
+
+  const skipped = currentStep?.status === "SKIPPED";
 
   const orderedTotal = data.lines.reduce((s, l) => s + l.orderedQty, 0);
   const receivedTotal = data.lines.reduce(
@@ -509,7 +519,7 @@ export function FinishingStepPanel({
                                   قطعة فقط
                                 </Text>
                               ) : willAutoFill ? (
-                                <Text style={styles.warningText}>
+                                <Text style={local.inlineWarningText}>
                                   سيتم إكمال المراحل السابقة تلقائياً لـ{" "}
                                   {qtyNum - availableQty} قطعة (المستلم من
                                   الخياطة: {receivedQty})
@@ -545,12 +555,16 @@ export function FinishingStepPanel({
 
                                 <Pressable
                                   style={styles.cancelBtn}
-                                  onPress={() =>
+                                  onPress={() => {
                                     setDrafts((prev) => ({
                                       ...prev,
                                       [draftKey(line.id)]: EMPTY_DRAFT,
-                                    }))
-                                  }
+                                    }));
+                                    setExpandedLines((prev) => ({
+                                      ...prev,
+                                      [lineKey]: false,
+                                    }));
+                                  }}
                                 >
                                   <Text style={styles.cancelText}>إلغاء</Text>
                                 </Pressable>
@@ -663,6 +677,14 @@ const local = StyleSheet.create({
   },
   sizeBodyPad: {
     paddingTop: 10,
+    gap: 10,
+  },
+  inlineWarningText: {
+    width: "100%",
+    fontFamily: fonts.medium,
+    fontSize: 13,
+    color: colors.warning.title,
+    writingDirection: "rtl",
   },
   completeMeta: {
     color: colors.ok,

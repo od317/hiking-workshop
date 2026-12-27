@@ -22,13 +22,24 @@ import {
   fetchStepPdfOptions,
 } from "@/lib/export-step-pdf";
 import { STEP_LABELS } from "@/lib/step-labels";
-import { colors, fonts, radius, rtl, spacing } from "@/styles/theme";
+import {
+  pdfModalPalette,
+  styles as s,
+} from "@/styles/step-pdf-export-modal.styles";
+import { colors } from "@/styles/theme";
 
 interface StepPdfExportModalProps {
   visible: boolean;
   orderId: string;
   stepType: OrderStepType | null;
   onClose: () => void;
+}
+
+interface ToggleItem {
+  key: string;
+  label: string;
+  value: boolean;
+  onChange: (v: boolean) => void;
 }
 
 function toggleInList(list: string[], value: string): string[] {
@@ -103,14 +114,14 @@ export function StepPdfExportModal({
     setColorsSel(opts.colors);
     setSizesSel(opts.sizes);
     setWorkshopsSel(opts.workshops.map((w) => w.value));
-    setSectionsSel(opts.sections.map((s) => s.value));
+    setSectionsSel(opts.sections.map((sec) => sec.value));
     setBatchStatus("ALL");
     setFabricsSel(opts.fabrics.map((f) => f.value));
     setAccessoriesSel(opts.accessories.map((a) => a.value));
     setPatternsSel(opts.patterns.map((p) => p.value));
-    setSamplesSel(opts.samples.map((s) => s.value));
-    setSampleStatusesSel(opts.sampleStatuses.map((s) => s.value));
-    setIroningStagesSel(opts.ironingStages.map((s) => s.value));
+    setSamplesSel(opts.samples.map((sm) => sm.value));
+    setSampleStatusesSel(opts.sampleStatuses.map((st) => st.value));
+    setIroningStagesSel(opts.ironingStages.map((ir) => ir.value));
 
     setIncludeStepNote(true);
     setIncludeHolds(true);
@@ -153,11 +164,11 @@ export function StepPdfExportModal({
       } else if (stepType === "SAMPLE") {
         payload.sampleIds = toOptionalFilter(
           samplesSel,
-          opts.samples.map((s) => s.value),
+          opts.samples.map((sm) => sm.value),
         );
         payload.sampleStatuses = toOptionalFilter(
           sampleStatusesSel,
-          opts.sampleStatuses.map((s) => s.value),
+          opts.sampleStatuses.map((st) => st.value),
         ) as ExportStepPdfPayload["sampleStatuses"];
         payload.includePhotos = includePhotos;
         payload.includeDates = includeDates;
@@ -185,7 +196,7 @@ export function StepPdfExportModal({
       } else if (stepType === "WORKSHOP") {
         payload.sections = toOptionalFilter(
           sectionsSel,
-          opts.sections.map((s) => s.value),
+          opts.sections.map((sec) => sec.value),
         ) as ExportStepPdfPayload["sections"];
         payload.workshopIds = toOptionalFilter(
           workshopsSel,
@@ -199,7 +210,7 @@ export function StepPdfExportModal({
       } else if (stepType === "IRONING") {
         payload.ironingStages = toOptionalFilter(
           ironingStagesSel,
-          opts.ironingStages.map((s) => s.value),
+          opts.ironingStages.map((ir) => ir.value),
         ) as ExportStepPdfPayload["ironingStages"];
         payload.colors = toOptionalFilter(colorsSel, opts.colors);
         payload.sizes = toOptionalFilter(sizesSel, opts.sizes);
@@ -304,6 +315,13 @@ export function StepPdfExportModal({
                 style={[s.chip, active && s.chipActive]}
                 onPress={() => setSelected(toggleInList(selected, it.value))}
               >
+                {active ? (
+                  <Ionicons
+                    name="checkmark"
+                    size={14}
+                    color={pdfModalPalette.activeText}
+                  />
+                ) : null}
                 <Text style={[s.chipText, active && s.chipTextActive]}>
                   {it.label}
                 </Text>
@@ -315,21 +333,194 @@ export function StepPdfExportModal({
     );
   };
 
-  const renderToggle = (
-    label: string,
-    value: boolean,
-    onChange: (v: boolean) => void,
-  ) => (
-    <View style={s.toggleRow}>
-      <Text style={s.toggleLabel}>{label}</Text>
-      <Switch
-        value={value}
-        onValueChange={onChange}
-        trackColor={{ false: "#CBD5E1", true: "#93C5FD" }}
-        thumbColor={value ? colors.primary : "#F8FAFC"}
-      />
-    </View>
-  );
+  const buildVisibleToggles = (): ToggleItem[] => {
+    if (!opts || !stepType) return [];
+    const list: ToggleItem[] = [];
+
+    if (opts.hasStepNote) {
+      list.push({
+        key: "stepNote",
+        label: "إظهار ملاحظة المرحلة",
+        value: includeStepNote,
+        onChange: setIncludeStepNote,
+      });
+    }
+    if (opts.openHoldsCount > 0) {
+      list.push({
+        key: "holds",
+        label: `إظهار المعلقات المفتوحة (${opts.openHoldsCount})`,
+        value: includeHolds,
+        onChange: setIncludeHolds,
+      });
+    }
+
+    if (stepType === "PATTERN") {
+      list.push(
+        {
+          key: "dims",
+          label: "الأبعاد (القياس، الطول، العرض، المد)",
+          value: includeDimensions,
+          onChange: setIncludeDimensions,
+        },
+        {
+          key: "photos",
+          label: "الصور المرفقة",
+          value: includePhotos,
+          onChange: setIncludePhotos,
+        },
+        {
+          key: "files",
+          label: "ملفات الباترون (.plt / .zip)",
+          value: includeFiles,
+          onChange: setIncludeFiles,
+        },
+        {
+          key: "notes",
+          label: "الملاحظات",
+          value: includeNotes,
+          onChange: setIncludeNotes,
+        },
+      );
+    } else if (stepType === "SAMPLE") {
+      list.push(
+        {
+          key: "photos",
+          label: "الصور المرفقة",
+          value: includePhotos,
+          onChange: setIncludePhotos,
+        },
+        {
+          key: "notes",
+          label: "ملاحظات الفحص والزبون",
+          value: includeNotes,
+          onChange: setIncludeNotes,
+        },
+        {
+          key: "dates",
+          label: "تاريخ المحاولة",
+          value: includeDates,
+          onChange: setIncludeDates,
+        },
+      );
+    } else if (stepType === "CLOTH") {
+      list.push({
+        key: "rolls",
+        label: "أعمدة الرول والوزن والطول",
+        value: includeRollColumns,
+        onChange: setIncludeRollColumns,
+      });
+    } else if (stepType === "ACCESSORIES") {
+      list.push({
+        key: "completed",
+        label: "إظهار البنود المكتملة",
+        value: includeCompleted,
+        onChange: setIncludeCompleted,
+      });
+      if (!includeCompleted) {
+        list.push({
+          key: "doneSummary",
+          label: "إظهار سطر ملخص المكتمل",
+          value: includeDoneSummary,
+          onChange: setIncludeDoneSummary,
+        });
+      }
+      list.push({
+        key: "notes",
+        label: "الملاحظات",
+        value: includeNotes,
+        onChange: setIncludeNotes,
+      });
+    } else if (stepType === "CUTTING") {
+      list.push(
+        {
+          key: "dates",
+          label: "عمود تاريخ آخر قص",
+          value: includeDates,
+          onChange: setIncludeDates,
+        },
+        {
+          key: "incomplete",
+          label: "إظهار غير المكتمل فقط",
+          value: includeOnlyIncomplete,
+          onChange: setIncludeOnlyIncomplete,
+        },
+      );
+    } else if (stepType === "WORKSHOP") {
+      list.push(
+        {
+          key: "workshopSummary",
+          label: "جدول ملخص المشاغل",
+          value: includeWorkshopSummary,
+          onChange: setIncludeWorkshopSummary,
+        },
+        {
+          key: "dates",
+          label: "عمود تاريخ الاستلام",
+          value: includeDates,
+          onChange: setIncludeDates,
+        },
+        {
+          key: "notes",
+          label: "ملاحظات الدفعات",
+          value: includeNotes,
+          onChange: setIncludeNotes,
+        },
+      );
+    } else if (stepType === "IRONING" || stepType === "ACCESSORY_FITTING") {
+      list.push({
+        key: "incomplete",
+        label: "إظهار غير المكتمل فقط",
+        value: includeOnlyIncomplete,
+        onChange: setIncludeOnlyIncomplete,
+      });
+    } else if (stepType === "FINAL_CHECK") {
+      list.push(
+        {
+          key: "rejected",
+          label: "إظهار القطع المرفوضة",
+          value: includeRejected,
+          onChange: setIncludeRejected,
+        },
+        {
+          key: "incomplete",
+          label: "إظهار غير المكتمل فقط",
+          value: includeOnlyIncomplete,
+          onChange: setIncludeOnlyIncomplete,
+        },
+      );
+    } else if (stepType === "DELIVERY") {
+      list.push(
+        {
+          key: "deliverySummary",
+          label: "جدول ملخص التسليم",
+          value: includeDeliverySummary,
+          onChange: setIncludeDeliverySummary,
+        },
+        {
+          key: "deliveryLogs",
+          label: "سجل التسليمات",
+          value: includeDeliveryLogs,
+          onChange: setIncludeDeliveryLogs,
+        },
+        {
+          key: "returnLogs",
+          label: "سجل المرتجعات",
+          value: includeReturnLogs,
+          onChange: setIncludeReturnLogs,
+        },
+        {
+          key: "notes",
+          label: "الملاحظات والأسباب",
+          value: includeNotes,
+          onChange: setIncludeNotes,
+        },
+      );
+    }
+
+    return list;
+  };
+
+  const visibleToggles = buildVisibleToggles();
 
   const showColors =
     stepType !== null &&
@@ -360,31 +551,35 @@ export function StepPdfExportModal({
         <View style={s.sheet}>
           {/* Header */}
           <View style={s.header}>
-            <View style={{ flex: 1 }}>
-              <Text style={s.title}>
-                تصدير PDF — {stepType ? STEP_LABELS[stepType] : ""}
-              </Text>
+            <View style={s.headerRight}>
+              <View style={s.titleRow}>
+                <View style={s.accentBar} />
+                <Text style={s.title} numberOfLines={1}>
+                  تصدير PDF — {stepType ? STEP_LABELS[stepType] : ""}
+                </Text>
+              </View>
               <Text style={s.subtitle}>
                 اختر البيانات التي تريد تضمينها في الملف
               </Text>
             </View>
+
             <Pressable
               style={s.closeBtn}
               disabled={exportMutation.isPending}
               onPress={onClose}
             >
-              <Ionicons name="close" size={20} color={colors.textPrimary} />
+              <Ionicons name="close" size={18} color={pdfModalPalette.label} />
             </Pressable>
           </View>
 
           {isLoading ? (
             <ActivityIndicator
-              style={{ marginVertical: 40 }}
+              style={s.loader}
               size="large"
               color={colors.primary}
             />
           ) : isError || !opts || !stepType ? (
-            <View style={{ padding: 24, alignItems: "center", gap: 12 }}>
+            <View style={s.errorWrap}>
               <Text style={s.warnText}>
                 {error instanceof ApiError
                   ? `خطأ ${error.status}: ${error.message}`
@@ -481,6 +676,13 @@ export function StepPdfExportModal({
                             style={[s.chip, active && s.chipActive]}
                             onPress={() => setBatchStatus(opt.value)}
                           >
+                            {active ? (
+                              <Ionicons
+                                name="checkmark"
+                                size={14}
+                                color={pdfModalPalette.activeText}
+                              />
+                            ) : null}
                             <Text
                               style={[s.chipText, active && s.chipTextActive]}
                             >
@@ -523,176 +725,37 @@ export function StepPdfExportModal({
                 : null}
 
               {/* Display Toggles */}
-              <View style={s.section}>
-                <Text style={s.sectionTitle}>خيارات العرض</Text>
-                <View style={s.togglesCard}>
-                  {opts.hasStepNote
-                    ? renderToggle(
-                        "إظهار ملاحظة المرحلة",
-                        includeStepNote,
-                        setIncludeStepNote,
-                      )
-                    : null}
-
-                  {opts.openHoldsCount > 0
-                    ? renderToggle(
-                        `إظهار المعلقات المفتوحة (${opts.openHoldsCount})`,
-                        includeHolds,
-                        setIncludeHolds,
-                      )
-                    : null}
-
-                  {stepType === "PATTERN" ? (
-                    <>
-                      {renderToggle(
-                        "الأبعاد (القياس، الطول، العرض، المد)",
-                        includeDimensions,
-                        setIncludeDimensions,
-                      )}
-                      {renderToggle(
-                        "الصور المرفقة",
-                        includePhotos,
-                        setIncludePhotos,
-                      )}
-                      {renderToggle(
-                        "ملفات الباترون (.plt / .zip)",
-                        includeFiles,
-                        setIncludeFiles,
-                      )}
-                      {renderToggle("الملاحظات", includeNotes, setIncludeNotes)}
-                    </>
-                  ) : null}
-
-                  {stepType === "SAMPLE" ? (
-                    <>
-                      {renderToggle(
-                        "الصور المرفقة",
-                        includePhotos,
-                        setIncludePhotos,
-                      )}
-                      {renderToggle(
-                        "ملاحظات الفحص والزبون",
-                        includeNotes,
-                        setIncludeNotes,
-                      )}
-                      {renderToggle(
-                        "تاريخ المحاولة",
-                        includeDates,
-                        setIncludeDates,
-                      )}
-                    </>
-                  ) : null}
-
-                  {stepType === "CLOTH"
-                    ? renderToggle(
-                        "أعمدة الرول والوزن والطول",
-                        includeRollColumns,
-                        setIncludeRollColumns,
-                      )
-                    : null}
-
-                  {stepType === "ACCESSORIES" ? (
-                    <>
-                      {renderToggle(
-                        "إظهار البنود المكتملة",
-                        includeCompleted,
-                        setIncludeCompleted,
-                      )}
-                      {!includeCompleted
-                        ? renderToggle(
-                            "إظهار سطر ملخص المكتمل",
-                            includeDoneSummary,
-                            setIncludeDoneSummary,
-                          )
-                        : null}
-                      {renderToggle("الملاحظات", includeNotes, setIncludeNotes)}
-                    </>
-                  ) : null}
-
-                  {stepType === "CUTTING" ? (
-                    <>
-                      {renderToggle(
-                        "عمود تاريخ آخر قص",
-                        includeDates,
-                        setIncludeDates,
-                      )}
-                      {renderToggle(
-                        "إظهار غير المكتمل فقط",
-                        includeOnlyIncomplete,
-                        setIncludeOnlyIncomplete,
-                      )}
-                    </>
-                  ) : null}
-
-                  {stepType === "WORKSHOP" ? (
-                    <>
-                      {renderToggle(
-                        "جدول ملخص المشاغل",
-                        includeWorkshopSummary,
-                        setIncludeWorkshopSummary,
-                      )}
-                      {renderToggle(
-                        "عمود تاريخ الاستلام",
-                        includeDates,
-                        setIncludeDates,
-                      )}
-                      {renderToggle(
-                        "ملاحظات الدفعات",
-                        includeNotes,
-                        setIncludeNotes,
-                      )}
-                    </>
-                  ) : null}
-
-                  {stepType === "IRONING" || stepType === "ACCESSORY_FITTING"
-                    ? renderToggle(
-                        "إظهار غير المكتمل فقط",
-                        includeOnlyIncomplete,
-                        setIncludeOnlyIncomplete,
-                      )
-                    : null}
-
-                  {stepType === "FINAL_CHECK" ? (
-                    <>
-                      {renderToggle(
-                        "إظهار القطع المرفوضة",
-                        includeRejected,
-                        setIncludeRejected,
-                      )}
-                      {renderToggle(
-                        "إظهار غير المكتمل فقط",
-                        includeOnlyIncomplete,
-                        setIncludeOnlyIncomplete,
-                      )}
-                    </>
-                  ) : null}
-
-                  {stepType === "DELIVERY" ? (
-                    <>
-                      {renderToggle(
-                        "جدول ملخص التسليم",
-                        includeDeliverySummary,
-                        setIncludeDeliverySummary,
-                      )}
-                      {renderToggle(
-                        "سجل التسليمات",
-                        includeDeliveryLogs,
-                        setIncludeDeliveryLogs,
-                      )}
-                      {renderToggle(
-                        "سجل المرتجعات",
-                        includeReturnLogs,
-                        setIncludeReturnLogs,
-                      )}
-                      {renderToggle(
-                        "الملاحظات والأسباب",
-                        includeNotes,
-                        setIncludeNotes,
-                      )}
-                    </>
-                  ) : null}
+              {visibleToggles.length > 0 ? (
+                <View style={s.section}>
+                  <Text style={s.sectionTitle}>خيارات العرض</Text>
+                  <View style={s.togglesCard}>
+                    {visibleToggles.map((item, idx) => (
+                      <View
+                        key={item.key}
+                        style={[
+                          s.toggleRow,
+                          idx < visibleToggles.length - 1 && s.toggleRowBorder,
+                        ]}
+                      >
+                        <Text style={s.toggleLabel}>{item.label}</Text>
+                        <Switch
+                          value={item.value}
+                          onValueChange={item.onChange}
+                          trackColor={{
+                            false: pdfModalPalette.switchTrackOff,
+                            true: pdfModalPalette.switchTrackOn,
+                          }}
+                          thumbColor={
+                            item.value
+                              ? pdfModalPalette.switchThumbOn
+                              : pdfModalPalette.switchThumbOff
+                          }
+                        />
+                      </View>
+                    ))}
+                  </View>
                 </View>
-              </View>
+              ) : null}
 
               {hasEmptyRequiredGroup ? (
                 <Text style={s.warnText}>
@@ -743,170 +806,3 @@ export function StepPdfExportModal({
     </Modal>
   );
 }
-
-const s = StyleSheet.create({
-  backdrop: {
-    flex: 1,
-    backgroundColor: "rgba(15, 23, 42, 0.45)",
-    justifyContent: "center",
-    paddingHorizontal: 16,
-    paddingVertical: 28,
-  },
-  sheet: {
-    maxHeight: "88%",
-    backgroundColor: "#FFFFFF",
-    borderRadius: 14,
-    borderWidth: 1,
-    borderColor: colors.borderStrong,
-    overflow: "hidden",
-    boxShadow: "0px 20px 40px -12px rgba(0, 0, 0, 0.25)",
-  },
-  header: {
-    flexDirection: rtl.row,
-    alignItems: "center",
-    justifyContent: "space-between",
-    gap: 10,
-    paddingHorizontal: 16,
-    paddingVertical: 14,
-    borderBottomWidth: 1,
-    borderBottomColor: colors.border,
-    backgroundColor: "#F7F9FC",
-  },
-  title: {
-    fontFamily: fonts.bold,
-    fontSize: 16,
-    color: colors.textPrimary,
-    writingDirection: "rtl",
-  },
-  subtitle: {
-    fontFamily: fonts.regular,
-    fontSize: 12,
-    color: colors.textMuted,
-    writingDirection: "rtl",
-  },
-  closeBtn: {
-    width: 32,
-    height: 32,
-    borderRadius: 8,
-    backgroundColor: colors.softSurface,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  scroll: {
-    flexGrow: 0,
-  },
-  scrollContent: {
-    padding: 16,
-    gap: 14,
-  },
-  section: {
-    gap: 8,
-  },
-  sectionHead: {
-    flexDirection: rtl.row,
-    alignItems: "center",
-    justifyContent: "space-between",
-  },
-  sectionTitle: {
-    fontFamily: fonts.bold,
-    fontSize: 13.5,
-    color: colors.textPrimary,
-    writingDirection: "rtl",
-  },
-  toggleAllText: {
-    fontFamily: fonts.bold,
-    fontSize: 12,
-    color: colors.primary,
-  },
-  chipWrap: {
-    flexDirection: rtl.row,
-    flexWrap: "wrap",
-    gap: 6,
-  },
-  chip: {
-    paddingHorizontal: 11,
-    paddingVertical: 6,
-    borderRadius: radius.sm,
-    backgroundColor: "#DBEAFE",
-    borderWidth: 1,
-    borderColor: "rgba(52, 125, 181, 0.22)",
-  },
-  chipActive: {
-    backgroundColor: colors.primary,
-    borderColor: colors.primary,
-  },
-  chipText: {
-    fontFamily: fonts.medium,
-    fontSize: 12.5,
-    color: "#334155",
-  },
-  chipTextActive: {
-    color: "#FFFFFF",
-    fontFamily: fonts.bold,
-  },
-  togglesCard: {
-    backgroundColor: "#F7F9FC",
-    borderRadius: radius.md,
-    borderWidth: 1,
-    borderColor: colors.border,
-    paddingHorizontal: 12,
-    paddingVertical: 4,
-  },
-  toggleRow: {
-    flexDirection: rtl.row,
-    alignItems: "center",
-    justifyContent: "space-between",
-    paddingVertical: 6,
-    borderBottomWidth: 1,
-    borderBottomColor: "#E8EFF6",
-  },
-  toggleLabel: {
-    flex: 1,
-    fontFamily: fonts.medium,
-    fontSize: 13,
-    color: colors.textBody,
-    writingDirection: "rtl",
-  },
-  warnText: {
-    fontFamily: fonts.medium,
-    fontSize: 12.5,
-    color: colors.dangerText,
-    textAlign: "center",
-  },
-  footer: {
-    flexDirection: rtl.row,
-    gap: 10,
-    padding: 14,
-    borderTopWidth: 1,
-    borderTopColor: colors.border,
-    backgroundColor: "#FFFFFF",
-  },
-  exportBtn: {
-    flex: 1,
-    height: 44,
-    borderRadius: 8,
-    backgroundColor: colors.primary,
-    flexDirection: rtl.row,
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 6,
-  },
-  exportBtnText: {
-    fontFamily: fonts.bold,
-    fontSize: 14,
-    color: "#FFFFFF",
-  },
-  cancelBtn: {
-    height: 44,
-    paddingHorizontal: 18,
-    borderRadius: 8,
-    backgroundColor: "#F5F6F6",
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  cancelBtnText: {
-    fontFamily: fonts.bold,
-    fontSize: 14,
-    color: "rgba(51, 51, 51, 0.72)",
-  },
-});

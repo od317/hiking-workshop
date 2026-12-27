@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import {
+  ActivityIndicator,
   Alert,
   KeyboardAvoidingView,
   Modal,
@@ -13,17 +14,14 @@ import {
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { OrderDetail, OrderStepType, ProductionBoard } from "@/lib/api";
 import { ApiError, apiFetch } from "@/lib/api-client";
 import { colorDot } from "@/lib/color-dot";
 import { getSendBackTargets } from "@/lib/step-carryover";
 import { STEP_LABELS } from "@/lib/step-labels";
-import { styles as flowStyles } from "@/styles/step-flow-bar.styles";
-import { colors, fonts, rtl, spacing } from "@/styles/theme";
-
-const SEND_BACK_GREEN = "#019939";
+import { sendBackPalette, styles as s } from "@/styles/send-back-modal.styles";
+import { colors } from "@/styles/theme";
 
 function digitsOnly(v: string) {
   let out = "";
@@ -48,7 +46,6 @@ export function SendBackModal({
 }: SendBackModalProps) {
   const orderId = order.id;
   const qc = useQueryClient();
-  const insets = useSafeAreaInsets();
 
   const [selectedLineId, setSelectedLineId] = useState<string | null>(null);
   const [targetStage, setTargetStage] = useState<OrderStepType | null>(null);
@@ -124,57 +121,62 @@ export function SendBackModal({
       visible={visible}
       transparent
       statusBarTranslucent
-      animationType="slide"
+      animationType="fade"
       onRequestClose={() => !sendBack.isPending && onClose()}
     >
       <KeyboardAvoidingView
-        style={flowStyles.modalBackdrop}
+        style={s.backdrop}
         behavior={Platform.OS === "ios" ? "padding" : undefined}
       >
-        <View
-          style={[
-            flowStyles.modalSheet,
-            { paddingBottom: Math.max(insets.bottom, spacing.lg) },
-          ]}
-        >
-          <View style={flowStyles.modalHeader}>
-            <Text style={flowStyles.modalTitle}>إرجاع قطع لمرحلة سابقة</Text>
+        <Pressable
+          style={StyleSheet.absoluteFill}
+          onPress={() => !sendBack.isPending && onClose()}
+        />
+
+        <View style={s.sheet}>
+          {/* Header */}
+          <View style={s.header}>
+            <Text style={s.title} numberOfLines={1}>
+              إرجاع قطع لمرحلة سابقة
+            </Text>
             <Pressable
-              style={flowStyles.modalCloseBtn}
+              style={s.closeBtn}
               disabled={sendBack.isPending}
               onPress={onClose}
             >
-              <Ionicons name="close" size={18} color={colors.textPrimary} />
+              <Ionicons name="close" size={18} color={sendBackPalette.ink} />
             </Pressable>
           </View>
 
           <ScrollView
-            contentContainerStyle={flowStyles.modalScroll}
+            style={s.scroll}
+            contentContainerStyle={s.body}
             keyboardShouldPersistTaps="handled"
+            showsVerticalScrollIndicator={false}
           >
-            <View style={flowStyles.fieldBlock}>
-              <Text style={flowStyles.fieldLabel}>اختر اللون والمقاس</Text>
-              <View style={flowStyles.chipsWrap}>
+            {/* Color & Size */}
+            <View style={s.field}>
+              <Text style={s.label}>اختر اللون والمقاس</Text>
+              <View style={s.chipWrap}>
                 {lines.map((l) => {
                   const active = l.id === selectedLineId;
                   return (
                     <Pressable
                       key={l.id}
-                      style={[flowStyles.chip, active && flowStyles.chipActive]}
+                      style={[s.chip, active && s.chipActive]}
                       onPress={() => setSelectedLineId(l.id)}
                     >
+                      {active ? (
+                        <Ionicons
+                          name="checkmark"
+                          size={14}
+                          color={sendBackPalette.activeText}
+                        />
+                      ) : null}
                       <View
-                        style={[
-                          flowStyles.dot,
-                          { backgroundColor: colorDot(l.color) },
-                        ]}
+                        style={[s.dot, { backgroundColor: colorDot(l.color) }]}
                       />
-                      <Text
-                        style={[
-                          flowStyles.chipText,
-                          active && flowStyles.chipTextActive,
-                        ]}
-                      >
+                      <Text style={[s.chipText, active && s.chipTextActive]}>
                         {l.color} - {l.size}
                       </Text>
                     </Pressable>
@@ -183,23 +185,26 @@ export function SendBackModal({
               </View>
             </View>
 
-            <View style={flowStyles.fieldBlock}>
-              <Text style={flowStyles.fieldLabel}>إرجاع إلى مرحلة</Text>
-              <View style={flowStyles.chipsWrap}>
+            {/* Target Stage */}
+            <View style={s.field}>
+              <Text style={s.label}>إرجاع إلى مرحلة</Text>
+              <View style={s.chipWrap}>
                 {targets.map((t) => {
                   const active = t === targetStage;
                   return (
                     <Pressable
                       key={t}
-                      style={[flowStyles.chip, active && flowStyles.chipActive]}
+                      style={[s.chip, active && s.chipActive]}
                       onPress={() => setTargetStage(t)}
                     >
-                      <Text
-                        style={[
-                          flowStyles.chipText,
-                          active && flowStyles.chipTextActive,
-                        ]}
-                      >
+                      {active ? (
+                        <Ionicons
+                          name="checkmark"
+                          size={14}
+                          color={sendBackPalette.activeText}
+                        />
+                      ) : null}
+                      <Text style={[s.chipText, active && s.chipTextActive]}>
                         {STEP_LABELS[t]}
                       </Text>
                     </Pressable>
@@ -208,12 +213,13 @@ export function SendBackModal({
               </View>
             </View>
 
-            <View style={flowStyles.fieldBlock}>
-              <Text style={flowStyles.fieldLabel}>
+            {/* Quantity */}
+            <View style={s.field}>
+              <Text style={s.label}>
                 عدد القطع {maxQty > 0 ? `(حتى ${maxQty})` : ""}
               </Text>
               <TextInput
-                style={flowStyles.input}
+                style={s.input}
                 placeholder="1"
                 placeholderTextColor={colors.textMuted}
                 value={qty}
@@ -222,50 +228,53 @@ export function SendBackModal({
                 textAlign="center"
               />
               {exceedsQty ? (
-                <Text style={flowStyles.errorHint}>
+                <Text style={s.errorHint}>
                   الحد الأقصى لهذا المقاس هو {maxQty} قطعة
                 </Text>
               ) : null}
             </View>
 
-            <View style={flowStyles.fieldBlock}>
-              <Text style={flowStyles.fieldLabel}>
-                ملاحظة التعديل المطلوب *
-              </Text>
+            {/* Reason */}
+            <View style={s.field}>
+              <Text style={s.label}>ملاحظة التعديل المطلوب *</Text>
               <TextInput
-                style={flowStyles.textarea}
+                style={s.textarea}
                 placeholder="اكتب سبب الإرجاع والتعديل المطلوب..."
                 placeholderTextColor={colors.textMuted}
                 value={reason}
                 onChangeText={setReason}
                 multiline
-                textAlign="right"
               />
             </View>
           </ScrollView>
 
-          <View style={flowStyles.modalFooter}>
+          {/* Footer */}
+          <View style={s.footer}>
             <Pressable
-              style={[flowStyles.submitBtn, !canSubmit && { opacity: 0.5 }]}
+              style={[s.submitBtn, !canSubmit && { opacity: 0.5 }]}
               disabled={!canSubmit}
               onPress={() => sendBack.mutate()}
             >
-              <Ionicons
-                name="return-up-back-outline"
-                size={17}
-                color={colors.onPrimary}
-              />
-              <Text style={flowStyles.submitBtnText}>
-                {sendBack.isPending ? "جاري الإرسال..." : "إرسال للتعديل"}
-              </Text>
+              {sendBack.isPending ? (
+                <ActivityIndicator color="#FFFFFF" size="small" />
+              ) : (
+                <>
+                  <Ionicons
+                    name="return-up-back-outline"
+                    size={17}
+                    color="#FFFFFF"
+                  />
+                  <Text style={s.submitBtnText}>إرسال للتعديل</Text>
+                </>
+              )}
             </Pressable>
 
             <Pressable
-              style={flowStyles.cancelModalBtn}
+              style={s.cancelBtn}
               disabled={sendBack.isPending}
               onPress={onClose}
             >
-              <Text style={flowStyles.cancelModalText}>إلغاء</Text>
+              <Text style={s.cancelBtnText}>إلغاء</Text>
             </Pressable>
           </View>
         </View>
@@ -301,8 +310,8 @@ export function SendBackAction({
 
   return (
     <>
-      <Pressable style={btnStyles.btn} onPress={() => setModalOpen(true)}>
-        <Text style={btnStyles.text}>{label}</Text>
+      <Pressable style={s.inlineTriggerBtn} onPress={() => setModalOpen(true)}>
+        <Text style={s.inlineTriggerText}>{label}</Text>
       </Pressable>
 
       <SendBackModal
@@ -314,21 +323,3 @@ export function SendBackAction({
     </>
   );
 }
-
-const btnStyles = StyleSheet.create({
-  btn: {
-    flexDirection: rtl.row,
-    alignItems: "center",
-    justifyContent: "center",
-    height: 38,
-    paddingHorizontal: 10,
-    borderRadius: 6,
-    backgroundColor: SEND_BACK_GREEN,
-  },
-  text: {
-    fontFamily: fonts.bold,
-    fontSize: 12,
-    lineHeight: 16,
-    color: colors.onPrimary,
-  },
-});

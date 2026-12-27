@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
@@ -15,6 +15,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { OrderStepType, ProductionBoard, Workshop } from "@/lib/api";
 import { ApiError, apiFetch } from "@/lib/api-client";
+import { colorDot } from "@/lib/color-dot";
 import {
   StepBackfillPreviewResponse,
   StepBackfillRequest,
@@ -22,7 +23,8 @@ import {
   previewStepBackfill,
 } from "@/lib/step-backfill";
 import { STEP_LABELS } from "@/lib/step-labels";
-import { colors, fonts, radius, rtl } from "@/styles/theme";
+import { modalPalette, styles as s } from "@/styles/step-backfill-modal.styles";
+import { colors } from "@/styles/theme";
 
 interface StepBackfillModalProps {
   visible: boolean;
@@ -39,6 +41,8 @@ function digitsOnly(v: string) {
   return out;
 }
 
+const norm = (v: string) => v.trim().toLowerCase();
+
 export function StepBackfillModal({
   visible,
   orderId,
@@ -47,10 +51,17 @@ export function StepBackfillModal({
 }: StepBackfillModalProps) {
   const qc = useQueryClient();
 
-  const [mode, setMode] = useState<"EXISTING" | "NEW">("EXISTING");
-  const [selectedLineId, setSelectedLineId] = useState<string>("");
+  // Step 1: Color
+  const [selectedColor, setSelectedColor] = useState<string | null>(null);
+  const [isAddingColor, setIsAddingColor] = useState(false);
   const [newColor, setNewColor] = useState("");
+
+  // Step 2: Size
+  const [selectedSize, setSelectedSize] = useState<string | null>(null);
+  const [isAddingSize, setIsAddingSize] = useState(false);
   const [newSize, setNewSize] = useState("");
+
+  // Step 3: Quantity, workshop & details
   const [quantity, setQuantity] = useState("");
   const [ironingSubStage, setIroningSubStage] = useState<
     "IRONING" | "PACKAGING"
@@ -58,8 +69,16 @@ export function StepBackfillModal({
   const [note, setNote] = useState("");
   const [workshopId, setWorkshopId] = useState<string | null>(null);
   const [workshopRate, setWorkshopRate] = useState("0");
+  const [isAddingWorkshop, setIsAddingWorkshop] = useState(false);
+  const [newWorkshopName, setNewWorkshopName] = useState("");
+
+  // Preview & multi-entry state
   const [previewData, setPreviewData] =
     useState<StepBackfillPreviewResponse | null>(null);
+  const [lastSavedMsg, setLastSavedMsg] = useState<string | null>(null);
+  const [commitMode, setCommitMode] = useState<"CLOSE" | "ANOTHER" | null>(
+    null,
+  );
 
   const { data: board } = useQuery({
     queryKey: ["production", orderId],
@@ -75,36 +94,151 @@ export function StepBackfillModal({
 
   const lines = board?.lines ?? [];
 
+  const existingColors = useMemo(() => {
+    const seen = new Set<string>();
+    const result: string[] = [];
+    for (const l of lines) {
+      const clean = l.color.trim();
+      const key = clean.toLowerCase();
+      if (clean && !seen.has(key)) {
+        seen.add(key);
+        result.push(clean);
+      }
+    }
+    return result;
+  }, [lines]);
+
+  const displayColors = useMemo(() => {
+    if (
+      selectedColor &&
+      !existingColors.some((c) => norm(c) === norm(selectedColor))
+    ) {
+      return [...existingColors, selectedColor];
+    }
+    return existingColors;
+  }, [existingColors, selectedColor]);
+
+  const allOrderSizes = useMemo(() => {
+    const seen = new Set<string>();
+    const result: string[] = [];
+    for (const l of lines) {
+      const clean = l.size.trim();
+      const key = clean.toLowerCase();
+      if (clean && !seen.has(key)) {
+        seen.add(key);
+        result.push(clean);
+      }
+    }
+    return result;
+  }, [lines]);
+
   useEffect(() => {
     if (!visible) return;
     setPreviewData(null);
+    setLastSavedMsg(null);
+    setCommitMode(null);
+    setSelectedColor(null);
+    setIsAddingColor(lines.length === 0);
+    setNewColor("");
+    setSelectedSize(null);
+    setIsAddingSize(lines.length === 0);
+    setNewSize("");
     setQuantity("");
     setNote("");
-    setNewColor("");
-    setNewSize("");
     setWorkshopId(null);
     setWorkshopRate("0");
+    setIsAddingWorkshop(false);
+    setNewWorkshopName("");
     setIroningSubStage("IRONING");
-    if (lines.length > 0) {
-      setMode("EXISTING");
-      setSelectedLineId(lines[0].id);
-    } else {
-      setMode("NEW");
-      setSelectedLineId("");
+  }, [visible, targetStep]);
+
+  useEffect(() => {
+    if (!visible) return;
+    if (
+      lines.length > 0 &&
+      isAddingColor &&
+      !newColor.trim() &&
+      !selectedColor
+    ) {
+      setIsAddingColor(false);
+      setIsAddingSize(false);
     }
-  }, [visible, targetStep, lines.length]);
+  }, [visible, lines.length]);
+
+  const resolvedColor = isAddingColor
+    ? newColor.trim()
+    : (selectedColor ?? "").trim();
+
+  const colorLines = useMemo(() => {
+    if (!resolvedColor) return [];
+    const target = norm(resolvedColor);
+    return lines.filter((l) => norm(l.color) === target);
+  }, [lines, resolvedColor]);
+
+  const suggestedSizes = useMemo(() => {
+    if (!resolvedColor) return [];
+    const existingForColor = new Set(colorLines.map((l) => norm(l.size)));
+    return allOrderSizes.filter((sz) => !existingForColor.has(norm(sz)));
+  }, [resolvedColor, colorLines, allOrderSizes]);
+
+  const resolvedSize = isAddingSize
+    ? newSize.trim()
+    : (selectedSize ?? "").trim();
+
+  const matchedExistingLine = useMemo(() => {
+    if (!resolvedColor || !resolvedSize) return null;
+    const c = norm(resolvedColor);
+    const sz = norm(resolvedSize);
+    return (
+      lines.find((l) => norm(l.color) === c && norm(l.size) === sz) ?? null
+    );
+  }, [lines, resolvedColor, resolvedSize]);
+
+  const hasColor = resolvedColor.length > 0;
+  const hasSize = hasColor && resolvedSize.length > 0;
+
+  const handleSelectColor = (color: string) => {
+    setLastSavedMsg(null);
+    setSelectedColor(color);
+    setIsAddingColor(false);
+    setNewColor("");
+    setSelectedSize(null);
+    setIsAddingSize(false);
+    setNewSize("");
+  };
+
+  const handleStartNewColor = () => {
+    setLastSavedMsg(null);
+    setSelectedColor(null);
+    setIsAddingColor(true);
+    setSelectedSize(null);
+    setIsAddingSize(allOrderSizes.length === 0);
+    setNewSize("");
+  };
+
+  const handleSelectSize = (size: string) => {
+    setLastSavedMsg(null);
+    setSelectedSize(size);
+    setIsAddingSize(false);
+    setNewSize("");
+  };
+
+  const handleStartNewSize = () => {
+    setLastSavedMsg(null);
+    setSelectedSize(null);
+    setIsAddingSize(true);
+  };
 
   const buildPayload = (): StepBackfillRequest | null => {
     if (!targetStep) return null;
     const qtyNum = Number(quantity) || 0;
-    if (qtyNum < 1) return null;
+    if (qtyNum < 1 || !resolvedColor || !resolvedSize) return null;
 
-    if (mode === "EXISTING") {
-      if (!selectedLineId) return null;
+    if (matchedExistingLine) {
       return {
         targetStep,
         ironingSubStage: targetStep === "IRONING" ? ironingSubStage : undefined,
-        orderLineId: selectedLineId,
+        orderLineId: matchedExistingLine.id,
         quantity: qtyNum,
         workshopId: workshopId ?? undefined,
         workshopRatePerPieceMinor: Number(workshopRate) || 0,
@@ -112,18 +246,37 @@ export function StepBackfillModal({
       };
     }
 
-    if (!newColor.trim() || !newSize.trim()) return null;
     return {
       targetStep,
       ironingSubStage: targetStep === "IRONING" ? ironingSubStage : undefined,
-      color: newColor.trim(),
-      size: newSize.trim(),
+      color: resolvedColor,
+      size: resolvedSize,
       quantity: qtyNum,
       workshopId: workshopId ?? undefined,
       workshopRatePerPieceMinor: Number(workshopRate) || 0,
       note: note.trim() || undefined,
     };
   };
+
+  const createWorkshop = useMutation({
+    mutationFn: (name: string) =>
+      apiFetch<Workshop>("/workshops", {
+        method: "POST",
+        body: { name },
+      }),
+    onSuccess: (created) => {
+      qc.invalidateQueries({ queryKey: ["workshops"] });
+      setWorkshopId(created.id);
+      setNewWorkshopName("");
+      setIsAddingWorkshop(false);
+    },
+    onError: (err) => {
+      Alert.alert(
+        "تعذر إضافة المشغل",
+        err instanceof ApiError ? err.message : "حدث خطأ",
+      );
+    },
+  });
 
   const previewMutation = useMutation({
     mutationFn: () => {
@@ -147,12 +300,13 @@ export function StepBackfillModal({
   });
 
   const commitMutation = useMutation({
-    mutationFn: () => {
+    mutationFn: (vars: { keepOpen: boolean }) => {
       const payload = buildPayload();
       if (!payload) throw new Error("يرجى إكمال الحقول المطلوبة");
+      setCommitMode(vars.keepOpen ? "ANOTHER" : "CLOSE");
       return commitStepBackfill(orderId, payload);
     },
-    onSuccess: () => {
+    onSuccess: (_data, vars) => {
       qc.invalidateQueries({ queryKey: ["order", orderId] });
       qc.invalidateQueries({ queryKey: ["production", orderId] });
       qc.invalidateQueries({ queryKey: ["workshop-summary", orderId] });
@@ -160,7 +314,27 @@ export function StepBackfillModal({
       qc.invalidateQueries({ queryKey: ["fulfillment", orderId] });
       qc.invalidateQueries({ queryKey: ["orders"] });
       qc.invalidateQueries({ queryKey: ["reports"] });
-      onClose();
+
+      if (vars.keepOpen) {
+        const savedColor = previewData?.line.color ?? resolvedColor;
+        const savedSize = previewData?.line.size ?? resolvedSize;
+        const savedQty = previewData?.quantity ?? (Number(quantity) || 0);
+
+        setLastSavedMsg(
+          `تم حفظ ${savedColor} — مقاس ${savedSize} (${savedQty} قطعة)`,
+        );
+        setPreviewData(null);
+        setSelectedColor(savedColor);
+        setIsAddingColor(false);
+        setNewColor("");
+        setSelectedSize(null);
+        setIsAddingSize(false);
+        setNewSize("");
+        setQuantity("");
+        setNote("");
+      } else {
+        onClose();
+      }
     },
     onError: (err) => {
       Alert.alert(
@@ -168,10 +342,127 @@ export function StepBackfillModal({
         err instanceof ApiError ? err.message : "حدث خطأ أثناء الحفظ",
       );
     },
+    onSettled: () => {
+      setCommitMode(null);
+    },
   });
 
   const canPreview = Boolean(buildPayload()) && !previewMutation.isPending;
-  const busy = previewMutation.isPending || commitMutation.isPending;
+  const busy =
+    previewMutation.isPending ||
+    commitMutation.isPending ||
+    createWorkshop.isPending;
+
+  const renderWorkshopPicker = (labelText: string, noneLabel: string) => (
+    <View style={s.field}>
+      <Text style={s.label}>{labelText}</Text>
+      <View style={s.chipWrap}>
+        <Pressable
+          style={[
+            s.chip,
+            workshopId === null && !isAddingWorkshop && s.chipActive,
+          ]}
+          onPress={() => {
+            setWorkshopId(null);
+            setWorkshopRate("0");
+            setIsAddingWorkshop(false);
+          }}
+        >
+          {workshopId === null && !isAddingWorkshop ? (
+            <Ionicons
+              name="checkmark"
+              size={14}
+              color={modalPalette.activeText}
+            />
+          ) : null}
+          <Text
+            style={[
+              s.chipText,
+              workshopId === null && !isAddingWorkshop && s.chipTextActive,
+            ]}
+          >
+            {noneLabel}
+          </Text>
+        </Pressable>
+
+        {workshops.map((w) => {
+          const active = workshopId === w.id && !isAddingWorkshop;
+          return (
+            <Pressable
+              key={w.id}
+              style={[s.chip, active && s.chipActive]}
+              onPress={() => {
+                setWorkshopId(w.id);
+                setIsAddingWorkshop(false);
+              }}
+            >
+              {active ? (
+                <Ionicons
+                  name="checkmark"
+                  size={14}
+                  color={modalPalette.activeText}
+                />
+              ) : null}
+              <Text style={[s.chipText, active && s.chipTextActive]}>
+                {w.name}
+              </Text>
+            </Pressable>
+          );
+        })}
+
+        <Pressable
+          style={[s.chip, s.addChip, isAddingWorkshop && s.addChipActive]}
+          onPress={() => setIsAddingWorkshop((prev) => !prev)}
+        >
+          <Ionicons name="add" size={14} color={modalPalette.activeText} />
+          <Text style={[s.chipText, s.addChipText]}>مشغل جديد</Text>
+        </Pressable>
+      </View>
+
+      {isAddingWorkshop ? (
+        <View style={s.inlineAddRow}>
+          <TextInput
+            style={[s.input, { flex: 1 }]}
+            placeholder="اسم المشغل الجديد..."
+            placeholderTextColor={colors.textMuted}
+            value={newWorkshopName}
+            onChangeText={setNewWorkshopName}
+          />
+          <Pressable
+            style={[
+              s.inlineAddBtn,
+              (!newWorkshopName.trim() || createWorkshop.isPending) && {
+                opacity: 0.5,
+              },
+            ]}
+            disabled={!newWorkshopName.trim() || createWorkshop.isPending}
+            onPress={() => {
+              const clean = newWorkshopName.trim();
+              if (!clean) return;
+              createWorkshop.mutate(clean);
+            }}
+          >
+            <Text style={s.inlineAddBtnText}>
+              {createWorkshop.isPending ? "..." : "إضافة"}
+            </Text>
+          </Pressable>
+        </View>
+      ) : null}
+
+      {workshopId ? (
+        <View style={s.field}>
+          <Text style={s.label}>أجر القطعة (ل.س)</Text>
+          <TextInput
+            style={[s.input, s.inputCentered]}
+            value={workshopRate}
+            onChangeText={(v) => setWorkshopRate(digitsOnly(v))}
+            keyboardType="number-pad"
+            textAlign="center"
+          />
+        </View>
+      ) : null}
+    </View>
+  );
 
   return (
     <Modal
@@ -188,169 +479,313 @@ export function StepBackfillModal({
         />
 
         <View style={s.sheet}>
+          {/* Header */}
           <View style={s.header}>
-            <View style={{ flex: 1 }}>
-              <Text style={s.title}>
+            <View style={s.headerTitleWrap}>
+              <Text style={s.title} numberOfLines={1}>
                 إكمال تلقائي — {targetStep ? STEP_LABELS[targetStep] : ""}
               </Text>
-              <Text style={s.subtitle}>
-                {previewData
-                  ? "راجع التعديلات التي ستُطبّق قبل التأكيد"
-                  : "سجّل القطع هنا وسيُكمل النظام النقص في المراحل السابقة"}
-              </Text>
+              {previewData ? (
+                <Text style={s.subtitle}>
+                  راجع التعديلات التي ستُطبّق قبل التأكيد
+                </Text>
+              ) : null}
             </View>
+
             <Pressable style={s.closeBtn} disabled={busy} onPress={onClose}>
-              <Ionicons name="close" size={20} color={colors.textPrimary} />
+              <Ionicons name="close" size={18} color={modalPalette.ink} />
             </Pressable>
           </View>
 
           <ScrollView
-            style={{ maxHeight: 480 }}
+            style={s.scroll}
             contentContainerStyle={s.body}
             keyboardShouldPersistTaps="handled"
+            showsVerticalScrollIndicator={false}
           >
             {!previewData ? (
               <>
-                {/* Existing vs New Color/Size */}
-                <View style={s.modeRow}>
-                  <Pressable
-                    style={[s.modeBtn, mode === "EXISTING" && s.modeBtnActive]}
-                    onPress={() => setMode("EXISTING")}
-                    disabled={lines.length === 0}
-                  >
-                    <Text
+                {lastSavedMsg ? (
+                  <View style={s.savedBanner}>
+                    <Ionicons
+                      name="checkmark-circle"
+                      size={16}
+                      color={colors.ok}
+                    />
+                    <Text style={s.savedBannerText}>{lastSavedMsg}</Text>
+                  </View>
+                ) : null}
+
+                {/* STEP 1: COLOR */}
+                <View style={s.field}>
+                  <Text style={s.label}>اختر اللون</Text>
+
+                  <View style={s.chipWrap}>
+                    {displayColors.map((color) => {
+                      const active = !isAddingColor && selectedColor === color;
+                      return (
+                        <Pressable
+                          key={color}
+                          style={[s.chip, active && s.chipActive]}
+                          onPress={() => handleSelectColor(color)}
+                        >
+                          {active ? (
+                            <Ionicons
+                              name="checkmark"
+                              size={14}
+                              color={modalPalette.activeText}
+                            />
+                          ) : null}
+                          <View
+                            style={[
+                              s.dot,
+                              { backgroundColor: colorDot(color) },
+                            ]}
+                          />
+                          <Text
+                            style={[s.chipText, active && s.chipTextActive]}
+                          >
+                            {color}
+                          </Text>
+                        </Pressable>
+                      );
+                    })}
+
+                    <Pressable
                       style={[
-                        s.modeText,
-                        mode === "EXISTING" && s.modeTextActive,
+                        s.chip,
+                        s.addChip,
+                        isAddingColor && s.addChipActive,
                       ]}
+                      onPress={handleStartNewColor}
                     >
-                      لون ومقاس موجود
-                    </Text>
-                  </Pressable>
-                  <Pressable
-                    style={[s.modeBtn, mode === "NEW" && s.modeBtnActive]}
-                    onPress={() => setMode("NEW")}
-                  >
-                    <Text
-                      style={[s.modeText, mode === "NEW" && s.modeTextActive]}
-                    >
-                      لون / مقاس جديد
-                    </Text>
-                  </Pressable>
+                      <Ionicons
+                        name="add"
+                        size={14}
+                        color={modalPalette.activeText}
+                      />
+                      <Text style={[s.chipText, s.addChipText]}>لون جديد</Text>
+                    </Pressable>
+                  </View>
+
+                  {isAddingColor ? (
+                    <TextInput
+                      style={s.input}
+                      placeholder="اكتب اسم اللون (مثال: كحلي)"
+                      placeholderTextColor={colors.textMuted}
+                      value={newColor}
+                      onChangeText={(txt) => {
+                        setNewColor(txt);
+                        if (!txt.trim()) {
+                          setSelectedSize(null);
+                          setNewSize("");
+                        }
+                      }}
+                    />
+                  ) : null}
                 </View>
 
-                {mode === "EXISTING" ? (
+                {/* STEP 2: SIZE */}
+                {hasColor ? (
                   <View style={s.field}>
-                    <Text style={s.label}>اختر اللون والمقاس:</Text>
+                    <Text style={s.label}>اختر المقاس ({resolvedColor})</Text>
+
                     <View style={s.chipWrap}>
-                      {lines.map((l) => {
-                        const active = selectedLineId === l.id;
+                      {colorLines.map((l) => {
+                        const active =
+                          !isAddingSize &&
+                          selectedSize !== null &&
+                          norm(selectedSize) === norm(l.size);
+                        const countHint =
+                          targetStep === "CUTTING"
+                            ? `${l.cutQty}/${l.orderedQty}`
+                            : `${l.orderedQty}`;
                         return (
                           <Pressable
                             key={l.id}
                             style={[s.chip, active && s.chipActive]}
-                            onPress={() => setSelectedLineId(l.id)}
+                            onPress={() => handleSelectSize(l.size)}
                           >
+                            {active ? (
+                              <Ionicons
+                                name="checkmark"
+                                size={14}
+                                color={modalPalette.activeText}
+                              />
+                            ) : null}
                             <Text
                               style={[s.chipText, active && s.chipTextActive]}
                             >
-                              {l.color} - {l.size}
+                              {l.size} ({countHint})
                             </Text>
                           </Pressable>
                         );
                       })}
-                    </View>
-                  </View>
-                ) : (
-                  <View style={s.twoCol}>
-                    <View style={[s.field, { flex: 1 }]}>
-                      <Text style={s.label}>اللون</Text>
-                      <TextInput
-                        style={s.input}
-                        placeholder="مثال: كحلي"
-                        placeholderTextColor={colors.textMuted}
-                        value={newColor}
-                        onChangeText={setNewColor}
-                        textAlign="right"
-                      />
-                    </View>
-                    <View style={[s.field, { flex: 1 }]}>
-                      <Text style={s.label}>المقاس</Text>
-                      <TextInput
-                        style={s.input}
-                        placeholder="مثال: L"
-                        placeholderTextColor={colors.textMuted}
-                        value={newSize}
-                        onChangeText={setNewSize}
-                        textAlign="center"
-                      />
-                    </View>
-                  </View>
-                )}
 
-                {/* Ironing sub-stage */}
-                {targetStep === "IRONING" ? (
-                  <View style={s.field}>
-                    <Text style={s.label}>المرحلة الفرعية:</Text>
-                    <View style={s.modeRow}>
-                      {(
-                        [
-                          { key: "IRONING", label: "الكوي" },
-                          { key: "PACKAGING", label: "الامبلاج (يشمل الكوي)" },
-                        ] as const
-                      ).map((opt) => (
-                        <Pressable
-                          key={opt.key}
-                          style={[
-                            s.modeBtn,
-                            ironingSubStage === opt.key && s.modeBtnActive,
-                          ]}
-                          onPress={() => setIroningSubStage(opt.key)}
-                        >
-                          <Text
-                            style={[
-                              s.modeText,
-                              ironingSubStage === opt.key && s.modeTextActive,
-                            ]}
-                          >
-                            {opt.label}
-                          </Text>
-                        </Pressable>
-                      ))}
+                      {colorLines.length === 0 &&
+                        suggestedSizes.map((sz) => {
+                          const active =
+                            !isAddingSize &&
+                            selectedSize !== null &&
+                            norm(selectedSize) === norm(sz);
+                          return (
+                            <Pressable
+                              key={`suggest-${sz}`}
+                              style={[s.chip, active && s.chipActive]}
+                              onPress={() => handleSelectSize(sz)}
+                            >
+                              {active ? (
+                                <Ionicons
+                                  name="checkmark"
+                                  size={14}
+                                  color={modalPalette.activeText}
+                                />
+                              ) : null}
+                              <Text
+                                style={[s.chipText, active && s.chipTextActive]}
+                              >
+                                {sz}
+                              </Text>
+                            </Pressable>
+                          );
+                        })}
+
+                      <Pressable
+                        style={[
+                          s.chip,
+                          s.addChip,
+                          isAddingSize && s.addChipActive,
+                        ]}
+                        onPress={handleStartNewSize}
+                      >
+                        <Ionicons
+                          name="add"
+                          size={14}
+                          color={modalPalette.activeText}
+                        />
+                        <Text style={[s.chipText, s.addChipText]}>
+                          مقاس جديد
+                        </Text>
+                      </Pressable>
                     </View>
+
+                    {isAddingSize ? (
+                      <>
+                        <TextInput
+                          style={[s.input, s.inputCentered]}
+                          placeholder="اكتب المقاس (مثال: L أو 42)"
+                          placeholderTextColor={colors.textMuted}
+                          value={newSize}
+                          onChangeText={setNewSize}
+                          textAlign="center"
+                        />
+
+                        {colorLines.length > 0 && suggestedSizes.length > 0 ? (
+                          <View style={s.suggestWrap}>
+                            <Text style={s.suggestLabel}>
+                              مقاسات أخرى بالطلب:
+                            </Text>
+                            <View style={s.chipWrap}>
+                              {suggestedSizes.map((sz) => (
+                                <Pressable
+                                  key={`extra-${sz}`}
+                                  style={s.suggestChip}
+                                  onPress={() => handleSelectSize(sz)}
+                                >
+                                  <Text style={s.suggestChipText}>{sz}</Text>
+                                </Pressable>
+                              ))}
+                            </View>
+                          </View>
+                        ) : null}
+                      </>
+                    ) : null}
                   </View>
                 ) : null}
 
-                {/* Quantity */}
-                <View style={s.field}>
-                  <Text style={s.label}>العدد المراد تسجيله</Text>
-                  <TextInput
-                    style={[s.input, { textAlign: "center" }]}
-                    placeholder="مثال: 10"
-                    placeholderTextColor={colors.textMuted}
-                    value={quantity}
-                    onChangeText={(v) => setQuantity(digitsOnly(v))}
-                    keyboardType="number-pad"
-                    textAlign="center"
-                  />
-                </View>
+                {/* STEP 3: QUANTITY, WORKSHOP & NOTE */}
+                {hasSize ? (
+                  <>
+                    {targetStep === "IRONING" ? (
+                      <View style={s.field}>
+                        <Text style={s.label}>المرحلة الفرعية</Text>
+                        <View style={s.modeRow}>
+                          {(
+                            [
+                              { key: "IRONING", label: "الكوي" },
+                              {
+                                key: "PACKAGING",
+                                label: "الامبلاج (يشمل الكوي)",
+                              },
+                            ] as const
+                          ).map((opt) => {
+                            const active = ironingSubStage === opt.key;
+                            return (
+                              <Pressable
+                                key={opt.key}
+                                style={[s.modeBtn, active && s.modeBtnActive]}
+                                onPress={() => setIroningSubStage(opt.key)}
+                              >
+                                {active ? (
+                                  <Ionicons
+                                    name="checkmark"
+                                    size={14}
+                                    color={modalPalette.activeText}
+                                  />
+                                ) : null}
+                                <Text
+                                  style={[
+                                    s.modeText,
+                                    active && s.modeTextActive,
+                                  ]}
+                                >
+                                  {opt.label}
+                                </Text>
+                              </Pressable>
+                            );
+                          })}
+                        </View>
+                      </View>
+                    ) : null}
 
-                {/* Note */}
-                <View style={s.field}>
-                  <Text style={s.label}>ملاحظة (اختياري)</Text>
-                  <TextInput
-                    style={s.input}
-                    placeholder="سبب الإدخال المباشر..."
-                    placeholderTextColor={colors.textMuted}
-                    value={note}
-                    onChangeText={setNote}
-                    textAlign="right"
-                  />
-                </View>
+                    <View style={s.field}>
+                      <Text style={s.label}>
+                        العدد المطلوب ({resolvedColor} - {resolvedSize}
+                        {!matchedExistingLine ? " · جديد" : ""})
+                      </Text>
+                      <TextInput
+                        style={[s.input, s.inputCentered]}
+                        placeholder="0"
+                        placeholderTextColor={colors.textMuted}
+                        value={quantity}
+                        onChangeText={(v) => setQuantity(digitsOnly(v))}
+                        keyboardType="number-pad"
+                        textAlign="center"
+                      />
+                    </View>
+
+                    {targetStep === "WORKSHOP"
+                      ? renderWorkshopPicker(
+                          "اختر المشغل المسؤول (اختياري)",
+                          "بدون مشغل (متوفر للإرسال)",
+                        )
+                      : null}
+
+                    <View style={s.field}>
+                      <Text style={s.label}>ملاحظة (اختياري)</Text>
+                      <TextInput
+                        style={s.input}
+                        placeholder="سبب الإدخال المباشر..."
+                        placeholderTextColor={colors.textMuted}
+                        value={note}
+                        onChangeText={setNote}
+                      />
+                    </View>
+                  </>
+                ) : null}
               </>
             ) : (
               <>
-                {/* Preview Summary */}
                 <View style={s.summaryBanner}>
                   <Text style={s.summaryBannerTitle}>
                     {previewData.line.color} — مقاس {previewData.line.size} (
@@ -359,7 +794,7 @@ export function StepBackfillModal({
                 </View>
 
                 <View style={s.field}>
-                  <Text style={s.label}>العمليات التي ستُنفّذ تلقائياً:</Text>
+                  <Text style={s.label}>العمليات التي ستُنفّذ تلقائياً</Text>
                   {previewData.stepsToUpdate.map((st, idx) => {
                     const isSendOnly = st.mode === "SEND_ONLY";
                     const isReadyOnly = st.mode === "READY_ONLY";
@@ -408,113 +843,122 @@ export function StepBackfillModal({
                   })}
                 </View>
 
-                {/* Optional Workshop selector when WORKSHOP backfill creates a new batch */}
-                {previewData.needsWorkshopSelection ? (
-                  <View style={s.field}>
-                    <Text style={s.label}>
-                      {previewData.targetStep === "WORKSHOP"
-                        ? "اختر المشغل المسؤول (ستُسجَّل الدفعة كـ مرسل فقط بدون استلام):"
-                        : "المشغل لمرحلة الخياطة السابقة (اختياري — الافتراضي: غير محدد بأجر 0):"}
-                    </Text>
-                    <View style={s.chipWrap}>
-                      <Pressable
-                        style={[s.chip, workshopId === null && s.chipActive]}
-                        onPress={() => {
-                          setWorkshopId(null);
-                          setWorkshopRate("0");
-                        }}
-                      >
-                        <Text
-                          style={[
-                            s.chipText,
-                            workshopId === null && s.chipTextActive,
-                          ]}
-                        >
-                          {previewData.targetStep === "WORKSHOP"
-                            ? "بدون مشغل (متوفر للإرسال)"
-                            : "إدخال مباشر (أجر 0)"}
-                        </Text>
-                      </Pressable>
-                      {workshops.map((w) => {
-                        const active = workshopId === w.id;
-                        return (
-                          <Pressable
-                            key={w.id}
-                            style={[s.chip, active && s.chipActive]}
-                            onPress={() => setWorkshopId(w.id)}
-                          >
-                            <Text
-                              style={[s.chipText, active && s.chipTextActive]}
-                            >
-                              {w.name}
-                            </Text>
-                          </Pressable>
-                        );
-                      })}
-                    </View>
+                {previewData.needsWorkshopSelection
+                  ? renderWorkshopPicker(
+                      previewData.targetStep === "WORKSHOP"
+                        ? "اختر المشغل المسؤول"
+                        : "المشغل لمرحلة الخياطة السابقة (اختياري)",
+                      previewData.targetStep === "WORKSHOP"
+                        ? "بدون مشغل (متوفر للإرسال)"
+                        : "إدخال مباشر (أجر 0)",
+                    )
+                  : null}
 
-                    {workshopId ? (
-                      <View style={s.field}>
-                        <Text style={s.label}>أجر القطعة (ل.س)</Text>
-                        <TextInput
-                          style={[s.input, { textAlign: "center" }]}
-                          value={workshopRate}
-                          onChangeText={(v) => setWorkshopRate(digitsOnly(v))}
-                          keyboardType="number-pad"
-                          textAlign="center"
-                        />
-                      </View>
-                    ) : null}
+                {previewData.warnings.length > 0 ? (
+                  <View style={s.warnBox}>
+                    {previewData.warnings.map((w, i) => (
+                      <Text key={i} style={s.warnText}>
+                        • {w}
+                      </Text>
+                    ))}
                   </View>
                 ) : null}
-
-                {/* Warnings */}
-                <View style={s.warnBox}>
-                  {previewData.warnings.map((w, i) => (
-                    <Text key={i} style={s.warnText}>
-                      • {w}
-                    </Text>
-                  ))}
-                </View>
               </>
             )}
           </ScrollView>
 
-          <View style={s.footer}>
+          {/* Footer */}
+          <View style={s.footerCol}>
             {!previewData ? (
-              <Pressable
-                style={[s.primaryBtn, !canPreview && { opacity: 0.5 }]}
-                disabled={!canPreview}
-                onPress={() => previewMutation.mutate()}
-              >
-                {previewMutation.isPending ? (
-                  <ActivityIndicator color="#FFFFFF" size="small" />
-                ) : (
-                  <Text style={s.primaryBtnText}>معاينة الإكمال التلقائي</Text>
-                )}
-              </Pressable>
+              <View style={s.footerRow}>
+                <Pressable
+                  style={[s.primaryBtn, !canPreview && { opacity: 0.5 }]}
+                  disabled={!canPreview}
+                  onPress={() => previewMutation.mutate()}
+                >
+                  {previewMutation.isPending ? (
+                    <ActivityIndicator color="#FFFFFF" size="small" />
+                  ) : (
+                    <>
+                      <Ionicons
+                        name="checkmark-done-outline"
+                        size={17}
+                        color="#FFFFFF"
+                      />
+                      <Text style={s.primaryBtnText}>
+                        معاينة الإكمال التلقائي
+                      </Text>
+                    </>
+                  )}
+                </Pressable>
+
+                <Pressable
+                  style={s.secondaryBtn}
+                  disabled={busy}
+                  onPress={onClose}
+                >
+                  <Text style={s.secondaryBtnText}>إلغاء</Text>
+                </Pressable>
+              </View>
             ) : (
               <>
+                <View style={s.footerRow}>
+                  <Pressable
+                    style={[
+                      s.primaryBtn,
+                      commitMutation.isPending && { opacity: 0.5 },
+                    ]}
+                    disabled={commitMutation.isPending}
+                    onPress={() => commitMutation.mutate({ keepOpen: false })}
+                  >
+                    {commitMutation.isPending && commitMode === "CLOSE" ? (
+                      <ActivityIndicator color="#FFFFFF" size="small" />
+                    ) : (
+                      <>
+                        <Ionicons
+                          name="checkmark-outline"
+                          size={18}
+                          color="#FFFFFF"
+                        />
+                        <Text style={s.primaryBtnText}>تأكيد وحفظ الكل</Text>
+                      </>
+                    )}
+                  </Pressable>
+
+                  <Pressable
+                    style={s.secondaryBtn}
+                    disabled={commitMutation.isPending}
+                    onPress={() => setPreviewData(null)}
+                  >
+                    <Text style={s.secondaryBtnText}>تعديل</Text>
+                  </Pressable>
+                </View>
+
                 <Pressable
                   style={[
-                    s.primaryBtn,
+                    s.saveAnotherBtn,
                     commitMutation.isPending && { opacity: 0.5 },
                   ]}
                   disabled={commitMutation.isPending}
-                  onPress={() => commitMutation.mutate()}
+                  onPress={() => commitMutation.mutate({ keepOpen: true })}
                 >
-                  {commitMutation.isPending ? (
-                    <ActivityIndicator color="#FFFFFF" size="small" />
+                  {commitMutation.isPending && commitMode === "ANOTHER" ? (
+                    <ActivityIndicator
+                      color={modalPalette.activeText}
+                      size="small"
+                    />
                   ) : (
-                    <Text style={s.primaryBtnText}>تأكيد وحفظ الكل</Text>
+                    <>
+                      <Ionicons
+                        name="add-circle-outline"
+                        size={17}
+                        color={modalPalette.activeText}
+                      />
+                      <Text style={s.saveAnotherBtnText}>
+                        حفظ وإضافة مقاس آخر لنفس اللون
+                      </Text>
+                    </>
                   )}
-                </Pressable>
-                <Pressable
-                  style={s.secondaryBtn}
-                  disabled={commitMutation.isPending}
-                  onPress={() => setPreviewData(null)}
-                >
-                  <Text style={s.secondaryBtnText}>تعديل</Text>
                 </Pressable>
               </>
             )}
@@ -524,220 +968,3 @@ export function StepBackfillModal({
     </Modal>
   );
 }
-
-const s = StyleSheet.create({
-  backdrop: {
-    flex: 1,
-    backgroundColor: "rgba(15, 23, 42, 0.45)",
-    justifyContent: "center",
-    paddingHorizontal: 16,
-  },
-  sheet: {
-    backgroundColor: "#FFFFFF",
-    borderRadius: 14,
-    borderWidth: 1,
-    borderColor: colors.borderStrong,
-    overflow: "hidden",
-    boxShadow: "0px 20px 40px -12px rgba(0, 0, 0, 0.25)",
-  },
-  header: {
-    flexDirection: rtl.row,
-    alignItems: "center",
-    justifyContent: "space-between",
-    gap: 8,
-    paddingHorizontal: 16,
-    paddingVertical: 14,
-    backgroundColor: "#F7F9FC",
-    borderBottomWidth: 1,
-    borderBottomColor: colors.border,
-  },
-  title: {
-    fontFamily: fonts.bold,
-    fontSize: 15.5,
-    color: colors.textPrimary,
-    writingDirection: "rtl",
-  },
-  subtitle: {
-    fontFamily: fonts.regular,
-    fontSize: 12,
-    color: colors.textMuted,
-    writingDirection: "rtl",
-  },
-  closeBtn: {
-    width: 32,
-    height: 32,
-    borderRadius: 8,
-    backgroundColor: colors.softSurface,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  body: {
-    padding: 16,
-    gap: 12,
-  },
-  modeRow: {
-    flexDirection: rtl.row,
-    gap: 8,
-  },
-  modeBtn: {
-    flex: 1,
-    paddingVertical: 8,
-    borderRadius: radius.sm,
-    backgroundColor: "#DBEAFE",
-    borderWidth: 1,
-    borderColor: colors.borderStrong,
-    alignItems: "center",
-  },
-  modeBtnActive: {
-    backgroundColor: colors.primary,
-    borderColor: colors.primary,
-  },
-  modeText: {
-    fontFamily: fonts.bold,
-    fontSize: 12.5,
-    color: "#334155",
-  },
-  modeTextActive: {
-    color: "#FFFFFF",
-  },
-  field: {
-    gap: 6,
-  },
-  twoCol: {
-    flexDirection: rtl.row,
-    gap: 8,
-  },
-  label: {
-    fontFamily: fonts.bold,
-    fontSize: 12.5,
-    color: colors.textSecondary,
-    writingDirection: "rtl",
-  },
-  input: {
-    height: 42,
-    borderRadius: radius.sm,
-    backgroundColor: colors.softSurface,
-    borderWidth: 1,
-    borderColor: colors.borderStrong,
-    paddingHorizontal: 12,
-    fontFamily: fonts.medium,
-    fontSize: 14,
-    color: colors.textPrimary,
-  },
-  chipWrap: {
-    flexDirection: rtl.row,
-    flexWrap: "wrap",
-    gap: 6,
-  },
-  chip: {
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-    borderRadius: radius.sm,
-    backgroundColor: "#DBEAFE",
-    borderWidth: 1,
-    borderColor: colors.borderStrong,
-  },
-  chipActive: {
-    backgroundColor: colors.primary,
-    borderColor: colors.primary,
-  },
-  chipText: {
-    fontFamily: fonts.medium,
-    fontSize: 12.5,
-    color: "#334155",
-  },
-  chipTextActive: {
-    color: "#FFFFFF",
-    fontFamily: fonts.bold,
-  },
-  summaryBanner: {
-    backgroundColor: "#DBEAFE",
-    borderRadius: radius.sm,
-    padding: 10,
-    alignItems: "center",
-  },
-  summaryBannerTitle: {
-    fontFamily: fonts.bold,
-    fontSize: 14,
-    color: colors.primary,
-  },
-  previewRow: {
-    flexDirection: rtl.row,
-    alignItems: "center",
-    justifyContent: "space-between",
-    gap: 8,
-    padding: 9,
-    borderRadius: radius.sm,
-    backgroundColor: "#F7F9FC",
-    borderWidth: 1,
-    borderColor: colors.border,
-  },
-  previewRowTarget: {
-    backgroundColor: "rgba(15, 157, 88, 0.08)",
-    borderColor: "rgba(15, 157, 88, 0.30)",
-  },
-  previewStepName: {
-    fontFamily: fonts.bold,
-    fontSize: 13,
-    color: colors.textPrimary,
-    writingDirection: "rtl",
-  },
-  previewSub: {
-    fontFamily: fonts.regular,
-    fontSize: 11.5,
-    color: colors.textMuted,
-    writingDirection: "rtl",
-  },
-  previewDelta: {
-    fontFamily: fonts.bold,
-    fontSize: 12.5,
-    color: colors.primary,
-  },
-  warnBox: {
-    backgroundColor: colors.warning.bg,
-    borderWidth: 1,
-    borderColor: colors.warning.border,
-    borderRadius: radius.sm,
-    padding: 10,
-    gap: 4,
-  },
-  warnText: {
-    fontFamily: fonts.medium,
-    fontSize: 12,
-    color: colors.warning.title,
-    writingDirection: "rtl",
-  },
-  footer: {
-    flexDirection: rtl.row,
-    gap: 8,
-    padding: 14,
-    borderTopWidth: 1,
-    borderTopColor: colors.border,
-  },
-  primaryBtn: {
-    flex: 1,
-    height: 44,
-    borderRadius: 8,
-    backgroundColor: colors.primary,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  primaryBtnText: {
-    fontFamily: fonts.bold,
-    fontSize: 14,
-    color: "#FFFFFF",
-  },
-  secondaryBtn: {
-    height: 44,
-    paddingHorizontal: 18,
-    borderRadius: 8,
-    backgroundColor: "#F5F6F6",
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  secondaryBtnText: {
-    fontFamily: fonts.bold,
-    fontSize: 14,
-    color: "rgba(51, 51, 51, 0.72)",
-  },
-});
