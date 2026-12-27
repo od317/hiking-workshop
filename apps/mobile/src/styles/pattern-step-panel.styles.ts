@@ -1,17 +1,36 @@
 import { StyleSheet } from "react-native";
 
-import { colors, fonts, radius, rtl, shadows, spacing } from "@/styles/theme";
+import { colors, fonts, rtl } from "@/styles/theme";
 
 const figma = {
-  cardBorder: "rgba(216, 208, 200, 0.45)",
-  badgeNeutralBg: "#ECE8E4",
-  softBlueBg: "#F0F9FF",
-  statBlueBg: "#E9F1F7",
+  headerText: "#605850",
+  cardBg: "#DBEAFE",
+  cardBorder: "rgba(52, 125, 181, 0.22)",
+  badgeBg: "#EAE2DA",
+  badgeText: "#2A2420",
+  titleInk: "#3A302A",
+  chevron: "#64748B",
+  thumbBg: "rgba(52, 125, 181, 0.11)",
+  thumbBorder: "rgba(216, 208, 200, 0.3)",
+  innerBorder: "rgba(219, 234, 254, 0.8)",
+  iconTileBg: "#EBF2FE",
+  primaryBlue: "#1D4ED8",
+  metaLabel: "#64748B",
+  metaValue: "#1E293B",
+  fileNote: "#475569",
+  divider: "#F1F5F9",
+  footerDivider: "rgba(216, 208, 200, 0.2)",
+  deleteBg: "rgba(255, 255, 255, 0.66)",
+  deleteBorder: "rgba(192, 57, 43, 0.66)",
+  deleteText: "#C0392B",
+  addGreen: "#019939",
+  addGreenBg: "rgba(1, 153, 57, 0.08)",
+  addGreenBorder: "rgba(1, 153, 57, 0.2)",
 };
 
 export const styles = StyleSheet.create({
   panel: {
-    gap: spacing.md,
+    gap: 12,
   },
 
   // ── Section Header ────────────────────────────────────────
@@ -19,122 +38,104 @@ export const styles = StyleSheet.create({
     flexDirection: rtl.row,
     alignItems: "center",
     justifyContent: "space-between",
-    gap: spacing.sm,
+    gap: 8,
   },
   sectionTitle: {
+    flex: 1,
+    minWidth: 0,
     fontFamily: fonts.bold,
-    fontSize: 13,
-    color: colors.textSecondary,
-    flexShrink: 1,
+    fontSize: 13.5,
+    color: figma.headerText,
+    writingDirection: "rtl",
+  },
+  headerActions: {
+    flexDirection: rtl.row,
+    alignItems: "center",
+    gap: 8,
+    flexShrink: 0,
   },
   headerAddBtn: {
     flexDirection: rtl.row,
     alignItems: "center",
-    gap: 5,
+    gap: 4,
+    height: 32,
     paddingHorizontal: 10,
-    paddingVertical: 6,
-    borderRadius: radius.sm,
-    backgroundColor: figma.softBlueBg,
+    borderRadius: 8,
+    backgroundColor: figma.addGreenBg,
     borderWidth: 1,
-    borderColor: figma.statBlueBg,
-    flexShrink: 0,
+    borderColor: figma.addGreenBorder,
   },
   headerAddBtnText: {
     fontFamily: fonts.bold,
-    fontSize: 13,
-    color: colors.primary,
+    fontSize: 12.5,
+    color: figma.addGreen,
   },
   empty: {
     fontFamily: fonts.regular,
-    fontSize: 14,
+    fontSize: 13.5,
     color: colors.textMuted,
     textAlign: "center",
-    paddingVertical: spacing.md,
+    paddingVertical: 14,
   },
 
-  // ── Pattern Version Card ──────────────────────────────────
-  itemCard: {
-    backgroundColor: colors.card,
-    borderRadius: radius.lg,
+  // ── Collapsible Version Card (#DBEAFE) ────────────────────
+  versionCard: {
+    backgroundColor: figma.cardBg,
+    borderRadius: 6,
     borderWidth: 1,
     borderColor: figma.cardBorder,
-    padding: spacing.md,
-    gap: spacing.sm,
-    ...shadows.card,
+    padding: 13,
+    gap: 12,
+    boxShadow: "0px 0px 4px rgba(0, 0, 0, 0.11)",
   },
-  itemCardLatest: {
-    borderWidth: 1,
-    borderColor: colors.cardBorder,
-  },
-
-  // ── Card Header ───────────────────────────────────────────
-  headerBlock: {
-    gap: 6,
-  },
-  itemHeader: {
+  versionHeader: {
     flexDirection: rtl.row,
     alignItems: "center",
-    gap: 8,
+    gap: 10,
   },
-  itemBadge: {
-    width: 22,
-    height: 22,
-    borderRadius: radius.pill,
-    backgroundColor: figma.badgeNeutralBg,
+  versionBadge: {
+    width: 20,
+    height: 20,
+    borderRadius: 10,
+    backgroundColor: figma.badgeBg,
     alignItems: "center",
     justifyContent: "center",
     flexShrink: 0,
   },
-  itemBadgeLatest: {},
-  itemBadgeText: {
+  versionBadgeText: {
     fontFamily: fonts.bold,
-    fontSize: 13.5,
-    color: colors.textPrimary,
+    fontSize: 11.5,
+    color: figma.badgeText,
   },
-  itemBadgeTextLatest: {
-    color: colors.onPrimary,
-  },
-  itemTitle: {
+  versionTitle: {
     flex: 1,
+    minWidth: 0,
     fontFamily: fonts.bold,
-    fontSize: 15,
-    color: colors.textPrimary,
+    fontSize: 14,
+    color: figma.titleInk,
+    writingDirection: "rtl",
   },
-  approvedRow: {
-    flexDirection: rtl.row,
-    alignItems: "center",
+  versionChevron: {
+    flexShrink: 0,
   },
-  approvedPill: {
-    flexDirection: rtl.row,
-    alignItems: "center",
-    gap: 4,
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    borderRadius: radius.pill,
-    backgroundColor: figma.softBlueBg,
-    borderWidth: 1,
-    borderColor: figma.statBlueBg,
-  },
-  approvedPillText: {
-    fontFamily: fonts.bold,
-    fontSize: 13.5,
-    color: colors.primary,
+  versionBody: {
+    gap: 10,
   },
 
-  // ── Body Row (Thumbnail + Note Only) ──────────────────────
+  // ── Body Row (80x80 Thumbnail + Notes) ────────────────────
   bodyRow: {
     flexDirection: rtl.row,
     alignItems: "flex-start",
-    gap: 10,
+    gap: 12,
   },
   thumbWrap: {
-    width: 74,
-    height: 74,
-    borderRadius: radius.md,
+    width: 80,
+    height: 80,
+    borderRadius: 8,
     overflow: "hidden",
-    backgroundColor: figma.softBlueBg,
+    backgroundColor: figma.thumbBg,
     borderWidth: 1,
-    borderColor: figma.cardBorder,
+    borderColor: figma.thumbBorder,
     position: "relative",
     flexShrink: 0,
   },
@@ -148,78 +149,192 @@ export const styles = StyleSheet.create({
     left: 4,
     paddingHorizontal: 5,
     paddingVertical: 1,
-    borderRadius: radius.pill,
-    backgroundColor: "rgba(42, 53, 71, 0.78)",
+    borderRadius: 999,
+    backgroundColor: "rgba(30, 41, 59, 0.78)",
   },
   thumbMoreText: {
     fontFamily: fonts.bold,
-    fontSize: 12,
-    color: colors.onPrimary,
+    fontSize: 11,
+    color: "#FFFFFF",
   },
   emptyPhotoTile: {
-    width: 74,
-    height: 74,
-    borderRadius: radius.md,
-    backgroundColor: figma.softBlueBg,
+    width: 80,
+    height: 80,
+    borderRadius: 8,
+    backgroundColor: figma.thumbBg,
     borderWidth: 1,
     borderStyle: "dashed",
-    borderColor: colors.inputBorder,
+    borderColor: figma.cardBorder,
     alignItems: "center",
     justifyContent: "center",
-    gap: 3,
+    gap: 4,
     flexShrink: 0,
   },
   emptyPhotoText: {
     fontFamily: fonts.medium,
-    fontSize: 12,
-    color: colors.primary,
+    fontSize: 11.5,
+    color: figma.primaryBlue,
   },
-
   bodyTextCol: {
     flex: 1,
     minWidth: 0,
-    gap: 3,
+    gap: 4,
+    paddingTop: 2,
   },
   noteLabel: {
     fontFamily: fonts.bold,
-    fontSize: 14,
-    color: colors.textSecondary,
+    fontSize: 12.5,
+    color: figma.headerText,
+    writingDirection: "rtl",
   },
   itemNote: {
     fontFamily: fonts.regular,
-    fontSize: 14,
-    lineHeight: 17,
-    color: colors.textSecondary,
+    fontSize: 13,
+    lineHeight: 19,
+    color: figma.titleInk,
+    writingDirection: "rtl",
   },
   itemNoteEmpty: {
     fontFamily: fonts.regular,
-    fontSize: 14.5,
-    color: colors.textMuted,
+    fontSize: 12.5,
+    color: figma.headerText,
+    writingDirection: "rtl",
   },
 
-  // ── Full-Width Meta Row (Designer & Received Date) ────────
-  metaRow: {
-    flexDirection: rtl.row,
-    flexWrap: "wrap",
-    gap: 6,
+  // ── White Metadata Grid Card ──────────────────────────────
+  metaCard: {
+    backgroundColor: "#FFFFFF",
+    borderRadius: 6,
+    borderWidth: 1,
+    borderColor: figma.innerBorder,
+    paddingHorizontal: 10,
+    paddingVertical: 10,
+    gap: 10,
+    boxShadow: "0px 1px 2px rgba(0, 0, 0, 0.05)",
   },
-  metaChip: {
+  metaGridRow: {
     flexDirection: rtl.row,
     alignItems: "center",
-    gap: 4,
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-    borderRadius: radius.sm,
-    backgroundColor: colors.surface,
-    borderWidth: 1,
-    borderColor: figma.statBlueBg,
-    maxWidth: "100%",
+    gap: 8,
   },
-  metaText: {
-    flexShrink: 1,
+  metaGridRowDivided: {
+    borderTopWidth: 1,
+    borderTopColor: figma.divider,
+    paddingTop: 10,
+  },
+  metaCell: {
+    flex: 1,
+    minWidth: 0,
+    flexDirection: rtl.row,
+    alignItems: "center",
+    gap: 6,
+  },
+  metaIconTile: {
+    width: 24,
+    height: 24,
+    borderRadius: 6,
+    backgroundColor: figma.iconTileBg,
+    alignItems: "center",
+    justifyContent: "center",
+    flexShrink: 0,
+  },
+  metaTextCol: {
+    flex: 1,
+    minWidth: 0,
+    gap: 1,
+  },
+  metaCellLabel: {
+    fontFamily: fonts.regular,
+    fontSize: 10.5,
+    color: figma.metaLabel,
+    writingDirection: "rtl",
+  },
+  metaCellValue: {
+    fontFamily: fonts.bold,
+    fontSize: 12,
+    color: figma.metaValue,
+    writingDirection: "rtl",
+  },
+
+  // ── White Attachment / File Cards ─────────────────────────
+  filesWrap: {
+    gap: 6,
+  },
+  fileCard: {
+    backgroundColor: "#FFFFFF",
+    borderRadius: 6,
+    borderWidth: 1,
+    borderColor: figma.innerBorder,
+    paddingHorizontal: 12,
+    paddingVertical: 9,
+    gap: 4,
+  },
+  fileTopRow: {
+    flexDirection: rtl.row,
+    alignItems: "center",
+    gap: 8,
+  },
+  fileName: {
+    flex: 1,
+    minWidth: 0,
     fontFamily: fonts.medium,
     fontSize: 12,
-    color: colors.textSecondary,
+    color: figma.metaValue,
+    writingDirection: "ltr",
+  },
+  fileDownloadBtn: {
+    width: 26,
+    height: 26,
+    alignItems: "center",
+    justifyContent: "center",
+    flexShrink: 0,
+  },
+  fileNote: {
+    fontFamily: fonts.regular,
+    fontSize: 12,
+    color: figma.fileNote,
+    writingDirection: "rtl",
+  },
+
+  // ── Footer Action Buttons ─────────────────────────────────
+  footerRow: {
+    flexDirection: rtl.row,
+    alignItems: "center",
+    justifyContent: "flex-end",
+    gap: 8,
+    paddingTop: 8,
+    borderTopWidth: 1,
+    borderTopColor: figma.footerDivider,
+  },
+  deleteBtn: {
+    minWidth: 118,
+    height: 32,
+    paddingHorizontal: 14,
+    borderRadius: 8,
+    backgroundColor: figma.deleteBg,
+    borderWidth: 1,
+    borderColor: figma.deleteBorder,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  deleteBtnText: {
+    fontFamily: fonts.bold,
+    fontSize: 12.5,
+    color: figma.deleteText,
+  },
+  editBtn: {
+    minWidth: 118,
+    height: 32,
+    paddingHorizontal: 14,
+    borderRadius: 8,
+    backgroundColor: figma.primaryBlue,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  editBtnText: {
+    fontFamily: fonts.bold,
+    fontSize: 12.5,
+    color: "#FFFFFF",
   },
 
   // ── Full-screen Image Preview Modal ───────────────────────
@@ -228,8 +343,8 @@ export const styles = StyleSheet.create({
     backgroundColor: "rgba(15, 23, 42, 0.92)",
     justifyContent: "center",
     alignItems: "center",
-    padding: spacing.lg,
-    gap: spacing.md,
+    padding: 16,
+    gap: 12,
   },
   previewCloseBtn: {
     position: "absolute",
@@ -246,7 +361,7 @@ export const styles = StyleSheet.create({
   previewImg: {
     width: "100%",
     height: "70%",
-    borderRadius: radius.md,
+    borderRadius: 8,
   },
   previewThumbsRow: {
     flexDirection: rtl.row,
@@ -255,14 +370,16 @@ export const styles = StyleSheet.create({
   previewThumbBtn: {
     width: 52,
     height: 52,
-    borderRadius: radius.sm,
+    borderRadius: 6,
     overflow: "hidden",
     borderWidth: 2,
     borderColor: "transparent",
     opacity: 0.65,
   },
   previewThumbBtnActive: {
-    borderColor: colors.onPrimary,
+    borderColor: "#FFFFFF",
     opacity: 1,
   },
 });
+
+export const patternPalette = figma;

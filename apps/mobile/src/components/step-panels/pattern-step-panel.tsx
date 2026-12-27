@@ -5,7 +5,6 @@ import {
   Image,
   Modal,
   Pressable,
-  StyleSheet,
   Text,
   View,
 } from "react-native";
@@ -15,21 +14,15 @@ import { File, Paths } from "expo-file-system";
 import * as Sharing from "expo-sharing";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 
-import { CollapsibleCard } from "@/components/collapsible-card";
 import { confirmDialog } from "@/components/confirm-modal";
-import { EditDeleteActions } from "@/components/edit-delete-actions";
 import { StepActionsBar } from "@/components/step-actions-menu";
 import { Attachment, OrderDetail, Pattern } from "@/lib/api";
 import { API_URL, ApiError, apiFetch } from "@/lib/api-client";
 import { tokenStorage } from "@/lib/token-storage";
-import { styles } from "@/styles/pattern-step-panel.styles";
-import { colors, fonts, radius, rtl, shadows, spacing } from "@/styles/theme";
+import { patternPalette, styles } from "@/styles/pattern-step-panel.styles";
 
 const pad = (n: number) => String(n).padStart(2, "0");
 
-/**
- * True only for image attachments. Rejects .plt / .zip regardless of mimeType.
- */
 function isImageAttachment(
   key?: string | null,
   mimeType?: string | null,
@@ -79,6 +72,13 @@ type PatternWithExtras = Pattern & {
   attachments?: PatternAttachmentLink[];
 };
 
+type MetaEntry = {
+  key: string;
+  label: string;
+  value: string;
+  icon: keyof typeof Ionicons.glyphMap;
+};
+
 function getPatternPhotoUrls(p: PatternWithExtras): string[] {
   const links = p.attachments ?? [];
   return links
@@ -93,6 +93,83 @@ function getPatternPhotoUrls(p: PatternWithExtras): string[] {
     .filter((u) => Boolean(u));
 }
 
+function buildMetaEntries(p: PatternWithExtras): MetaEntry[] {
+  const entries: MetaEntry[] = [];
+  const formattedDate = formatDateTime(p.receivedAt);
+  const formattedStepDate = formatDateOnly(p.stepDate);
+  const formattedSpreadingDate = formatDateOnly(p.spreadingDate);
+  const lengthLabel = formatMeasure(p.length);
+  const widthLabel = formatMeasure(p.width);
+  const sizeLabel = p.size?.trim() || null;
+
+  if (p.designerName?.trim()) {
+    entries.push({
+      key: "designer",
+      label: "المصمم",
+      value: p.designerName.trim(),
+      icon: "person-outline",
+    });
+  }
+  if (formattedDate) {
+    entries.push({
+      key: "receivedAt",
+      label: "الاستلام",
+      value: formattedDate,
+      icon: "time-outline",
+    });
+  }
+  if (formattedStepDate) {
+    entries.push({
+      key: "stepDate",
+      label: "تاريخ المرحلة",
+      value: formattedStepDate,
+      icon: "calendar-outline",
+    });
+  }
+  if (p.spreadingLocation?.trim()) {
+    entries.push({
+      key: "spreadingLocation",
+      label: "مكان مد الباترون",
+      value: p.spreadingLocation.trim(),
+      icon: "location-outline",
+    });
+  }
+  if (formattedSpreadingDate) {
+    entries.push({
+      key: "spreadingDate",
+      label: "تاريخ مد الباترون",
+      value: formattedSpreadingDate,
+      icon: "calendar-outline",
+    });
+  }
+  if (sizeLabel) {
+    entries.push({
+      key: "size",
+      label: "القياس",
+      value: sizeLabel,
+      icon: "pricetag-outline",
+    });
+  }
+  if (lengthLabel) {
+    entries.push({
+      key: "length",
+      label: "الطول",
+      value: lengthLabel,
+      icon: "resize-outline",
+    });
+  }
+  if (widthLabel) {
+    entries.push({
+      key: "width",
+      label: "العرض",
+      value: widthLabel,
+      icon: "swap-horizontal-outline",
+    });
+  }
+
+  return entries;
+}
+
 function PatternThumbnail({
   photoUrls,
   onPressPreview,
@@ -105,7 +182,11 @@ function PatternThumbnail({
   if (photoUrls.length === 0) {
     return (
       <Pressable style={styles.emptyPhotoTile} onPress={onPressAdd}>
-        <Ionicons name="camera-outline" size={20} color={colors.primary} />
+        <Ionicons
+          name="camera-outline"
+          size={20}
+          color={patternPalette.primaryBlue}
+        />
         <Text style={styles.emptyPhotoText}>إضافة صور</Text>
       </Pressable>
     );
@@ -123,6 +204,219 @@ function PatternThumbnail({
         </View>
       ) : null}
     </Pressable>
+  );
+}
+
+function PatternVersionCard({
+  pattern,
+  isLatest,
+  defaultExpanded,
+  downloadingKey,
+  deletePending,
+  onPressPreview,
+  onEdit,
+  onDelete,
+  onDownloadFile,
+}: {
+  pattern: PatternWithExtras;
+  isLatest: boolean;
+  defaultExpanded: boolean;
+  downloadingKey: string | null;
+  deletePending: boolean;
+  onPressPreview: (urls: string[]) => void;
+  onEdit: () => void;
+  onDelete: () => void;
+  onDownloadFile: (
+    patternId: string,
+    attachmentId: string,
+    fileName: string,
+  ) => void;
+}) {
+  const [expanded, setExpanded] = useState(defaultExpanded);
+
+  const photoUrls = getPatternPhotoUrls(pattern);
+  const metaEntries = buildMetaEntries(pattern);
+  const metaRows: MetaEntry[][] = [];
+  for (let idx = 0; idx < metaEntries.length; idx += 2) {
+    metaRows.push(metaEntries.slice(idx, idx + 2));
+  }
+
+  const patternFiles = (pattern.attachments ?? []).filter((link) => {
+    const k = link.attachment?.key?.toLowerCase() ?? "";
+    return k.endsWith(".plt") || k.endsWith(".zip");
+  });
+
+  return (
+    <View style={styles.versionCard}>
+      {/* Collapsible Header */}
+      <Pressable
+        style={styles.versionHeader}
+        onPress={() => setExpanded((prev) => !prev)}
+      >
+        <View style={styles.versionBadge}>
+          <Text style={styles.versionBadgeText}>{pattern.versionNum}</Text>
+        </View>
+
+        <Text style={styles.versionTitle} numberOfLines={1}>
+          {isLatest
+            ? `نسخة ${pattern.versionNum}: معتمدة`
+            : `نسخة ${pattern.versionNum}: مبدئية`}
+        </Text>
+
+        <Ionicons
+          style={styles.versionChevron}
+          name={expanded ? "chevron-down" : "chevron-back"}
+          size={16}
+          color={patternPalette.chevron}
+        />
+      </Pressable>
+
+      {expanded ? (
+        <View style={styles.versionBody}>
+          {/* Square Thumbnail + Notes */}
+          <View style={styles.bodyRow}>
+            <PatternThumbnail
+              photoUrls={photoUrls}
+              onPressPreview={onPressPreview}
+              onPressAdd={onEdit}
+            />
+
+            <View style={styles.bodyTextCol}>
+              <Text style={styles.noteLabel}>ملاحظة الفحص</Text>
+              {pattern.note?.trim() ? (
+                <Text style={styles.itemNote}>{pattern.note.trim()}</Text>
+              ) : (
+                <Text style={styles.itemNoteEmpty}>لا توجد ملاحظات مسجلة</Text>
+              )}
+            </View>
+          </View>
+
+          {/* White 2-Column Metadata Card */}
+          {metaRows.length > 0 ? (
+            <View style={styles.metaCard}>
+              {metaRows.map((row, rowIdx) => (
+                <View
+                  key={row.map((r) => r.key).join("-")}
+                  style={[
+                    styles.metaGridRow,
+                    rowIdx > 0 && rowIdx % 2 === 0 && styles.metaGridRowDivided,
+                  ]}
+                >
+                  {row.map((item) => (
+                    <View
+                      key={item.key}
+                      style={[
+                        styles.metaCell,
+                        item.key === "receivedAt" && styles.metaCellWide,
+                      ]}
+                    >
+                      <View style={styles.metaIconTile}>
+                        <Ionicons
+                          name={item.icon}
+                          size={12}
+                          color={patternPalette.primaryBlue}
+                        />
+                      </View>
+                      <View style={styles.metaTextCol}>
+                        <Text style={styles.metaCellLabel} numberOfLines={1}>
+                          {item.label}
+                        </Text>
+                        <Text style={styles.metaCellValue} numberOfLines={2}>
+                          {item.value}
+                        </Text>
+                      </View>
+                    </View>
+                  ))}
+
+                  {row.length === 1 ? <View style={styles.metaCell} /> : null}
+                </View>
+              ))}
+            </View>
+          ) : null}
+
+          {/* White Attachment / File Cards */}
+          {patternFiles.length > 0 ? (
+            <View style={styles.filesWrap}>
+              {patternFiles.map((link) => {
+                const fileName =
+                  link.attachment?.key?.split("/").pop() ||
+                  `${link.attachmentId}.plt`;
+                const isBusy =
+                  downloadingKey === `${pattern.id}:${link.attachmentId}`;
+
+                return (
+                  <View key={link.attachmentId} style={styles.fileCard}>
+                    <View style={styles.fileTopRow}>
+                      <Ionicons
+                        name="document-text-outline"
+                        size={15}
+                        color={patternPalette.chevron}
+                      />
+                      <Text
+                        style={styles.fileName}
+                        numberOfLines={1}
+                        ellipsizeMode="middle"
+                      >
+                        {fileName}
+                      </Text>
+                      <Pressable
+                        style={styles.fileDownloadBtn}
+                        disabled={isBusy}
+                        onPress={() =>
+                          onDownloadFile(
+                            pattern.id,
+                            link.attachmentId,
+                            fileName,
+                          )
+                        }
+                      >
+                        {isBusy ? (
+                          <ActivityIndicator
+                            size="small"
+                            color={patternPalette.primaryBlue}
+                          />
+                        ) : (
+                          <Ionicons
+                            name="download-outline"
+                            size={16}
+                            color={patternPalette.primaryBlue}
+                          />
+                        )}
+                      </Pressable>
+                    </View>
+
+                    {link.note?.trim() ? (
+                      <Text style={styles.fileNote}>
+                        ملاحظة: {link.note.trim()}
+                      </Text>
+                    ) : null}
+                  </View>
+                );
+              })}
+            </View>
+          ) : null}
+
+          {/* Footer: Delete + Edit */}
+          <View style={styles.footerRow}>
+            <Pressable
+              style={[styles.deleteBtn, deletePending && { opacity: 0.5 }]}
+              disabled={deletePending}
+              onPress={onDelete}
+            >
+              <Text style={styles.deleteBtnText}>حذف</Text>
+            </Pressable>
+
+            <Pressable
+              style={[styles.editBtn, deletePending && { opacity: 0.5 }]}
+              disabled={deletePending}
+              onPress={onEdit}
+            >
+              <Text style={styles.editBtnText}>تعديل</Text>
+            </Pressable>
+          </View>
+        </View>
+      ) : null}
+    </View>
   );
 }
 
@@ -216,27 +510,26 @@ export function PatternStepPanel({ order }: { order: OrderDetail }) {
 
   return (
     <View style={styles.panel}>
-      {/* SUMMARY CARD */}
-      <View style={local.summaryCard}>
-        <View style={local.summaryHeader}>
-          <View style={local.summaryTopRow}>
-            <Text style={local.summaryTitle} numberOfLines={1}>
-              ملخص الباترون
-            </Text>
-            {patternStep ? (
-              <View style={local.summaryActionsWrap}>
-                <StepActionsBar step={patternStep} />
-              </View>
-            ) : null}
-          </View>
+      {/* Section Header + StepActionsBar */}
+      <View style={styles.sectionHeaderRow}>
+        <Text style={styles.sectionTitle} numberOfLines={1}>
+          سجل نسخ الباترون{" "}
+          {order.patterns.length > 0 ? `(${order.patterns.length})` : ""}
+        </Text>
 
-          <View style={local.summarySubRow}>
-            <Text style={local.summarySub}>
-              {order.patterns.length > 0
-                ? `${order.patterns.length} نسخة باترون · المعتمدة رقم ${latestVersion}`
-                : "لا يوجد باترون مسجل بعد"}
-            </Text>
-          </View>
+        <View style={styles.headerActions}>
+          {!skipped ? (
+            <Pressable style={styles.headerAddBtn} onPress={() => openForm()}>
+              <Ionicons
+                name="add-circle-outline"
+                size={14}
+                color={patternPalette.addGreen}
+              />
+              <Text style={styles.headerAddBtnText}>إضافة نسخة</Text>
+            </Pressable>
+          ) : null}
+
+          {patternStep ? <StepActionsBar step={patternStep} /> : null}
         </View>
       </View>
 
@@ -244,262 +537,26 @@ export function PatternStepPanel({ order }: { order: OrderDetail }) {
         <Text style={styles.empty}>
           هذه المرحلة غير مطلوبة لهذا الطلب. يمكنك إلغاء التخطي من القائمة.
         </Text>
+      ) : order.patterns.length === 0 ? (
+        <Text style={styles.empty}>لا يوجد باترون بعد</Text>
       ) : (
-        <>
-          {/* Section Header */}
-          <View style={styles.sectionHeaderRow}>
-            <Text style={styles.sectionTitle}>سجل نسخ الباترون</Text>
-            <Pressable style={styles.headerAddBtn} onPress={() => openForm()}>
-              <Ionicons
-                name="add-circle-outline"
-                size={14}
-                color={colors.primary}
-              />
-              <Text style={styles.headerAddBtnText}>إضافة نسخة</Text>
-            </Pressable>
-          </View>
-
-          {/* Pattern Version Cards */}
-          {order.patterns.length === 0 ? (
-            <Text style={styles.empty}>لا يوجد باترون بعد</Text>
-          ) : (
-            order.patterns.map((rawP, i) => {
-              const p = rawP as PatternWithExtras;
-              const isLatest = p.versionNum === latestVersion;
-              const formattedDate = formatDateTime(p.receivedAt);
-              const formattedStepDate = formatDateOnly(p.stepDate);
-              const formattedSpreadingDate = formatDateOnly(p.spreadingDate);
-              const lengthLabel = formatMeasure(p.length);
-              const widthLabel = formatMeasure(p.width);
-              const sizeLabel = p.size?.trim() || null;
-              const hasMeta = Boolean(
-                p.designerName ||
-                formattedDate ||
-                formattedStepDate ||
-                p.spreadingLocation ||
-                formattedSpreadingDate ||
-                lengthLabel ||
-                widthLabel ||
-                sizeLabel,
-              );
-
-              const patternFiles = (p.attachments ?? []).filter((link) => {
-                const k = link.attachment?.key?.toLowerCase() ?? "";
-                return k.endsWith(".plt") || k.endsWith(".zip");
-              });
-
-              const photoUrls = getPatternPhotoUrls(p);
-
-              return (
-                <CollapsibleCard
-                  key={p.id}
-                  title={
-                    isLatest
-                      ? `نسخة ${p.versionNum}: معتمدة`
-                      : `نسخة ${p.versionNum}: مبدئية`
-                  }
-                  subtitle={
-                    p.designerName?.trim() || formattedDate || undefined
-                  }
-                  completed={isLatest}
-                  completedLabel="معتمدة"
-                  defaultExpanded={i === 0}
-                >
-                  {/* Body: Square Thumbnail + Notes */}
-                  <View style={styles.bodyRow}>
-                    <PatternThumbnail
-                      photoUrls={photoUrls}
-                      onPressPreview={openPreview}
-                      onPressAdd={() => openForm(p.id)}
-                    />
-
-                    <View style={styles.bodyTextCol}>
-                      <Text style={styles.noteLabel}>ملاحظة الفحص</Text>
-
-                      {p.note?.trim() ? (
-                        <Text style={styles.itemNote}>{p.note.trim()}</Text>
-                      ) : (
-                        <Text style={styles.itemNoteEmpty}>
-                          لا توجد ملاحظات مسجلة
-                        </Text>
-                      )}
-                    </View>
-                  </View>
-
-                  {/* Meta Chips */}
-                  {hasMeta ? (
-                    <View style={styles.metaRow}>
-                      {lengthLabel ? (
-                        <View style={styles.metaChip}>
-                          <Ionicons
-                            name="resize-outline"
-                            size={12}
-                            color={colors.primary}
-                          />
-                          <Text style={styles.metaText}>
-                            الطول: {lengthLabel}
-                          </Text>
-                        </View>
-                      ) : null}
-
-                      {widthLabel ? (
-                        <View style={styles.metaChip}>
-                          <Ionicons
-                            name="swap-horizontal-outline"
-                            size={12}
-                            color={colors.primary}
-                          />
-                          <Text style={styles.metaText}>
-                            العرض: {widthLabel}
-                          </Text>
-                        </View>
-                      ) : null}
-
-                      {sizeLabel ? (
-                        <View style={styles.metaChip}>
-                          <Ionicons
-                            name="pricetag-outline"
-                            size={12}
-                            color={colors.primary}
-                          />
-                          <Text style={styles.metaText}>
-                            القياس: {sizeLabel}
-                          </Text>
-                        </View>
-                      ) : null}
-
-                      {p.designerName ? (
-                        <View style={styles.metaChip}>
-                          <Ionicons
-                            name="person-outline"
-                            size={12}
-                            color={colors.primary}
-                          />
-                          <Text style={styles.metaText}>
-                            المصمم: {p.designerName}
-                          </Text>
-                        </View>
-                      ) : null}
-
-                      {formattedDate ? (
-                        <View style={styles.metaChip}>
-                          <Ionicons
-                            name="time-outline"
-                            size={12}
-                            color={colors.primary}
-                          />
-                          <Text style={styles.metaText}>
-                            الاستلام: {formattedDate}
-                          </Text>
-                        </View>
-                      ) : null}
-
-                      {formattedStepDate ? (
-                        <View style={styles.metaChip}>
-                          <Ionicons
-                            name="calendar-outline"
-                            size={12}
-                            color={colors.primary}
-                          />
-                          <Text style={styles.metaText}>
-                            تاريخ المرحلة: {formattedStepDate}
-                          </Text>
-                        </View>
-                      ) : null}
-
-                      {p.spreadingLocation ? (
-                        <View style={styles.metaChip}>
-                          <Ionicons
-                            name="location-outline"
-                            size={12}
-                            color={colors.primary}
-                          />
-                          <Text style={styles.metaText}>
-                            مكان مد الباترون: {p.spreadingLocation}
-                          </Text>
-                        </View>
-                      ) : null}
-
-                      {formattedSpreadingDate ? (
-                        <View style={styles.metaChip}>
-                          <Ionicons
-                            name="calendar-outline"
-                            size={12}
-                            color={colors.primary}
-                          />
-                          <Text style={styles.metaText}>
-                            تاريخ مد الباترون: {formattedSpreadingDate}
-                          </Text>
-                        </View>
-                      ) : null}
-                    </View>
-                  ) : null}
-
-                  {/* Attached .plt / .zip Files + Notes + Download */}
-                  {patternFiles.length > 0 ? (
-                    <View style={{ gap: 6, marginTop: 6 }}>
-                      {patternFiles.map((link) => {
-                        const fileName =
-                          link.attachment?.key?.split("/").pop() ||
-                          `${link.attachmentId}.plt`;
-                        const isBusy =
-                          downloadingKey === `${p.id}:${link.attachmentId}`;
-
-                        return (
-                          <View key={link.attachmentId} style={styles.metaChip}>
-                            <Ionicons
-                              name="document-outline"
-                              size={14}
-                              color={colors.primary}
-                            />
-                            <View style={{ flex: 1 }}>
-                              <Text style={styles.metaText}>{fileName}</Text>
-                              {link.note?.trim() ? (
-                                <Text style={styles.metaText}>
-                                  ملاحظة: {link.note.trim()}
-                                </Text>
-                              ) : null}
-                            </View>
-                            <Pressable
-                              disabled={isBusy}
-                              onPress={() =>
-                                handleDownloadFile(
-                                  p.id,
-                                  link.attachmentId,
-                                  fileName,
-                                )
-                              }
-                            >
-                              {isBusy ? (
-                                <ActivityIndicator
-                                  size="small"
-                                  color={colors.primary}
-                                />
-                              ) : (
-                                <Ionicons
-                                  name="download-outline"
-                                  size={16}
-                                  color={colors.primary}
-                                />
-                              )}
-                            </Pressable>
-                          </View>
-                        );
-                      })}
-                    </View>
-                  ) : null}
-
-                  {/* Footer: Edit / Delete */}
-                  <EditDeleteActions
-                    onEdit={() => openForm(p.id)}
-                    onDelete={() => confirmDelete(p)}
-                    disabled={deletePattern.isPending}
-                  />
-                </CollapsibleCard>
-              );
-            })
-          )}
-        </>
+        order.patterns.map((rawP, i) => {
+          const p = rawP as PatternWithExtras;
+          return (
+            <PatternVersionCard
+              key={p.id}
+              pattern={p}
+              isLatest={p.versionNum === latestVersion}
+              defaultExpanded={i === 0}
+              downloadingKey={downloadingKey}
+              deletePending={deletePattern.isPending}
+              onPressPreview={openPreview}
+              onEdit={() => openForm(p.id)}
+              onDelete={() => confirmDelete(p)}
+              onDownloadFile={handleDownloadFile}
+            />
+          );
+        })
       )}
 
       {/* Full-screen Image Preview Modal */}
@@ -511,7 +568,7 @@ export function PatternStepPanel({ order }: { order: OrderDetail }) {
       >
         <View style={styles.previewBackdrop}>
           <Pressable style={styles.previewCloseBtn} onPress={closePreview}>
-            <Ionicons name="close" size={22} color={colors.onPrimary} />
+            <Ionicons name="close" size={22} color="#FFFFFF" />
           </Pressable>
 
           {previewUrls[previewIdx] ? (
@@ -543,48 +600,3 @@ export function PatternStepPanel({ order }: { order: OrderDetail }) {
     </View>
   );
 }
-
-const local = StyleSheet.create({
-  summaryCard: {
-    backgroundColor: colors.card,
-    borderRadius: radius.lg,
-    padding: spacing.lg,
-    borderWidth: 1,
-    borderColor: colors.cardBorder,
-    gap: spacing.md,
-    ...shadows.card,
-  },
-  summaryHeader: {
-    width: "100%",
-    gap: 4,
-  },
-  summaryTopRow: {
-    width: "100%",
-    flexDirection: rtl.row,
-    alignItems: "center",
-    justifyContent: "space-between",
-    gap: spacing.sm,
-  },
-  summaryTitle: {
-    flex: 1,
-    minWidth: 0,
-    fontFamily: fonts.bold,
-    fontSize: 14,
-    color: colors.textPrimary,
-    writingDirection: "rtl",
-  },
-  summaryActionsWrap: {
-    flexShrink: 0,
-  },
-  summarySubRow: {
-    width: "100%",
-    flexDirection: "row",
-    justifyContent: "flex-start",
-  },
-  summarySub: {
-    fontFamily: fonts.regular,
-    fontSize: 13,
-    color: colors.textSecondary,
-    writingDirection: "rtl",
-  },
-});
