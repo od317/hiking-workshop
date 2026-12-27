@@ -16,19 +16,25 @@ import DateTimePicker, {
 import { Ionicons } from "@expo/vector-icons";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
-import { CollapsibleCard } from "@/components/collapsible-card";
 import { confirmDialog } from "@/components/confirm-modal";
-import { EditDeleteActions } from "@/components/edit-delete-actions";
 import { PhotoGallery } from "@/components/photo-gallery";
+import { StepActionsBar } from "@/components/step-actions-menu";
 import { Attachment, OrderDetail, OrderStep } from "@/lib/api";
 import { API_URL, ApiError, apiFetch } from "@/lib/api-client";
 import { pickPhoto } from "@/lib/pick-photo";
 import { uploadAttachment } from "@/lib/upload-attachment";
-import { styles } from "@/styles/sample-step-panel.styles";
+import { samplePalette, styles } from "@/styles/sample-step-panel.styles";
 import { colors } from "@/styles/theme";
-import { StepActionsBar } from "../step-actions-menu";
 
 type SampleStatus = "PENDING" | "APPROVED" | "REJECTED";
+type SampleItem = OrderDetail["samples"][number];
+
+type MetaEntry = {
+  key: string;
+  label: string;
+  value: string;
+  icon: keyof typeof Ionicons.glyphMap;
+};
 
 const SAMPLE_STATUS_UI: Record<
   SampleStatus,
@@ -72,6 +78,30 @@ function resolveUrl(url: string) {
   return url.startsWith("http") ? url : `${API_URL}${url}`;
 }
 
+function buildMetaEntries(s: SampleItem): MetaEntry[] {
+  const entries: MetaEntry[] = [];
+  const displayDate = formatIsoDate(s.sampleDate ?? s.createdAt);
+
+  if (s.performedBy?.trim()) {
+    entries.push({
+      key: "performedBy",
+      label: "المنفذ",
+      value: s.performedBy.trim(),
+      icon: "person-outline",
+    });
+  }
+  if (displayDate) {
+    entries.push({
+      key: "sampleDate",
+      label: "التاريخ",
+      value: displayDate,
+      icon: "calendar-outline",
+    });
+  }
+
+  return entries;
+}
+
 function SamplePhotosStrip({
   sampleId,
   onPressPhoto,
@@ -92,7 +122,11 @@ function SamplePhotosStrip({
   if (photos.length === 0) {
     return (
       <Pressable style={styles.emptyPhotoTile} onPress={onPressAdd}>
-        <Ionicons name="camera-outline" size={20} color={colors.primary} />
+        <Ionicons
+          name="camera-outline"
+          size={20}
+          color={samplePalette.primaryBlue}
+        />
         <Text style={styles.emptyPhotoText}>إضافة صور</Text>
       </Pressable>
     );
@@ -121,6 +155,367 @@ function SamplePhotosStrip({
           </Pressable>
         );
       })}
+    </View>
+  );
+}
+
+function SampleAttemptCard({
+  sample,
+  defaultExpanded,
+  isEditing,
+  editPerformedBy,
+  editSampleDate,
+  editNote,
+  editDecisionNote,
+  decisionNote,
+  updatePending,
+  decidePending,
+  deletePending,
+  onChangeEditPerformedBy,
+  onOpenEditDatePicker,
+  onChangeEditNote,
+  onChangeEditDecisionNote,
+  onSaveEdit,
+  onCancelEdit,
+  onChangeDecisionNote,
+  onDecide,
+  onStartEdit,
+  onDelete,
+  onPressPhoto,
+}: {
+  sample: SampleItem;
+  defaultExpanded: boolean;
+  isEditing: boolean;
+  editPerformedBy: string;
+  editSampleDate: Date;
+  editNote: string;
+  editDecisionNote: string;
+  decisionNote: string;
+  updatePending: boolean;
+  decidePending: boolean;
+  deletePending: boolean;
+  onChangeEditPerformedBy: (v: string) => void;
+  onOpenEditDatePicker: () => void;
+  onChangeEditNote: (v: string) => void;
+  onChangeEditDecisionNote: (v: string) => void;
+  onSaveEdit: () => void;
+  onCancelEdit: () => void;
+  onChangeDecisionNote: (v: string) => void;
+  onDecide: (decision: "APPROVED" | "REJECTED") => void;
+  onStartEdit: () => void;
+  onDelete: () => void;
+  onPressPhoto: (url: string) => void;
+}) {
+  const [expanded, setExpanded] = useState(defaultExpanded);
+
+  const ui = SAMPLE_STATUS_UI[sample.status];
+  const isApproved = sample.status === "APPROVED";
+  const metaEntries = buildMetaEntries(sample);
+  const metaRows: MetaEntry[][] = [];
+  for (let idx = 0; idx < metaEntries.length; idx += 2) {
+    metaRows.push(metaEntries.slice(idx, idx + 2));
+  }
+
+  return (
+    <View style={styles.attemptCard}>
+      {/* Collapsible Header */}
+      <Pressable
+        style={styles.attemptHeader}
+        onPress={() => setExpanded((prev) => !prev)}
+      >
+        <View
+          style={[
+            styles.attemptBadge,
+            isApproved && styles.attemptBadgeApproved,
+          ]}
+        >
+          <Text
+            style={[
+              styles.attemptBadgeText,
+              isApproved && styles.attemptBadgeTextApproved,
+            ]}
+          >
+            {sample.attemptNum}
+          </Text>
+        </View>
+
+        <Text style={styles.attemptTitle} numberOfLines={1}>
+          محاولة {sample.attemptNum}: {ui.titleSuffix}
+        </Text>
+
+        <Ionicons
+          style={styles.attemptChevron}
+          name={expanded ? "chevron-down" : "chevron-back"}
+          size={16}
+          color={samplePalette.chevron}
+        />
+      </Pressable>
+
+      {expanded ? (
+        <View style={styles.attemptBody}>
+          {isEditing ? (
+            <View style={styles.formBox}>
+              <PhotoGallery
+                entityType="SAMPLE"
+                entityId={sample.id}
+                label="صور المسطرة"
+              />
+
+              <Text style={styles.fieldLabel}>من قام بعمل المسطرة</Text>
+              <TextInput
+                style={styles.input}
+                placeholder="من قام بعمل المسطرة..."
+                placeholderTextColor={colors.textMuted}
+                value={editPerformedBy}
+                onChangeText={onChangeEditPerformedBy}
+              />
+
+              <Text style={styles.fieldLabel}>تاريخ المسطرة</Text>
+              <Pressable
+                style={styles.datePickerBtn}
+                onPress={onOpenEditDatePicker}
+              >
+                <Text style={styles.datePickerText}>
+                  {formatDate(editSampleDate)}
+                </Text>
+                <Ionicons
+                  name="calendar-outline"
+                  size={16}
+                  color={samplePalette.primaryBlue}
+                />
+              </Pressable>
+
+              <Text style={styles.fieldLabel}>ملاحظة المسطرة</Text>
+              <TextInput
+                style={styles.input}
+                placeholder="ملاحظة المسطرة..."
+                placeholderTextColor={colors.textMuted}
+                value={editNote}
+                onChangeText={onChangeEditNote}
+                multiline
+              />
+
+              <Text style={styles.fieldLabel}>ملاحظات الزبون</Text>
+              <TextInput
+                style={styles.input}
+                placeholder="ملاحظات الزبون..."
+                placeholderTextColor={colors.textMuted}
+                value={editDecisionNote}
+                onChangeText={onChangeEditDecisionNote}
+                multiline
+              />
+
+              <View style={styles.formFooterRow}>
+                <Pressable
+                  style={[
+                    styles.editBtn,
+                    styles.editBtnFlex,
+                    updatePending && { opacity: 0.5 },
+                  ]}
+                  disabled={updatePending}
+                  onPress={onSaveEdit}
+                >
+                  <Text style={styles.editBtnText}>
+                    {updatePending ? "جاري الحفظ..." : "حفظ"}
+                  </Text>
+                </Pressable>
+
+                <Pressable
+                  style={[
+                    styles.deleteBtn,
+                    styles.deleteBtnFlex,
+                    updatePending && { opacity: 0.5 },
+                  ]}
+                  disabled={updatePending}
+                  onPress={onCancelEdit}
+                >
+                  <Text style={styles.deleteBtnText}>إلغاء</Text>
+                </Pressable>
+              </View>
+            </View>
+          ) : (
+            <>
+              {/* Body Row: Photos + Status Pill & Note */}
+              <View style={styles.bodyRow}>
+                <SamplePhotosStrip
+                  sampleId={sample.id}
+                  onPressPhoto={onPressPhoto}
+                  onPressAdd={onStartEdit}
+                />
+
+                <View style={styles.bodyTextCol}>
+                  <View style={styles.pillStartRow}>
+                    <View
+                      style={[
+                        styles.decisionPill,
+                        ui.pillStyle === "approved" &&
+                          styles.decisionPillApproved,
+                        ui.pillStyle === "rejected" &&
+                          styles.decisionPillRejected,
+                        ui.pillStyle === "pending" &&
+                          styles.decisionPillPending,
+                      ]}
+                    >
+                      <Text
+                        style={[
+                          styles.decisionPillText,
+                          ui.pillStyle === "approved" &&
+                            styles.decisionPillTextApproved,
+                          ui.pillStyle === "rejected" &&
+                            styles.decisionPillTextRejected,
+                          ui.pillStyle === "pending" &&
+                            styles.decisionPillTextPending,
+                        ]}
+                      >
+                        {ui.pillLabel}
+                      </Text>
+                    </View>
+                  </View>
+
+                  {sample.note?.trim() ? (
+                    <Text style={styles.itemNote}>{sample.note.trim()}</Text>
+                  ) : (
+                    <Text style={styles.itemNoteEmpty}>
+                      لا توجد ملاحظات مسجلة
+                    </Text>
+                  )}
+                </View>
+              </View>
+
+              {/* White 2-Column Metadata Card */}
+              {metaRows.length > 0 ? (
+                <View style={styles.metaCard}>
+                  {metaRows.map((row, rowIdx) => (
+                    <View
+                      key={row.map((r) => r.key).join("-")}
+                      style={[
+                        styles.metaGridRow,
+                        rowIdx > 0 && styles.metaGridRowDivided,
+                      ]}
+                    >
+                      {row.map((item) => (
+                        <View
+                          key={item.key}
+                          style={[
+                            styles.metaCell,
+                            item.key === "sampleDate" && styles.metaCellWide,
+                          ]}
+                        >
+                          <View style={styles.metaIconTile}>
+                            <Ionicons
+                              name={item.icon}
+                              size={12}
+                              color={samplePalette.primaryBlue}
+                            />
+                          </View>
+                          <View style={styles.metaTextCol}>
+                            <Text
+                              style={styles.metaCellLabel}
+                              numberOfLines={1}
+                            >
+                              {item.label}
+                            </Text>
+                            <Text
+                              style={styles.metaCellValue}
+                              numberOfLines={2}
+                            >
+                              {item.value}
+                            </Text>
+                          </View>
+                        </View>
+                      ))}
+                      {row.length === 1 ? (
+                        <View style={styles.metaCell} />
+                      ) : null}
+                    </View>
+                  ))}
+                </View>
+              ) : null}
+
+              {/* Customer Notes White Card */}
+              {sample.decisionNote?.trim() ? (
+                <View style={styles.customerNotesCard}>
+                  <View style={styles.customerNotesHeader}>
+                    <Ionicons
+                      name="person-outline"
+                      size={13}
+                      color={samplePalette.primaryBlue}
+                    />
+                    <Text style={styles.customerNotesTitle}>
+                      ملاحظات الزبون:
+                    </Text>
+                  </View>
+                  <Text style={styles.customerNotesText}>
+                    {sample.decisionNote.trim()}
+                  </Text>
+                </View>
+              ) : null}
+
+              {/* Decision Controls (Pending Only) */}
+              {sample.status === "PENDING" ? (
+                <View style={styles.formBox}>
+                  <Text style={styles.fieldLabel}>
+                    ملاحظات الزبون عند القرار (اختياري)
+                  </Text>
+                  <TextInput
+                    style={styles.input}
+                    placeholder="أضف ملاحظة الزبون حول القبول أو الرفض..."
+                    placeholderTextColor={colors.textMuted}
+                    value={decisionNote}
+                    onChangeText={onChangeDecisionNote}
+                    multiline
+                  />
+                  <View style={styles.formFooterRow}>
+                    <Pressable
+                      style={[
+                        styles.editBtn,
+                        styles.editBtnFlex,
+                        styles.approveBtn,
+                        decidePending && { opacity: 0.5 },
+                      ]}
+                      disabled={decidePending}
+                      onPress={() => onDecide("APPROVED")}
+                    >
+                      <Text style={styles.editBtnText}>قبول المسطرة</Text>
+                    </Pressable>
+
+                    <Pressable
+                      style={[
+                        styles.deleteBtn,
+                        styles.deleteBtnFlex,
+                        decidePending && { opacity: 0.5 },
+                      ]}
+                      disabled={decidePending}
+                      onPress={() => onDecide("REJECTED")}
+                    >
+                      <Text style={styles.deleteBtnText}>رفض</Text>
+                    </Pressable>
+                  </View>
+                </View>
+              ) : null}
+
+              {/* Footer: Delete + Edit */}
+              <View style={styles.footerRow}>
+                <Pressable
+                  style={[styles.deleteBtn, deletePending && { opacity: 0.5 }]}
+                  disabled={deletePending}
+                  onPress={onDelete}
+                >
+                  <Text style={styles.deleteBtnText}>حذف</Text>
+                </Pressable>
+
+                <Pressable
+                  style={[styles.editBtn, deletePending && { opacity: 0.5 }]}
+                  disabled={deletePending}
+                  onPress={onStartEdit}
+                >
+                  <Text style={styles.editBtnText}>تعديل</Text>
+                </Pressable>
+              </View>
+            </>
+          )}
+        </View>
+      ) : null}
     </View>
   );
 }
@@ -332,7 +727,7 @@ export function SampleStepPanel({
     });
   };
 
-  const startEdit = (s: OrderDetail["samples"][number]) => {
+  const startEdit = (s: SampleItem) => {
     setEditingId(s.id);
     setEditPerformedBy(s.performedBy ?? "");
     const baseDate = s.sampleDate ?? s.createdAt;
@@ -349,363 +744,203 @@ export function SampleStepPanel({
     qc.invalidateQueries({ queryKey: ["attachments", "SAMPLE", sampleId] });
   };
 
+  const skipped = step.status === "SKIPPED";
   const hasPending = order.samples.some((s) => s.status === "PENDING");
   const hasApproved = order.samples.some((s) => s.status === "APPROVED");
-  const canAddNew = !hasPending && !hasApproved;
+  const canAddNew = !skipped && !hasPending && !hasApproved;
 
   return (
     <View style={styles.panel}>
-      {/* Section Header */}
+      {/* Section Header + StepActionsBar */}
       <View style={styles.sectionHeaderRow}>
-        <Text style={styles.sectionTitle}>
-          سجل محاولات المساطر ({order.samples.length})
+        <Text style={styles.sectionTitle} numberOfLines={1}>
+          سجل محاولات المساطر{" "}
+          {order.samples.length > 0 ? `(${order.samples.length})` : ""}
         </Text>
 
-        <StepActionsBar step={step} />
-
-        {canAddNew ? (
-          <Pressable
-            style={styles.headerAddBtn}
-            onPress={() => setIsAdding((prev) => !prev)}
-          >
-            <Ionicons
-              name={isAdding ? "close-circle-outline" : "add-circle-outline"}
-              size={14}
-              color={colors.primary}
-            />
-            <Text style={styles.headerAddBtnText}>
-              {isAdding ? "إغلاق" : "إضافة محاولة جديدة"}
-            </Text>
-          </Pressable>
-        ) : null}
-      </View>
-
-      {/* Inline Add Attempt Form */}
-      {canAddNew && isAdding ? (
-        <View style={styles.addCard}>
-          <Text style={styles.addCardTitle}>محاولة مسطرة جديدة</Text>
-
-          <Text style={styles.fieldLabel}>من قام بعمل المسطرة</Text>
-          <TextInput
-            style={styles.input}
-            placeholder="مثال: أبو محمد / خياط العينة..."
-            placeholderTextColor={colors.textMuted}
-            value={performedBy}
-            onChangeText={setPerformedBy}
-            textAlign="right"
-          />
-
-          <Text style={styles.fieldLabel}>تاريخ المسطرة</Text>
-          <Pressable
-            style={styles.datePickerBtn}
-            onPress={() => openSampleDatePicker("create")}
-          >
-            <Text style={styles.datePickerText}>{formatDate(sampleDate)}</Text>
-            <Ionicons
-              name="calendar-outline"
-              size={16}
-              color={colors.primary}
-            />
-          </Pressable>
-
-          <Text style={styles.fieldLabel}>صور المسطرة (اختياري)</Text>
-          <View style={styles.createPhotosRow}>
-            {pendingUris.map((uri, idx) => (
-              <View key={`${uri}-${idx}`} style={styles.createThumbWrap}>
-                <Image source={{ uri }} style={styles.createThumbImg} />
-                <Pressable
-                  style={styles.createThumbRemove}
-                  onPress={() =>
-                    setPendingUris((prev) => prev.filter((_, i) => i !== idx))
-                  }
-                >
-                  <Ionicons name="close" size={12} color={colors.onPrimary} />
-                </Pressable>
-              </View>
-            ))}
-
+        <View style={styles.headerActions}>
+          {canAddNew ? (
             <Pressable
-              style={styles.createPhotoAddBtn}
-              disabled={createSample.isPending}
-              onPress={handlePickCreatePhoto}
+              style={styles.headerAddBtn}
+              onPress={() => setIsAdding((prev) => !prev)}
             >
               <Ionicons
-                name="camera-outline"
-                size={20}
-                color={colors.primary}
+                name={isAdding ? "close-circle-outline" : "add-circle-outline"}
+                size={14}
+                color={samplePalette.addGreen}
               />
-              <Text style={styles.createPhotoAddText}>إضافة صورة</Text>
+              <Text style={styles.headerAddBtnText}>
+                {isAdding ? "إغلاق" : "إضافة محاولة"}
+              </Text>
             </Pressable>
-          </View>
+          ) : null}
 
-          <Text style={styles.fieldLabel}>ملاحظة المسطرة</Text>
-          <TextInput
-            style={styles.input}
-            placeholder="ملاحظات المسطرة أو فحص الأبعاد..."
-            placeholderTextColor={colors.textMuted}
-            value={note}
-            onChangeText={setNote}
-            multiline
-            textAlign="right"
-          />
-
-          <Text style={styles.fieldLabel}>ملاحظات الزبون (اختياري)</Text>
-          <TextInput
-            style={styles.input}
-            placeholder="أضف ملاحظة الزبون..."
-            placeholderTextColor={colors.textMuted}
-            value={customerNote}
-            onChangeText={setCustomerNote}
-            multiline
-            textAlign="right"
-          />
-
-          <EditDeleteActions
-            showDivider={false}
-            editLabel={createSample.isPending ? "جاري الحفظ..." : "حفظ"}
-            deleteLabel="إلغاء"
-            disabled={createSample.isPending}
-            onEdit={() => createSample.mutate()}
-            onDelete={resetCreateForm}
-          />
+          <StepActionsBar step={step} />
         </View>
-      ) : null}
+      </View>
 
-      {/* Sample Attempt Cards */}
-      {order.samples.length === 0 ? (
-        <Text style={styles.empty}>لا توجد مساطر بعد</Text>
+      {skipped ? (
+        <Text style={styles.empty}>
+          هذه المرحلة غير مطلوبة لهذا الطلب. يمكنك إلغاء التخطي من القائمة.
+        </Text>
       ) : (
-        order.samples.map((s, i) => {
-          const ui = SAMPLE_STATUS_UI[s.status];
-          const isApproved = s.status === "APPROVED";
-          const isEditing = editingId === s.id;
-          const displayDate = formatIsoDate(s.sampleDate ?? s.createdAt);
+        <>
+          {/* Inline Add Attempt Form */}
+          {canAddNew && isAdding ? (
+            <View style={styles.addCard}>
+              <Text style={styles.addCardTitle}>محاولة مسطرة جديدة</Text>
 
-          return (
-            <CollapsibleCard
-              key={s.id}
-              title={`محاولة ${s.attemptNum}: ${ui.titleSuffix}`}
-              subtitle={ui.pillLabel}
-              completed={isApproved}
-              completedLabel="معتمدة"
-              defaultExpanded={i == 0}
-            >
-              {isEditing ? (
-                <View style={styles.formBox}>
-                  <PhotoGallery
-                    entityType="SAMPLE"
-                    entityId={s.id}
-                    label="صور المسطرة"
+              <View style={styles.formBox}>
+                <Text style={styles.fieldLabel}>من قام بعمل المسطرة</Text>
+                <TextInput
+                  style={styles.input}
+                  placeholder="مثال: أبو محمد / خياط العينة..."
+                  placeholderTextColor={colors.textMuted}
+                  value={performedBy}
+                  onChangeText={setPerformedBy}
+                />
+
+                <Text style={styles.fieldLabel}>تاريخ المسطرة</Text>
+                <Pressable
+                  style={styles.datePickerBtn}
+                  onPress={() => openSampleDatePicker("create")}
+                >
+                  <Text style={styles.datePickerText}>
+                    {formatDate(sampleDate)}
+                  </Text>
+                  <Ionicons
+                    name="calendar-outline"
+                    size={16}
+                    color={samplePalette.primaryBlue}
                   />
+                </Pressable>
 
-                  <Text style={styles.fieldLabel}>من قام بعمل المسطرة</Text>
-                  <TextInput
-                    style={styles.input}
-                    placeholder="من قام بعمل المسطرة..."
-                    placeholderTextColor={colors.textMuted}
-                    value={editPerformedBy}
-                    onChangeText={setEditPerformedBy}
-                    textAlign="right"
-                  />
+                <Text style={styles.fieldLabel}>صور المسطرة (اختياري)</Text>
+                <View style={styles.createPhotosRow}>
+                  {pendingUris.map((uri, idx) => (
+                    <View key={`${uri}-${idx}`} style={styles.createThumbWrap}>
+                      <Image source={{ uri }} style={styles.createThumbImg} />
+                      <Pressable
+                        style={styles.createThumbRemove}
+                        onPress={() =>
+                          setPendingUris((prev) =>
+                            prev.filter((_, i) => i !== idx),
+                          )
+                        }
+                      >
+                        <Ionicons name="close" size={12} color="#FFFFFF" />
+                      </Pressable>
+                    </View>
+                  ))}
 
-                  <Text style={styles.fieldLabel}>تاريخ المسطرة</Text>
                   <Pressable
-                    style={styles.datePickerBtn}
-                    onPress={() => openSampleDatePicker("edit")}
+                    style={styles.createPhotoAddBtn}
+                    disabled={createSample.isPending}
+                    onPress={handlePickCreatePhoto}
                   >
-                    <Text style={styles.datePickerText}>
-                      {formatDate(editSampleDate)}
-                    </Text>
                     <Ionicons
-                      name="calendar-outline"
-                      size={16}
-                      color={colors.primary}
+                      name="camera-outline"
+                      size={20}
+                      color={samplePalette.primaryBlue}
                     />
+                    <Text style={styles.createPhotoAddText}>إضافة صورة</Text>
+                  </Pressable>
+                </View>
+
+                <Text style={styles.fieldLabel}>ملاحظة المسطرة</Text>
+                <TextInput
+                  style={styles.input}
+                  placeholder="ملاحظات المسطرة أو فحص الأبعاد..."
+                  placeholderTextColor={colors.textMuted}
+                  value={note}
+                  onChangeText={setNote}
+                  multiline
+                />
+
+                <Text style={styles.fieldLabel}>ملاحظات الزبون (اختياري)</Text>
+                <TextInput
+                  style={styles.input}
+                  placeholder="أضف ملاحظة الزبون..."
+                  placeholderTextColor={colors.textMuted}
+                  value={customerNote}
+                  onChangeText={setCustomerNote}
+                  multiline
+                />
+
+                <View style={styles.formFooterRow}>
+                  <Pressable
+                    style={[
+                      styles.editBtn,
+                      styles.editBtnFlex,
+                      createSample.isPending && { opacity: 0.5 },
+                    ]}
+                    disabled={createSample.isPending}
+                    onPress={() => createSample.mutate()}
+                  >
+                    <Text style={styles.editBtnText}>
+                      {createSample.isPending ? "جاري الحفظ..." : "حفظ"}
+                    </Text>
                   </Pressable>
 
-                  <Text style={styles.fieldLabel}>ملاحظة المسطرة</Text>
-                  <TextInput
-                    style={styles.input}
-                    placeholder="ملاحظة المسطرة..."
-                    placeholderTextColor={colors.textMuted}
-                    value={editNote}
-                    onChangeText={setEditNote}
-                    multiline
-                    textAlign="right"
-                  />
-
-                  <Text style={styles.fieldLabel}>ملاحظات الزبون</Text>
-                  <TextInput
-                    style={styles.input}
-                    placeholder="ملاحظات الزبون..."
-                    placeholderTextColor={colors.textMuted}
-                    value={editDecisionNote}
-                    onChangeText={setEditDecisionNote}
-                    multiline
-                    textAlign="right"
-                  />
-
-                  <EditDeleteActions
-                    showDivider={false}
-                    editLabel={updateSample.isPending ? "جاري الحفظ..." : "حفظ"}
-                    deleteLabel="إلغاء"
-                    disabled={updateSample.isPending}
-                    onEdit={() =>
-                      updateSample.mutate({
-                        sampleId: s.id,
-                        performedBy: editPerformedBy.trim() || null,
-                        sampleDate: editSampleDate.toISOString(),
-                        note: editNote.trim() || null,
-                        decisionNote: editDecisionNote.trim() || null,
-                      })
-                    }
-                    onDelete={() => cancelEdit(s.id)}
-                  />
+                  <Pressable
+                    style={[
+                      styles.deleteBtn,
+                      styles.deleteBtnFlex,
+                      createSample.isPending && { opacity: 0.5 },
+                    ]}
+                    disabled={createSample.isPending}
+                    onPress={resetCreateForm}
+                  >
+                    <Text style={styles.deleteBtnText}>إلغاء</Text>
+                  </Pressable>
                 </View>
-              ) : (
-                <>
-                  {/* Body Row: 1-2 Photos on Right + Decision Pill & Note on Left */}
-                  <View style={styles.bodyRow}>
-                    <SamplePhotosStrip
-                      sampleId={s.id}
-                      onPressPhoto={(url) => setPreviewUrl(url)}
-                      onPressAdd={() => startEdit(s)}
-                    />
+              </View>
+            </View>
+          ) : null}
 
-                    <View style={styles.bodyTextCol}>
-                      <View style={styles.pillEndRow}>
-                        <View
-                          style={[
-                            styles.decisionPill,
-                            ui.pillStyle === "approved" &&
-                              styles.decisionPillApproved,
-                            ui.pillStyle === "rejected" &&
-                              styles.decisionPillRejected,
-                            ui.pillStyle === "pending" &&
-                              styles.decisionPillPending,
-                          ]}
-                        >
-                          <Text
-                            style={[
-                              styles.decisionPillText,
-                              ui.pillStyle === "approved" &&
-                                styles.decisionPillTextApproved,
-                              ui.pillStyle === "rejected" &&
-                                styles.decisionPillTextRejected,
-                              ui.pillStyle === "pending" &&
-                                styles.decisionPillTextPending,
-                            ]}
-                          >
-                            {ui.pillLabel}
-                          </Text>
-                        </View>
-                      </View>
-
-                      {s.note ? (
-                        <Text style={styles.itemNote}>{s.note}</Text>
-                      ) : (
-                        <View style={styles.itemNoteDashedLine} />
-                      )}
-                    </View>
-                  </View>
-
-                  {/* Performer & Date Chips */}
-                  {s.performedBy || displayDate ? (
-                    <View style={styles.metaRow}>
-                      {s.performedBy ? (
-                        <View style={styles.metaChip}>
-                          <Ionicons
-                            name="person-outline"
-                            size={12}
-                            color={colors.primary}
-                          />
-                          <Text style={styles.metaText}>
-                            المنفذ: {s.performedBy}
-                          </Text>
-                        </View>
-                      ) : null}
-
-                      {displayDate ? (
-                        <View style={styles.metaChip}>
-                          <Ionicons
-                            name="calendar-outline"
-                            size={12}
-                            color={colors.primary}
-                          />
-                          <Text style={styles.metaText}>
-                            التاريخ: {displayDate}
-                          </Text>
-                        </View>
-                      ) : null}
-                    </View>
-                  ) : null}
-
-                  {/* Customer Notes Box */}
-                  {s.decisionNote ? (
-                    <View style={styles.customerNotesBox}>
-                      <View style={styles.customerNotesHeader}>
-                        <Ionicons
-                          name="person-outline"
-                          size={14}
-                          color={colors.primary}
-                        />
-                        <Text style={styles.customerNotesTitle}>
-                          ملاحظات الزبون:
-                        </Text>
-                      </View>
-                      <Text style={styles.customerNotesText}>
-                        {s.decisionNote}
-                      </Text>
-                    </View>
-                  ) : null}
-
-                  {/* Decision Controls (Pending Only) */}
-                  {s.status === "PENDING" ? (
-                    <View style={styles.formBox}>
-                      <Text style={styles.fieldLabel}>
-                        ملاحظات الزبون عند القرار (اختياري)
-                      </Text>
-                      <TextInput
-                        style={styles.input}
-                        placeholder="أضف ملاحظة الزبون حول القبول أو الرفض..."
-                        placeholderTextColor={colors.textMuted}
-                        value={decisionNote}
-                        onChangeText={setDecisionNote}
-                        multiline
-                        textAlign="right"
-                      />
-                      <EditDeleteActions
-                        showDivider={false}
-                        editLabel="قبول المسطرة"
-                        deleteLabel="رفض"
-                        disabled={decide.isPending}
-                        onEdit={() =>
-                          decide.mutate({
-                            sampleId: s.id,
-                            decision: "APPROVED",
-                          })
-                        }
-                        onDelete={() =>
-                          decide.mutate({
-                            sampleId: s.id,
-                            decision: "REJECTED",
-                          })
-                        }
-                      />
-                    </View>
-                  ) : null}
-
-                  {/* Footer: Edit / Delete */}
-                  <EditDeleteActions
-                    onEdit={() => startEdit(s)}
-                    onDelete={() => confirmDelete(s.id, s.attemptNum)}
-                    disabled={deleteSample.isPending}
-                  />
-                </>
-              )}
-            </CollapsibleCard>
-          );
-        })
+          {/* Sample Attempt Cards */}
+          {order.samples.length === 0 ? (
+            <Text style={styles.empty}>لا توجد مساطر بعد</Text>
+          ) : (
+            order.samples.map((s, i) => (
+              <SampleAttemptCard
+                key={s.id}
+                sample={s}
+                defaultExpanded={i === 0}
+                isEditing={editingId === s.id}
+                editPerformedBy={editPerformedBy}
+                editSampleDate={editSampleDate}
+                editNote={editNote}
+                editDecisionNote={editDecisionNote}
+                decisionNote={decisionNote}
+                updatePending={updateSample.isPending}
+                decidePending={decide.isPending}
+                deletePending={deleteSample.isPending}
+                onChangeEditPerformedBy={setEditPerformedBy}
+                onOpenEditDatePicker={() => openSampleDatePicker("edit")}
+                onChangeEditNote={setEditNote}
+                onChangeEditDecisionNote={setEditDecisionNote}
+                onSaveEdit={() =>
+                  updateSample.mutate({
+                    sampleId: s.id,
+                    performedBy: editPerformedBy.trim() || null,
+                    sampleDate: editSampleDate.toISOString(),
+                    note: editNote.trim() || null,
+                    decisionNote: editDecisionNote.trim() || null,
+                  })
+                }
+                onCancelEdit={() => cancelEdit(s.id)}
+                onChangeDecisionNote={setDecisionNote}
+                onDecide={(decision) =>
+                  decide.mutate({ sampleId: s.id, decision })
+                }
+                onStartEdit={() => startEdit(s)}
+                onDelete={() => confirmDelete(s.id, s.attemptNum)}
+                onPressPhoto={(url) => setPreviewUrl(url)}
+              />
+            ))
+          )}
+        </>
       )}
 
       {Platform.OS === "ios" && iosDateTarget ? (
@@ -732,7 +967,7 @@ export function SampleStepPanel({
             style={styles.previewCloseBtn}
             onPress={() => setPreviewUrl(null)}
           >
-            <Ionicons name="close" size={22} color={colors.onPrimary} />
+            <Ionicons name="close" size={22} color="#FFFFFF" />
           </Pressable>
           {previewUrl ? (
             <Image
