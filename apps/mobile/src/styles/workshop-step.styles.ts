@@ -309,15 +309,18 @@ export const styles = StyleSheet.create({
   },
   batchStats: {
     width: "100%",
+    backgroundColor: "#EAF2F9",
     flexDirection: rtl.row,
     alignItems: "center",
-    backgroundColor: figma.statBlueBg,
     borderRadius: radius.md,
     paddingVertical: 8,
   },
   batchStatCell: {
     flex: 1,
     alignItems: "center",
+    margin: 1,
+    padding: 8,
+    borderRadius: 10,
     gap: 2,
   },
   batchStatDivider: {

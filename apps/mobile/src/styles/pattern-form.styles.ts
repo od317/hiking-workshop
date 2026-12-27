@@ -85,7 +85,6 @@ export const styles = StyleSheet.create({
     fontFamily: fonts.bold,
     fontSize: 15,
     color: colors.textPrimary,
-    textAlign: "right",
   },
   requiredStar: {
     color: colors.step.blocked.dot,
@@ -94,7 +93,6 @@ export const styles = StyleSheet.create({
     ...typography.caption,
     fontSize: 13,
     color: colors.textSecondary,
-    textAlign: "right",
   },
 
   // ── Tinted input surfaces ─────────────────────────────────

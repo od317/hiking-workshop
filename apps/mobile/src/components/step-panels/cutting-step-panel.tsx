@@ -248,14 +248,14 @@ export function CuttingStepPanel({ order }: { order: OrderDetail }) {
 
           <View style={styles.summarySubRow}>
             <Text style={styles.summarySub}>
-              تم قص {cutQty} من أصل {orderedQty} مطلوب
+              تم قص {cutQty} من أصل {orderedQty} قطعة
             </Text>
           </View>
         </View>
 
         <View style={styles.statsRow}>
           <View style={styles.statBoxTotal}>
-            <Text style={styles.statLabel}>المطلوب</Text>
+            <Text style={styles.statLabel}>الإجمالي المطلوب</Text>
             <Text style={styles.statValue}>{orderedQty} قطعة</Text>
           </View>
 
@@ -291,7 +291,10 @@ export function CuttingStepPanel({ order }: { order: OrderDetail }) {
           return (
             <View key={groupKey} style={groupStyles.colorCard}>
               <Pressable
-                style={groupStyles.colorHeader}
+                style={[
+                  groupStyles.colorHeader,
+                  isGroupOpen && groupStyles.colorHeaderOpen,
+                ]}
                 onPress={() =>
                   setExpandedGroups((prev) => ({
                     ...prev,
@@ -333,7 +336,7 @@ export function CuttingStepPanel({ order }: { order: OrderDetail }) {
                   <Ionicons
                     name={isGroupOpen ? "chevron-up" : "chevron-down"}
                     size={16}
-                    color={colors.textSecondary}
+                    color="#64748B"
                   />
                 </View>
               </Pressable>
@@ -407,7 +410,7 @@ export function CuttingStepPanel({ order }: { order: OrderDetail }) {
                             <Ionicons
                               name={isLineOpen ? "chevron-up" : "chevron-down"}
                               size={15}
-                              color={colors.textSecondary}
+                              color="#64748B"
                             />
                           </View>
                         </Pressable>
@@ -438,7 +441,7 @@ export function CuttingStepPanel({ order }: { order: OrderDetail }) {
                                       styles.lineStatLabelActive,
                                   ]}
                                 >
-                                  المطلوب
+                                  العدد الكلي
                                 </Text>
                                 <Text
                                   style={[
@@ -447,7 +450,7 @@ export function CuttingStepPanel({ order }: { order: OrderDetail }) {
                                       styles.lineStatValueActive,
                                   ]}
                                 >
-                                  {line.orderedQty} قطع
+                                  {line.orderedQty} قطعة
                                 </Text>
                               </Pressable>
 
@@ -485,7 +488,7 @@ export function CuttingStepPanel({ order }: { order: OrderDetail }) {
                                       styles.lineStatValueActive,
                                   ]}
                                 >
-                                  {line.cutQty} قطع
+                                  {line.cutQty} قطعة
                                 </Text>
                               </Pressable>
                             </View>
@@ -493,15 +496,15 @@ export function CuttingStepPanel({ order }: { order: OrderDetail }) {
                             <View style={styles.inputBlock}>
                               <Text style={styles.inputLabel}>
                                 {mode === "TOTAL"
-                                  ? "تعديل المطلوب :"
-                                  : "اضافة للقص :"}
+                                  ? "تعديل العدد الكلي :"
+                                  : "إضافة للقص :"}
                               </Text>
 
                               <View style={styles.inputRow}>
                                 <TextInput
                                   style={styles.input}
                                   placeholder="----"
-                                  placeholderTextColor={colors.textMuted}
+                                  placeholderTextColor="#9A9088"
                                   value={qtyValue}
                                   onChangeText={(v) =>
                                     setQtyMap((prev) => ({

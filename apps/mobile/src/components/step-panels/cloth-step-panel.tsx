@@ -9,7 +9,6 @@ import {
   useQueryClient,
 } from "@tanstack/react-query";
 
-import { CollapsibleCard } from "@/components/collapsible-card";
 import { confirmDialog } from "@/components/confirm-modal";
 import { StepActionsBar } from "@/components/step-actions-menu";
 import {
@@ -26,7 +25,7 @@ import { API_URL, ApiError, apiFetch } from "@/lib/api-client";
 import { colorDot } from "@/lib/color-dot";
 import { pickPhoto } from "@/lib/pick-photo";
 import { uploadAttachment } from "@/lib/upload-attachment";
-import { styles } from "@/styles/cloth-step-panel.styles";
+import { clothPalette, styles } from "@/styles/cloth-step-panel.styles";
 import { inlineStyles } from "@/styles/cloth-step-inline.styles";
 import { colors } from "@/styles/theme";
 
@@ -86,6 +85,12 @@ interface DraftSizeRow {
   qtyPerPiece: number | null;
   original?: OrderMaterialBreakdown;
   isNew?: boolean;
+}
+
+interface LinkedAccessory {
+  id: string;
+  label: string;
+  title: string;
 }
 
 const dimKey = (b: {
@@ -277,7 +282,7 @@ function FabricPhotos({ materialId }: { materialId: string }) {
   const qc = useQueryClient();
   const queryKey = ["attachments", "ORDER_MATERIAL", materialId];
 
-  const { data: photos } = useQuery({
+  const { data: photos = [] } = useQuery({
     queryKey,
     queryFn: () =>
       apiFetch<Attachment[]>(
@@ -299,29 +304,42 @@ function FabricPhotos({ materialId }: { materialId: string }) {
       ),
   });
 
+  const visible = photos.slice(0, 2);
+  const extraCount = photos.length - visible.length;
+
   return (
     <View style={styles.photoRow}>
-      {(photos ?? []).map((p) => (
-        <Image
-          key={p.id}
-          source={{ uri: `${API_URL}${p.url}` }}
-          style={styles.photoThumb}
-        />
-      ))}
-      <Pressable
-        style={[styles.photoAdd, upload.isPending && styles.disabled]}
-        disabled={upload.isPending}
-        onPress={() => upload.mutate()}
-      >
-        <Ionicons
-          name="camera-outline"
-          size={20}
-          color={colors.cloth.linkHint}
-        />
-        <Text style={styles.photoAddText}>
-          {photos?.length ? "تغيير" : "إضافة صورة"}
-        </Text>
-      </Pressable>
+      {visible.map((p, idx) => {
+        const uri = p.url.startsWith("http") ? p.url : `${API_URL}${p.url}`;
+        const showExtra = idx === visible.length - 1 && extraCount > 0;
+        return (
+          <View key={p.id} style={styles.photoThumbWrap}>
+            <Image source={{ uri }} style={styles.photoThumb} />
+            {showExtra ? (
+              <View style={styles.photoMoreOverlay}>
+                <Text style={styles.photoMoreText}>+{extraCount}</Text>
+              </View>
+            ) : null}
+          </View>
+        );
+      })}
+
+      {visible.length < 2 ? (
+        <Pressable
+          style={[styles.photoAdd, upload.isPending && styles.disabled]}
+          disabled={upload.isPending}
+          onPress={() => upload.mutate()}
+        >
+          <Ionicons
+            name="camera-outline"
+            size={18}
+            color={clothPalette.accentBlue}
+          />
+          <Text style={styles.photoAddText}>
+            {photos.length ? "إضافة" : "إضافة صورة"}
+          </Text>
+        </Pressable>
+      ) : null}
     </View>
   );
 }
@@ -484,9 +502,8 @@ function ColorSizesTable({
   };
 
   const handleSave = async () => {
-    let finalRows = [...drafts];
+    const finalRows = [...drafts];
 
-    // If user typed a new size & qty and tapped Save directly, include it automatically
     if (showAddRow && (newSize.trim() || newQty.trim())) {
       const { row, error } = buildPendingNewRow(finalRows);
       if (error) {
@@ -569,7 +586,6 @@ function ColorSizesTable({
                     ) : null}
                   </View>
 
-                  {/* Tapping the required quantity opens quick inline editing */}
                   <View style={[styles.cell, { alignItems: "center" }]}>
                     <Pressable
                       disabled={!canEdit}
@@ -584,8 +600,8 @@ function ColorSizesTable({
                       {canEdit ? (
                         <Ionicons
                           name="create-outline"
-                          size={12}
-                          color={colors.primary}
+                          size={11}
+                          color={clothPalette.accentBlue}
                         />
                       ) : null}
                     </Pressable>
@@ -616,8 +632,8 @@ function ColorSizesTable({
             >
               <Ionicons
                 name="add-circle-outline"
-                size={15}
-                color={colors.primary}
+                size={14}
+                color={clothPalette.primaryBlue}
               />
               <Text style={inlineStyles.quickAddText}>إضافة مقاس</Text>
             </Pressable>
@@ -632,8 +648,8 @@ function ColorSizesTable({
               >
                 <Ionicons
                   name="create-outline"
-                  size={14}
-                  color={colors.cloth.linkHint}
+                  size={13}
+                  color={clothPalette.headerText}
                 />
                 <Text style={inlineStyles.quickEditText}>تعديل الكميات</Text>
               </Pressable>
@@ -685,7 +701,11 @@ function ColorSizesTable({
                     onPress={() => stepRowQty(row.localId, -1)}
                     hitSlop={4}
                   >
-                    <Ionicons name="remove" size={14} color="#334155" />
+                    <Ionicons
+                      name="remove"
+                      size={14}
+                      color={clothPalette.titleInk}
+                    />
                   </Pressable>
 
                   <TextInput
@@ -705,7 +725,11 @@ function ColorSizesTable({
                     onPress={() => stepRowQty(row.localId, 1)}
                     hitSlop={4}
                   >
-                    <Ionicons name="add" size={14} color="#334155" />
+                    <Ionicons
+                      name="add"
+                      size={14}
+                      color={clothPalette.titleInk}
+                    />
                   </Pressable>
                 </View>
 
@@ -718,7 +742,11 @@ function ColorSizesTable({
                   onPress={() => removeRow(row)}
                   hitSlop={6}
                 >
-                  <Ionicons name="trash-outline" size={15} color="#DC2626" />
+                  <Ionicons
+                    name="trash-outline"
+                    size={15}
+                    color={clothPalette.deleteText}
+                  />
                 </Pressable>
               </View>
             );
@@ -774,8 +802,8 @@ function ColorSizesTable({
         >
           <Ionicons
             name="add-circle-outline"
-            size={15}
-            color={colors.primary}
+            size={14}
+            color={clothPalette.primaryBlue}
           />
           <Text style={inlineStyles.quickAddText}>إضافة مقاس آخر</Text>
         </Pressable>
@@ -787,7 +815,7 @@ function ColorSizesTable({
           disabled={isSaving}
           onPress={handleSave}
         >
-          <Ionicons name="checkmark" size={16} color="#FFFFFF" />
+          <Ionicons name="checkmark" size={15} color="#FFFFFF" />
           <Text style={inlineStyles.saveBtnText}>
             {isSaving ? "جاري الحفظ..." : "حفظ التعديلات"}
           </Text>
@@ -801,6 +829,223 @@ function ColorSizesTable({
           <Text style={inlineStyles.cancelBtnText}>إلغاء</Text>
         </Pressable>
       </View>
+    </View>
+  );
+}
+
+function ClothColorCard({
+  card,
+  index,
+  links,
+  defaultExpanded,
+  isSavingSizes,
+  isRemoving,
+  onEdit,
+  onDelete,
+  onSaveSizes,
+}: {
+  card: ColorCard;
+  index: number;
+  links: LinkedAccessory[];
+  defaultExpanded: boolean;
+  isSavingSizes: boolean;
+  isRemoving: boolean;
+  onEdit: () => void;
+  onDelete: () => void;
+  onSaveSizes: (draftRows: DraftSizeRow[]) => Promise<void>;
+}) {
+  const [expanded, setExpanded] = useState(defaultExpanded);
+
+  const fabricName =
+    card.fabric?.material?.name ?? card.fabric?.customName ?? "قماش";
+  const accessoryNames = [...new Set(links.map((l) => l.title))].join("، ");
+  const totalReq = card.rows.reduce((s, r) => s + r.required, 0);
+  const totalCut = card.rows.reduce((s, r) => s + r.prepared, 0);
+  const isFullyCut = totalReq > 0 && totalCut >= totalReq;
+  const isPartiallyCut = totalCut > 0 && totalCut < totalReq;
+
+  const statusPalette = isFullyCut
+    ? colors.status.completed
+    : isPartiallyCut
+      ? colors.status.inProgress
+      : colors.status.stopped;
+
+  const statusLabel = isFullyCut
+    ? "تم القص بالكامل"
+    : isPartiallyCut
+      ? `مقصوص جزئياً (${totalCut}/${totalReq})`
+      : "غير مقصوص";
+
+  const titleText = `اللون ${index + 1}: ${card.color}${
+    card.height != null || card.width != null
+      ? ` (${card.height ?? "—"} × ${card.width ?? "—"})`
+      : ""
+  }`;
+
+  return (
+    <View style={styles.card}>
+      {/* Collapsible Header */}
+      <Pressable
+        style={styles.cardHead}
+        onPress={() => setExpanded((prev) => !prev)}
+      >
+        <View style={styles.indexBadge}>
+          <Text style={styles.indexBadgeText}>{index + 1}</Text>
+        </View>
+
+        <Text style={styles.cardTitle} numberOfLines={1}>
+          {titleText}
+        </Text>
+
+        <View
+          style={[styles.swatch, { backgroundColor: colorDot(card.color) }]}
+        />
+
+        <View style={styles.fabricNamePill}>
+          <Text style={styles.fabricNameText} numberOfLines={1}>
+            {fabricName}
+          </Text>
+        </View>
+
+        <Ionicons
+          style={styles.cardChevron}
+          name={expanded ? "chevron-down" : "chevron-back"}
+          size={16}
+          color={clothPalette.chevron}
+        />
+      </Pressable>
+
+      {expanded ? (
+        <View style={styles.cardBody}>
+          {/* Media Row: 64x64 Photos + White Accessory Link Box */}
+          <View style={styles.mediaRow}>
+            {card.photoUrl ? (
+              <Pressable style={styles.photoThumbWrap} onPress={onEdit}>
+                <Image
+                  source={{ uri: card.photoUrl }}
+                  style={styles.photoThumb}
+                />
+              </Pressable>
+            ) : card.fabric ? (
+              <FabricPhotos materialId={card.fabric.id} />
+            ) : (
+              <Pressable style={styles.photoAdd} onPress={onEdit}>
+                <Ionicons
+                  name="camera-outline"
+                  size={18}
+                  color={clothPalette.accentBlue}
+                />
+                <Text style={styles.photoAddText}>إضافة صورة</Text>
+              </Pressable>
+            )}
+
+            <Pressable style={styles.linkBox} onPress={onEdit}>
+              {links.length > 0 ? (
+                links.map((l) => (
+                  <View key={l.id} style={styles.linkField}>
+                    <View style={styles.radio} />
+                    <Text style={styles.linkLabel} numberOfLines={1}>
+                      {l.label}
+                    </Text>
+                    <Ionicons
+                      name="chevron-back"
+                      size={12}
+                      color={clothPalette.radioBorder}
+                    />
+                  </View>
+                ))
+              ) : (
+                <View style={styles.linkField}>
+                  <View style={styles.radio} />
+                  <Text
+                    style={[styles.linkLabel, styles.linkLabelEmpty]}
+                    numberOfLines={1}
+                  >
+                    لم يُحدد إكسسوار
+                  </Text>
+                  <Ionicons
+                    name="chevron-back"
+                    size={12}
+                    color={clothPalette.radioBorder}
+                  />
+                </View>
+              )}
+
+              <Text style={styles.linkHint} numberOfLines={2}>
+                {links.length > 0
+                  ? `مرتبط مع ${accessoryNames} في مرحلة الإكسسوارات`
+                  : "اضغط لربط إكسسوار بهذا اللون"}
+              </Text>
+            </Pressable>
+          </View>
+
+          {/* Reserved Stock + Cut Status Strip */}
+          <View style={styles.statusBar}>
+            <View style={styles.reserveInfo}>
+              <Ionicons
+                name="cube-outline"
+                size={13}
+                color={clothPalette.primaryBlue}
+              />
+              <Text style={styles.reserveText}>
+                {card.totalReserved > 0
+                  ? `محجوز: ${card.totalReserved} ${card.unit}`
+                  : "غير محدد من المخزون"}
+              </Text>
+              {card.cutConsumed > 0 ? (
+                <Text style={styles.reserveSubText}>
+                  (مقصوص: {card.cutConsumed} {card.unit})
+                </Text>
+              ) : null}
+            </View>
+
+            <View
+              style={[
+                styles.cutStatusPill,
+                { backgroundColor: statusPalette.bg },
+              ]}
+            >
+              <View
+                style={[
+                  styles.cutStatusDot,
+                  { backgroundColor: statusPalette.dot },
+                ]}
+              />
+              <Text
+                style={[styles.cutStatusText, { color: statusPalette.text }]}
+              >
+                {statusLabel}
+              </Text>
+            </View>
+          </View>
+
+          {/* Sizes Table */}
+          <ColorSizesTable
+            card={card}
+            isSaving={isSavingSizes}
+            onSave={onSaveSizes}
+          />
+
+          <View style={styles.cardDivider} />
+
+          {/* Footer: Delete + Edit */}
+          <View style={styles.actions}>
+            {card.fabric ? (
+              <Pressable
+                style={[styles.deleteBtn, isRemoving && styles.disabled]}
+                disabled={isRemoving}
+                onPress={onDelete}
+              >
+                <Text style={styles.deleteBtnText}>حذف</Text>
+              </Pressable>
+            ) : null}
+
+            <Pressable style={styles.editBtn} onPress={onEdit}>
+              <Text style={styles.editBtnText}>تعديل</Text>
+            </Pressable>
+          </View>
+        </View>
+      ) : null}
     </View>
   );
 }
@@ -835,7 +1080,7 @@ export function ClothStepPanel({ order }: { order: OrderDetail }) {
       apiFetch<OrderMaterial[]>(`/orders/${orderId}/materials?kind=ACCESSORY`),
   });
 
-  const linkedAccessories = (color: string) =>
+  const linkedAccessories = (color: string): LinkedAccessory[] =>
     accessories.flatMap((om) =>
       (om.breakdowns ?? [])
         .filter((b) => {
@@ -875,7 +1120,6 @@ export function ClothStepPanel({ order }: { order: OrderDetail }) {
         height: card.height,
       });
 
-      // Keep breakdowns belonging to other colors/dimensions on the same material
       const untouchedBreakdowns = (card.fabric.breakdowns ?? [])
         .filter((b) => dimKey(b) !== targetDimKey)
         .map(toBreakdownPayload);
@@ -1006,11 +1250,15 @@ export function ClothStepPanel({ order }: { order: OrderDetail }) {
     fulfillment?.lines ?? [],
     fabrics,
   );
+  const skipped = clothStep?.status === "SKIPPED";
 
   return (
     <View style={styles.panel}>
       <View style={styles.sectionRow}>
-        <Text style={styles.sectionTitle}>الأقمشة المعتمدة</Text>
+        <Text style={styles.sectionTitle} numberOfLines={1}>
+          الأقمشة المعتمدة {cards.length > 0 ? `(${cards.length})` : ""}
+        </Text>
+
         {clothStep ? (
           <StepActionsBar
             step={clothStep}
@@ -1018,7 +1266,7 @@ export function ClothStepPanel({ order }: { order: OrderDetail }) {
               {
                 key: "add-cloth",
                 label: "إضافة قماش",
-                color: colors.primary,
+                color: clothPalette.addGreen,
                 onPress: () => openForm(),
               },
               ...(cards.length > 0
@@ -1028,7 +1276,7 @@ export function ClothStepPanel({ order }: { order: OrderDetail }) {
                       label: syncQuantities.isPending
                         ? "جاري المزامنة..."
                         : "مزامنة",
-                      color: colors.primary,
+                      color: clothPalette.primaryBlue,
                       disabled: syncQuantities.isPending,
                       onPress: () => syncQuantities.mutate(),
                     } as const,
@@ -1039,195 +1287,36 @@ export function ClothStepPanel({ order }: { order: OrderDetail }) {
         ) : null}
       </View>
 
-      {cards.length === 0 ? (
+      {skipped && cards.length === 0 ? (
+        <Text style={styles.empty}>
+          هذه المرحلة غير مطلوبة لهذا الطلب. يمكنك إلغاء التخطي من القائمة.
+        </Text>
+      ) : cards.length === 0 ? (
         <Text style={styles.empty}>لا توجد أنواع أقمشة بعد</Text>
-      ) : null}
-
-      {cards.map((card, i) => {
-        const links = linkedAccessories(card.color);
-        const accessoryNames = [...new Set(links.map((l) => l.title))].join(
-          "، ",
-        );
-        const edit = () => {
-          if (!card.fabric) return;
-          openForm({
-            materialId: card.fabric.id,
-            color: encodeURIComponent(card.color),
-          });
-        };
-
-        const fabricName =
-          card.fabric?.material?.name ??
-          card.fabric?.customName ??
-          "قماش غير معروف";
-        const totalReq = card.rows.reduce((s, r) => s + r.required, 0);
-        const totalCut = card.rows.reduce((s, r) => s + r.prepared, 0);
-        const isFullyCut = totalReq > 0 && totalCut >= totalReq;
-
-        return (
-          <CollapsibleCard
+      ) : (
+        cards.map((card, i) => (
+          <ClothColorCard
             key={card.key}
-            title={`اللون ${i + 1}: ${card.color}${
-              card.height != null || card.width != null
-                ? ` (${card.height ?? "—"} × ${card.width ?? "—"})`
-                : ""
-            }`}
-            subtitle={`${fabricName} • المقاسات ${card.rows.length} • القص ${totalCut}/${totalReq}`}
-            dotColor={colorDot(card.color)}
-            completed={isFullyCut}
-            completedLabel="تم القص بالكامل"
-            defaultExpanded={false}
-          >
-            <View style={styles.mediaRow}>
-              {card.photoUrl ? (
-                <Pressable onPress={edit}>
-                  <Image
-                    source={{ uri: card.photoUrl }}
-                    style={styles.photoThumb}
-                  />
-                </Pressable>
-              ) : card.fabric ? (
-                <FabricPhotos materialId={card.fabric.id} />
-              ) : (
-                <Pressable style={styles.photoAdd} onPress={edit}>
-                  <Ionicons
-                    name="camera-outline"
-                    size={20}
-                    color={colors.cloth.linkHint}
-                  />
-                  <Text style={styles.photoAddText}>إضافة صورة</Text>
-                </Pressable>
-              )}
-
-              <Pressable style={styles.linkBox} onPress={edit}>
-                {links.length > 0 ? (
-                  links.map((l) => (
-                    <View key={l.id} style={styles.linkField}>
-                      <Text style={styles.linkLabel} numberOfLines={1}>
-                        {l.label}
-                      </Text>
-                      <View style={styles.radio} />
-                      <Ionicons
-                        name="chevron-back"
-                        size={12}
-                        color={colors.cloth.linkHint}
-                      />
-                    </View>
-                  ))
-                ) : (
-                  <View style={styles.linkField}>
-                    <Text
-                      style={[styles.linkLabel, styles.linkLabelEmpty]}
-                      numberOfLines={1}
-                    >
-                      لم يُحدد إكسسوار
-                    </Text>
-                    <View style={styles.radio} />
-                    <Ionicons
-                      name="chevron-back"
-                      size={12}
-                      color={colors.cloth.linkHint}
-                    />
-                  </View>
-                )}
-                <Text style={styles.linkHint} numberOfLines={2}>
-                  {links.length > 0
-                    ? `مرتبط مع ${accessoryNames} في مرحلة الإكسسوارات`
-                    : "اضغط لربط إكسسوار بهذا اللون"}
-                </Text>
-              </Pressable>
-            </View>
-
-            {/* Reserved stock + cut status strip */}
-            {(() => {
-              const isPartiallyCut = totalCut > 0 && totalCut < totalReq;
-              const statusPalette = isFullyCut
-                ? colors.status.completed
-                : isPartiallyCut
-                  ? colors.status.inProgress
-                  : colors.status.stopped;
-
-              const statusLabel = isFullyCut
-                ? "تم القص بالكامل"
-                : isPartiallyCut
-                  ? `مقصوص جزئياً (${totalCut}/${totalReq})`
-                  : "غير مقصوص";
-
-              return (
-                <View style={styles.statusBar}>
-                  <View style={styles.reserveInfo}>
-                    <Ionicons
-                      name="cube-outline"
-                      size={14}
-                      color={colors.primary}
-                    />
-                    <Text style={styles.reserveText}>
-                      {card.totalReserved > 0
-                        ? `محجوز: ${card.totalReserved} ${card.unit}`
-                        : "غير محدد من المخزون"}
-                    </Text>
-                    {card.cutConsumed > 0 ? (
-                      <Text style={styles.reserveSubText}>
-                        (مقصوص: {card.cutConsumed} {card.unit})
-                      </Text>
-                    ) : null}
-                  </View>
-
-                  <View
-                    style={[
-                      styles.cutStatusPill,
-                      { backgroundColor: statusPalette.bg },
-                    ]}
-                  >
-                    <View
-                      style={[
-                        styles.cutStatusDot,
-                        { backgroundColor: statusPalette.dot },
-                      ]}
-                    />
-                    <Text
-                      style={[
-                        styles.cutStatusText,
-                        { color: statusPalette.text },
-                      ]}
-                    >
-                      {statusLabel}
-                    </Text>
-                  </View>
-                </View>
-              );
-            })()}
-
-            <ColorSizesTable
-              card={card}
-              isSaving={saveCardSizes.isPending}
-              onSave={(draftRows) =>
-                saveCardSizes.mutateAsync({ card, draftRows })
-              }
-            />
-
-            <View style={styles.cardDivider} />
-
-            <View style={styles.actions}>
-              <Pressable style={styles.editBtn} onPress={edit}>
-                <Text style={styles.editBtnText}>تعديل القماش</Text>
-              </Pressable>
-              {card.fabric ? (
-                <Pressable
-                  style={[
-                    styles.deleteBtn,
-                    removeColor.isPending && styles.disabled,
-                  ]}
-                  disabled={removeColor.isPending}
-                  onPress={() => confirmRemove(card)}
-                >
-                  <Text style={styles.deleteBtnText}>حذف</Text>
-                </Pressable>
-              ) : null}
-            </View>
-          </CollapsibleCard>
-        );
-      })}
+            card={card}
+            index={i}
+            links={linkedAccessories(card.color)}
+            defaultExpanded={i === 0}
+            isSavingSizes={saveCardSizes.isPending}
+            isRemoving={removeColor.isPending}
+            onEdit={() => {
+              if (!card.fabric) return;
+              openForm({
+                materialId: card.fabric.id,
+                color: encodeURIComponent(card.color),
+              });
+            }}
+            onDelete={() => confirmRemove(card)}
+            onSaveSizes={(draftRows) =>
+              saveCardSizes.mutateAsync({ card, draftRows })
+            }
+          />
+        ))
+      )}
     </View>
   );
 }

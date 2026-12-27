@@ -13,7 +13,6 @@ import { useRouter } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
-import { CollapsibleCard } from "@/components/collapsible-card";
 import { confirmDialog } from "@/components/confirm-modal";
 import { StepActionsBar } from "@/components/step-actions-menu";
 import { AccessoryPrepTab } from "@/components/step-panels/accessory-prep-tab";
@@ -36,6 +35,132 @@ function getAttachmentUrl(att?: { id: string; url?: string } | null) {
 }
 
 const fmt = (v: string | number | null | undefined) => String(Number(v) || 0);
+
+function AccessoryItemCard({
+  om,
+  onEdit,
+  onDelete,
+  defaultExpanded = false,
+}: {
+  om: OrderMaterial;
+  onEdit: (materialId: string) => void;
+  onDelete: (om: OrderMaterial) => void;
+  defaultExpanded?: boolean;
+}) {
+  const [expanded, setExpanded] = useState(defaultExpanded);
+  const name = om.material?.name ?? om.customName ?? "إكسسوار";
+  const breakdowns = om.breakdowns ?? [];
+  const thumbUri =
+    breakdowns.map((b) => getAttachmentUrl(b.attachment)).find(Boolean) ?? null;
+
+  return (
+    <View style={styles.card}>
+      <Pressable
+        style={styles.cardHeader}
+        onPress={() => setExpanded((prev) => !prev)}
+      >
+        {/* Right: 44x44 thumbnail */}
+        <View style={styles.thumb}>
+          {thumbUri ? (
+            <Image source={{ uri: thumbUri }} style={styles.thumbImg} />
+          ) : (
+            <Ionicons name="image-outline" size={20} color={colors.textMuted} />
+          )}
+        </View>
+
+        {/* Middle (right-aligned): title + quantity */}
+        <View style={styles.cardInfo}>
+          <Text style={styles.cardName} numberOfLines={1}>
+            {name}
+          </Text>
+          <Text style={styles.qtyLabel} numberOfLines={1}>
+            الكمية:{" "}
+            <Text style={styles.qtyValue}>
+              {fmt(om.quantity)} {om.unit}
+            </Text>
+          </Text>
+        </View>
+
+        {/* Left: collapse/expand chevron */}
+        <View style={styles.chevronWrap}>
+          <Ionicons
+            name={expanded ? "chevron-up" : "chevron-down"}
+            size={18}
+            color="#64748B"
+          />
+        </View>
+      </Pressable>
+
+      {expanded ? (
+        <View style={styles.cardBody}>
+          {om.note ? <Text style={styles.note}>{om.note}</Text> : null}
+
+          {breakdowns.length > 0 ? (
+            <View style={styles.colorsList}>
+              {breakdowns.map((b) => {
+                const linkedList = b.clothColors?.length
+                  ? b.clothColors
+                  : b.clothColor
+                    ? [b.clothColor]
+                    : [];
+                return (
+                  <View key={b.id} style={styles.colorRow}>
+                    {/* Right: color dot */}
+                    <View
+                      style={[
+                        styles.dot,
+                        { backgroundColor: colorDot(b.color) },
+                      ]}
+                    />
+
+                    {/* Middle: color name + linked cloth */}
+                    <View style={styles.colorInfo}>
+                      <Text style={styles.colorName} numberOfLines={1}>
+                        {b.color}
+                      </Text>
+                      <Text style={styles.colorSub} numberOfLines={2}>
+                        {linkedList.length > 0
+                          ? `مرتبط بقماش: ${linkedList.join("، ")}`
+                          : "غير مرتبط بعد (احتياطي)"}
+                      </Text>
+                    </View>
+
+                    {/* Left: quantity pill */}
+                    <View style={styles.qtyPill}>
+                      <Text style={styles.qtyPillText}>
+                        {fmt(b.quantity)} {om.unit}
+                      </Text>
+                    </View>
+                  </View>
+                );
+              })}
+            </View>
+          ) : null}
+
+          <View style={styles.footerWrap}>
+            <View style={styles.divider} />
+            <View style={styles.footer}>
+              <Pressable
+                style={[styles.footerBtn, styles.deleteBtn]}
+                hitSlop={6}
+                onPress={() => onDelete(om)}
+              >
+                <Text style={styles.deleteText}>حذف</Text>
+              </Pressable>
+              <Pressable
+                style={[styles.footerBtn, styles.editBtn]}
+                hitSlop={6}
+                onPress={() => onEdit(om.id)}
+              >
+                <Text style={styles.editText}>تعديل</Text>
+              </Pressable>
+            </View>
+          </View>
+        </View>
+      ) : null}
+    </View>
+  );
+}
 
 export function AccessoriesStepPanel({ order }: { order: OrderDetail }) {
   const id = order.id;
@@ -125,7 +250,7 @@ export function AccessoriesStepPanel({ order }: { order: OrderDetail }) {
       <>
         <View style={styles.headerRow}>
           <Text style={styles.sectionTitle}>
-            الاكسسوارات المطلوبة ({items.length})
+            قائمة الإكسسوارات ({items.length})
           </Text>
           <Pressable style={styles.addBtn} hitSlop={6} onPress={goAdd}>
             <Ionicons
@@ -144,101 +269,15 @@ export function AccessoriesStepPanel({ order }: { order: OrderDetail }) {
             لم يتم إضافة إكسسوارات لهذا الطلب بعد
           </Text>
         ) : (
-          items.map((om) => {
-            const name = om.material?.name ?? om.customName ?? "إكسسوار";
-            const breakdowns = om.breakdowns ?? [];
-            const thumbUri =
-              breakdowns
-                .map((b) => getAttachmentUrl(b.attachment))
-                .find(Boolean) ?? null;
-            return (
-              <CollapsibleCard
-                key={om.id}
-                title={name}
-                subtitle={`الكمية: ${fmt(om.quantity)} ${om.unit}${
-                  breakdowns.length > 0 ? ` • ${breakdowns.length} ألوان` : ""
-                }`}
-                dotColor={colorDot(om.breakdowns?.[0]?.color ?? name)}
-                defaultExpanded={false}
-              >
-                <View style={styles.cardTop}>
-                  <View style={styles.thumb}>
-                    {thumbUri ? (
-                      <Image
-                        source={{ uri: thumbUri }}
-                        style={styles.thumbImg}
-                      />
-                    ) : (
-                      <Ionicons
-                        name="image-outline"
-                        size={20}
-                        color={colors.textMuted}
-                      />
-                    )}
-                  </View>
-                </View>
-
-                {om.note ? <Text style={styles.note}>{om.note}</Text> : null}
-
-                {breakdowns.length > 0 ? (
-                  <View style={styles.colorsList}>
-                    {breakdowns.map((b) => {
-                      const linkedList = b.clothColors?.length
-                        ? b.clothColors
-                        : b.clothColor
-                          ? [b.clothColor]
-                          : [];
-                      return (
-                        <View key={b.id} style={styles.colorRow}>
-                          <View
-                            style={[
-                              styles.dot,
-                              { backgroundColor: colorDot(b.color) },
-                            ]}
-                          />
-                          <View style={styles.colorInfo}>
-                            <Text style={styles.colorName} numberOfLines={1}>
-                              {b.color}
-                            </Text>
-                            <Text style={styles.colorSub} numberOfLines={2}>
-                              {linkedList.length > 0
-                                ? `مرتبط بقماش: ${linkedList.join("، ")}`
-                                : "غير مرتبط بعد (احتياطي)"}
-                            </Text>
-                          </View>
-                          <View style={styles.qtyPill}>
-                            <Text style={styles.qtyPillText}>
-                              {fmt(b.quantity)} {om.unit}
-                            </Text>
-                          </View>
-                        </View>
-                      );
-                    })}
-                  </View>
-                ) : null}
-
-                <View style={styles.footerWrap}>
-                  <View style={styles.divider} />
-                  <View style={styles.footer}>
-                    <Pressable
-                      style={[styles.footerBtn, styles.editBtn]}
-                      hitSlop={6}
-                      onPress={() => goEdit(om.id)}
-                    >
-                      <Text style={styles.editText}>تعديل</Text>
-                    </Pressable>
-                    <Pressable
-                      style={[styles.footerBtn, styles.deleteBtn]}
-                      hitSlop={6}
-                      onPress={() => confirmDelete(om)}
-                    >
-                      <Text style={styles.deleteText}>حذف</Text>
-                    </Pressable>
-                  </View>
-                </View>
-              </CollapsibleCard>
-            );
-          })
+          items.map((om) => (
+            <AccessoryItemCard
+              key={om.id}
+              om={om}
+              onEdit={goEdit}
+              onDelete={confirmDelete}
+              defaultExpanded={false}
+            />
+          ))
         )}
       </>
     );
@@ -327,7 +366,7 @@ export function AccessoriesStepPanel({ order }: { order: OrderDetail }) {
           <View
             style={{
               display: shownTab === "LIST" ? "flex" : "none",
-              gap: 10,
+              gap: 12,
             }}
           >
             {list}
@@ -365,6 +404,7 @@ const local = StyleSheet.create({
     fontFamily: fonts.bold,
     fontSize: 14,
     color: colors.textPrimary,
+    textAlign: "right",
     writingDirection: "rtl",
   },
   summaryActionsWrap: {
@@ -372,13 +412,14 @@ const local = StyleSheet.create({
   },
   summarySubRow: {
     width: "100%",
-    flexDirection: "row",
+    flexDirection: rtl.row,
     justifyContent: "flex-start",
   },
   summarySub: {
     fontFamily: fonts.regular,
     fontSize: 13,
     color: colors.textSecondary,
+    textAlign: "right",
     writingDirection: "rtl",
   },
 });

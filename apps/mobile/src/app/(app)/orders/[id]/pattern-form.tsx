@@ -642,11 +642,6 @@ export default function PatternFormScreen() {
         <View style={styles.card}>
           <View style={styles.cardHeader}>
             <View style={styles.cardTitleRow}>
-              <Ionicons
-                name="calendar-outline"
-                size={18}
-                color={colors.primary}
-              />
               <Text style={styles.cardTitle}>تاريخ المرحلة</Text>
             </View>
             <Pressable
@@ -898,9 +893,7 @@ export default function PatternFormScreen() {
                 />
                 <Pressable
                   style={styles.photoRemoveBadge}
-                  onPress={() =>
-                    confirmDeleteAttachment(photo.id, "image")
-                  }
+                  onPress={() => confirmDeleteAttachment(photo.id, "image")}
                 >
                   <Ionicons name="close" size={14} color="#FFFFFF" />
                 </Pressable>
