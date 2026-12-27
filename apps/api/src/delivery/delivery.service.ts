@@ -116,15 +116,9 @@ export class DeliveryService {
             ? await tx.packagingRecord.create({ data })
             : await tx.accessoryFittingRecord.create({ data });
 
-      await syncStepCompletion(
-        tx,
-        orderId,
-        stage === 'ACCESSORY_FITTING' ? 'ACCESSORY_FITTING' : 'IRONING',
-      );
-
       if (step && step.status === OrderStepStatus.NOT_STARTED) {
-        await tx.orderStep.update({
-          where: { id: step.id },
+        await tx.orderStep.updateMany({
+          where: { id: step.id, status: OrderStepStatus.NOT_STARTED },
           data: {
             status: OrderStepStatus.IN_PROGRESS,
             startedAt: new Date(),
@@ -132,6 +126,12 @@ export class DeliveryService {
           },
         });
       }
+
+      await syncStepCompletion(
+        tx,
+        orderId,
+        stage === 'ACCESSORY_FITTING' ? 'ACCESSORY_FITTING' : 'IRONING',
+      );
 
       return record;
     });
@@ -289,14 +289,12 @@ export class DeliveryService {
         },
       });
 
-      await syncStepCompletion(tx, orderId, 'FINAL_CHECK');
-
       const step = order.steps.find(
         (s) => s.type === OrderStepType.FINAL_CHECK,
       );
       if (step && step.status === OrderStepStatus.NOT_STARTED) {
-        await tx.orderStep.update({
-          where: { id: step.id },
+        await tx.orderStep.updateMany({
+          where: { id: step.id, status: OrderStepStatus.NOT_STARTED },
           data: {
             status: OrderStepStatus.IN_PROGRESS,
             startedAt: new Date(),
@@ -304,6 +302,8 @@ export class DeliveryService {
           },
         });
       }
+
+      await syncStepCompletion(tx, orderId, 'FINAL_CHECK');
 
       return qc;
     });
@@ -394,12 +394,10 @@ export class DeliveryService {
         },
       });
 
-      await syncStepCompletion(tx, orderId, 'DELIVERY');
-
       const step = order.steps.find((s) => s.type === OrderStepType.DELIVERY);
       if (step && step.status === OrderStepStatus.NOT_STARTED) {
-        await tx.orderStep.update({
-          where: { id: step.id },
+        await tx.orderStep.updateMany({
+          where: { id: step.id, status: OrderStepStatus.NOT_STARTED },
           data: {
             status: OrderStepStatus.IN_PROGRESS,
             startedAt: new Date(),
@@ -407,6 +405,8 @@ export class DeliveryService {
           },
         });
       }
+
+      await syncStepCompletion(tx, orderId, 'DELIVERY');
 
       return delivery;
     });
@@ -509,6 +509,8 @@ export class DeliveryService {
       qcSums,
       deliveredSums,
       returnSums,
+      releasedSums,
+      repairReturnSums,
     ] = await Promise.all([
       this.prisma.ironingRecord.groupBy({
         by: ['orderLineId'],
@@ -540,6 +542,22 @@ export class DeliveryService {
         where: { orderLineId: { in: lineIds } },
         _sum: { quantity: true },
       }),
+      this.prisma.workshopTransfer.groupBy({
+        by: ['orderLineId'],
+        where: {
+          orderLineId: { in: lineIds },
+          toTarget: WorkshopTransferTarget.NEXT_STEP,
+        },
+        _sum: { quantity: true },
+      }),
+      this.prisma.returnItem.groupBy({
+        by: ['orderLineId'],
+        where: {
+          orderLineId: { in: lineIds },
+          disposition: ReturnDisposition.REPAIR,
+        },
+        _sum: { quantity: true },
+      }),
     ]);
 
     const ironMap = new Map(
@@ -563,17 +581,19 @@ export class DeliveryService {
     const retMap = new Map(
       returnSums.map((r) => [r.orderLineId, r._sum.quantity ?? 0]),
     );
+    const releasedMap = new Map(
+      releasedSums.map((r) => [r.orderLineId, r._sum.quantity ?? 0]),
+    );
+    const repairMap = new Map(
+      repairReturnSums.map((r) => [r.orderLineId, r._sum.quantity ?? 0]),
+    );
 
-    const workshopOutputMap = new Map<string, number>();
-    const readyMap = new Map<string, number>();
-    for (const l of order.lines) {
-      const [workshopOut, readyQc] = await Promise.all([
-        this.getWorkshopOutputQty(this.prisma, l.id),
-        this.getReadyForQcQty(this.prisma, l.id, order.steps),
-      ]);
-      workshopOutputMap.set(l.id, workshopOut);
-      readyMap.set(l.id, readyQc);
-    }
+    const ironingApplies =
+      order.steps.find((s) => s.type === OrderStepType.IRONING)?.status !==
+      OrderStepStatus.SKIPPED;
+    const fittingApplies =
+      order.steps.find((s) => s.type === OrderStepType.ACCESSORY_FITTING)
+        ?.status !== OrderStepStatus.SKIPPED;
 
     return {
       orderId,
@@ -581,10 +601,21 @@ export class DeliveryService {
       lines: order.lines.map((l) => {
         const qc = qcMap.get(l.id) ?? { passed: 0, rejected: 0 };
         const deliveredQty = delMap.get(l.id) ?? 0;
-        const workshopOutputQty = workshopOutputMap.get(l.id) ?? 0;
+        const workshopOutputQty =
+          (releasedMap.get(l.id) ?? 0) + (repairMap.get(l.id) ?? 0);
         const ironedQty = ironMap.get(l.id) ?? 0;
         const packagedQty = packMap.get(l.id) ?? 0;
         const fittedQty = fitMap.get(l.id) ?? 0;
+
+        const qcSources: number[] = [];
+        if (ironingApplies) {
+          qcSources.push(Math.max(ironedQty, packagedQty));
+        }
+        if (fittingApplies) {
+          qcSources.push(fittedQty);
+        }
+        const readyTotal =
+          qcSources.length > 0 ? Math.min(...qcSources) : workshopOutputQty;
 
         return {
           id: l.id,
@@ -601,10 +632,7 @@ export class DeliveryService {
             workshopOutputQty - packagedQty,
           ),
           availableForFittingQty: Math.max(0, workshopOutputQty - fittedQty),
-          readyForQcQty: Math.max(
-            0,
-            readyMap.get(l.id)! - (qc.passed + qc.rejected),
-          ),
+          readyForQcQty: Math.max(0, readyTotal - (qc.passed + qc.rejected)),
           qcPassedQty: qc.passed,
           qcRejectedQty: qc.rejected,
           readyToDeliverQty: Math.max(0, qc.passed - deliveredQty),

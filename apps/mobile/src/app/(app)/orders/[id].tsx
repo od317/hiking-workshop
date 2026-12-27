@@ -38,10 +38,7 @@ import { EditDeleteActions } from "@/components/edit-delete-actions";
 import { StepPdfExportModal } from "@/components/step-pdf-export-modal";
 import { StepBackfillModal } from "@/components/step-backfill-modal";
 import { SendBackModal } from "@/components/send-back-action";
-import {
-  StepActionsBar,
-  StepActionsProvider,
-} from "@/components/step-actions-menu";
+import { StepActionsProvider } from "@/components/step-actions-menu";
 import {
   OrderDetail,
   OrderStep,
@@ -71,17 +68,7 @@ const SEASON_PRESETS = [
   "خريفي",
 ];
 
-// Add each step type here as you move its custom button (e.g. إضافة قماش) into <StepActionsBar />
-const STEPS_WITH_OWN_BAR = new Set<OrderStepType>([
-  "SAMPLE",
-  "CLOTH",
-  "CUTTING",
-  "WORKSHOP",
-  "IRONING",
-  "ACCESSORY_FITTING",
-  "FINAL_CHECK",
-  "DELIVERY",
-]);
+
 
 function computeTargetIndex(heights: number[], from: number, y: number) {
   const tops: number[] = [];
@@ -1133,10 +1120,6 @@ export default function OrderDetailScreen() {
                   onDragMove={handleDragMove}
                   onDragEnd={handleDragEnd}
                 >
-                  {!STEPS_WITH_OWN_BAR.has(step.type) ? (
-                    <StepActionsBar step={step} />
-                  ) : null}
-
                   <StepPanel
                     order={order}
                     step={step}
