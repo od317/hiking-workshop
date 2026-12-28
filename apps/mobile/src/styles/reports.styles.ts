@@ -351,4 +351,18 @@ export const styles = StyleSheet.create({
     color: colors.dangerText,
     textAlign: "center",
   },
+  headerPdfBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+    backgroundColor: "#1E3A8A",
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: radius.md,
+  },
+  headerPdfBtnText: {
+    fontFamily: fonts.bold,
+    fontSize: 12,
+    color: colors.onPrimary,
+  },
 });

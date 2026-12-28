@@ -11,7 +11,7 @@ import {
 } from "react-native";
 import { useRouter } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { CollapsibleCard } from "@/components/collapsible-card";
 import { DatePickerModal } from "@/components/DatePickerModal";
@@ -26,6 +26,7 @@ import { ApiError, apiFetch } from "@/lib/api-client";
 import { colorDot } from "@/lib/color-dot";
 import { styles } from "@/styles/reports.styles";
 import { colors } from "@/styles/theme";
+import { ReportPdfModal } from "@/components/ReportPdfModal";
 
 type ReportTab = "STEPS" | "FABRICS" | "WORKSHOPS";
 type PresetKey =
@@ -89,6 +90,7 @@ function makePresetRange(preset: Exclude<PresetKey, "CUSTOM">): {
 
 export default function ReportsScreen() {
   const router = useRouter();
+  const qc = useQueryClient();
 
   const initial = useMemo(() => makePresetRange("LAST_30"), []);
   const [preset, setPreset] = useState<PresetKey>("LAST_30");
@@ -101,6 +103,7 @@ export default function ReportsScreen() {
   const [search, setSearch] = useState("");
   const [wsStageFilter, setWsStageFilter] =
     useState<WorkshopStageFilter>("ALL");
+  const [pdfModalOpen, setPdfModalOpen] = useState(false);
 
   const fromYmd = toYmd(fromDate);
   const toYmdStr = toYmd(toDate);
@@ -189,11 +192,66 @@ export default function ReportsScreen() {
     });
   }, [workshopsQuery.data, wsStageFilter]);
 
+  const ensureReportDataForPdf = async (needs: {
+    fabrics: boolean;
+    workshops: boolean;
+  }) => {
+    const [overview, fabrics, workshops] = await Promise.all([
+      overviewQuery.data
+        ? Promise.resolve(overviewQuery.data)
+        : qc.ensureQueryData({
+            queryKey: ["reports", "overview", queryString],
+            queryFn: () =>
+              apiFetch<ReportsOverviewResponse>(
+                `/reports/overview?${queryString}`,
+              ),
+          }),
+      needs.fabrics
+        ? qc.ensureQueryData({
+            queryKey: ["reports", "fabrics", queryString],
+            queryFn: () =>
+              apiFetch<FabricsReportResponse>(
+                `/reports/fabrics?${queryString}`,
+              ),
+          })
+        : Promise.resolve(fabricsQuery.data),
+      needs.workshops
+        ? qc.ensureQueryData({
+            queryKey: ["reports", "workshops", queryString],
+            queryFn: () =>
+              apiFetch<WorkshopsReportResponse>(
+                `/reports/workshops?${queryString}`,
+              ),
+          })
+        : Promise.resolve(workshopsQuery.data),
+    ]);
+
+    return { overview, fabrics, workshops };
+  };
+
   const kpis = overviewQuery.data?.kpis;
 
   return (
     <View style={styles.container}>
-      <ScreenHeader title="تقرير الإنجاز" />
+      <ScreenHeader
+        title="تقرير الإنجاز"
+        rightAction={
+          <Pressable
+            style={styles.headerPdfBtn}
+            onPress={() => setPdfModalOpen(true)}
+            hitSlop={6}
+          >
+            <Ionicons
+              name="document-text-outline"
+              size={15}
+              color={colors.onPrimary}
+            />
+            <Text style={styles.headerPdfBtnText} numberOfLines={1}>
+              PDF
+            </Text>
+          </Pressable>
+        }
+      />
 
       <ScrollView
         contentContainerStyle={styles.content}
@@ -285,7 +343,6 @@ export default function ReportsScreen() {
               />
             </Pressable>
           </View>
-
         </View>
 
         {/* 2. Top KPI Summary */}
@@ -873,6 +930,21 @@ export default function ReportsScreen() {
           if (activePicker) handlePickedDate(activePicker, picked);
           setActivePicker(null);
         }}
+      />
+
+      <ReportPdfModal
+        visible={pdfModalOpen}
+        onClose={() => setPdfModalOpen(false)}
+        activeTab={tab}
+        fromYmd={fromYmd}
+        toYmd={toYmdStr}
+        stepsParam={stepsParam}
+        search={search}
+        currentWsStage={wsStageFilter}
+        overviewData={overviewQuery.data}
+        fabricsData={fabricsQuery.data}
+        workshopsData={workshopsQuery.data}
+        ensureData={ensureReportDataForPdf}
       />
     </View>
   );

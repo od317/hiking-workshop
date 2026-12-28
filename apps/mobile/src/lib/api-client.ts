@@ -98,6 +98,45 @@ export async function apiFetch<T>(
   return (await res.json()) as T;
 }
 
+export async function apiFetchBytes(
+  path: string,
+  options: RequestOptions = {},
+  isRetry = false,
+): Promise<Uint8Array> {
+  const { body, skipAuth, headers, ...rest } = options;
+  const reqHeaders: Record<string, string> = {
+    ...(body !== undefined ? { "Content-Type": "application/json" } : {}),
+    ...(headers as Record<string, string>),
+  };
+
+  if (!skipAuth) {
+    const token = await tokenStorage.getAccessToken();
+    if (token) reqHeaders.Authorization = `Bearer ${token}`;
+  }
+
+  const res = await fetch(`${BASE_URL}${path}`, {
+    ...rest,
+    headers: reqHeaders,
+    body: body !== undefined ? JSON.stringify(body) : undefined,
+  });
+
+  if (res.status === 401 && !skipAuth && !isRetry) {
+    const newAccessToken = await refreshAccessToken();
+    if (newAccessToken) {
+      return apiFetchBytes(path, options, true);
+    }
+  }
+
+  if (!res.ok) {
+    const errorBody = await res.json().catch(() => null);
+    const message =
+      (errorBody as { message?: string } | null)?.message ?? res.statusText;
+    throw new ApiError(res.status, message, errorBody);
+  }
+
+  return new Uint8Array(await res.arrayBuffer());
+}
+
 export async function apiUpload<T>(
   path: string,
   formData: FormData,

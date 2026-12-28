@@ -136,6 +136,7 @@ export default function LoginScreen() {
                   />
                   <TextInput
                     style={styles.input}
+                    textAlign="right"
                     placeholder={t("auth.usernamePlaceholder", {
                       defaultValue: "أدخل اسم المستخدم",
                     })}
@@ -190,6 +191,7 @@ export default function LoginScreen() {
                   <TextInput
                     ref={passwordRef}
                     style={styles.input}
+                    textAlign="right"
                     placeholder="••••••••"
                     placeholderTextColor={PALETTE.placeholder}
                     secureTextEntry={!showPassword}
@@ -329,6 +331,8 @@ const styles = StyleSheet.create({
     fontFamily: fonts.regular,
     fontSize: 14.5,
     color: PALETTE.textDark,
+    textAlign: "right",
+    writingDirection: "rtl",
     paddingVertical: 0,
   },
   fieldError: {
