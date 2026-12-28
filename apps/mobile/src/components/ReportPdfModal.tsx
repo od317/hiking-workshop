@@ -1,12 +1,12 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
-  I18nManager,
+  KeyboardAvoidingView,
   Modal,
+  Platform,
   Pressable,
   ScrollView,
-  StyleSheet,
   Switch,
   Text,
   TextInput,
@@ -23,12 +23,7 @@ import {
   WorkshopsReportResponse,
 } from "@/lib/api";
 import { apiFetchBytes } from "@/lib/api-client";
-import { colors, fonts, radius, spacing } from "@/styles/theme";
-
-const ROW = I18nManager.isRTL ? ("row" as const) : ("row-reverse" as const);
-const ALIGN_START = I18nManager.isRTL
-  ? ("flex-start" as const)
-  : ("flex-end" as const);
+import { PDF_MODAL_PALETTE, styles } from "@/styles/report-pdf-modal.styles";
 
 type PdfWorkshopStage = "ALL" | "SEWING" | "BUTTONHOLES" | "ACCESSORIES";
 type PdfOrientation = "portrait" | "landscape";
@@ -102,6 +97,11 @@ const makeDefaults = (
   density: "normal",
 });
 
+function fmtYmd(ymd: string): string {
+  const parts = ymd.split("-");
+  return parts.length === 3 ? `${parts[2]}/${parts[1]}/${parts[0]}` : ymd;
+}
+
 export function ReportPdfModal({
   visible,
   onClose,
@@ -120,6 +120,9 @@ export function ReportPdfModal({
     makeDefaults(activeTab, currentWsStage),
   );
   const [exporting, setExporting] = useState(false);
+  const [focusedField, setFocusedField] = useState<"title" | "notes" | null>(
+    null,
+  );
   const [loadedFabrics, setLoadedFabrics] = useState(fabricsData);
   const [loadedWorkshops, setLoadedWorkshops] = useState(workshopsData);
 
@@ -128,6 +131,7 @@ export function ReportPdfModal({
       setOpts(makeDefaults(activeTab, currentWsStage));
       setLoadedFabrics(fabricsData);
       setLoadedWorkshops(workshopsData);
+      setFocusedField(null);
     }
   }, [visible, activeTab, currentWsStage, fabricsData, workshopsData]);
 
@@ -163,21 +167,50 @@ export function ReportPdfModal({
   const toggleItem = <T extends string>(list: T[], item: T): T[] =>
     list.includes(item) ? list.filter((x) => x !== item) : [...list, item];
 
-  const activeStepsList = (overviewData?.steps ?? []).filter(
-    (s) =>
-      s.modelsCount > 0 ||
-      s.primaryTotal > 0 ||
-      s.secondaryTotal > 0 ||
-      s.stepsCompletedCount > 0,
+  const activeStepsList = useMemo(
+    () =>
+      (overviewData?.steps ?? []).filter(
+        (s) =>
+          s.modelsCount > 0 ||
+          s.primaryTotal > 0 ||
+          s.secondaryTotal > 0 ||
+          s.stepsCompletedCount > 0,
+      ),
+    [overviewData],
   );
   const fabricsList = loadedFabrics?.fabrics ?? [];
   const workshopsList = loadedWorkshops?.workshops ?? [];
+
+  const isFullPreset =
+    opts.includeKpis &&
+    opts.includeSteps &&
+    opts.includeStepModels &&
+    opts.includeFabrics &&
+    opts.includeFabricColors &&
+    opts.includeFabricModels &&
+    opts.includeWorkshops &&
+    opts.includeWorkshopModels;
+
+  const isSummaryPreset =
+    opts.includeKpis &&
+    opts.includeSteps &&
+    !opts.includeStepModels &&
+    opts.includeFabrics &&
+    !opts.includeFabricColors &&
+    !opts.includeFabricModels &&
+    opts.includeWorkshops &&
+    !opts.includeWorkshopModels &&
+    !opts.includeWorkshopLines;
 
   const hasAnyContent =
     opts.includeKpis ||
     opts.includeSteps ||
     opts.includeFabrics ||
     opts.includeWorkshops;
+
+  const handleClose = () => {
+    if (!exporting) onClose();
+  };
 
   const handleExport = async () => {
     if (!hasAnyContent) {
@@ -231,448 +264,582 @@ export function ReportPdfModal({
     <Modal
       visible={visible}
       transparent
+      statusBarTranslucent
       animationType="fade"
-      onRequestClose={() => {
-        if (!exporting) onClose();
-      }}
+      onRequestClose={handleClose}
     >
-      <Pressable
-        style={mStyles.backdrop}
-        onPress={() => {
-          if (!exporting) onClose();
-        }}
-      >
-        <Pressable style={mStyles.sheet} onPress={(e) => e.stopPropagation()}>
-          {/* Header */}
-          <View style={mStyles.header}>
-            <View style={mStyles.headerTitleRow}>
-              <Ionicons
-                name="document-text-outline"
-                size={20}
-                color={colors.primary}
-              />
-              <Text style={mStyles.headerTitle}>تخصيص وتصدير PDF</Text>
+      <View style={styles.modalRoot}>
+        {/* Backdrop sits behind the sheet so it never steals scroll touches */}
+        <Pressable style={styles.backdrop} onPress={handleClose} />
+
+        <KeyboardAvoidingView
+          style={styles.keyboardWrap}
+          behavior={Platform.OS === "ios" ? "padding" : undefined}
+          pointerEvents="box-none"
+        >
+          <View style={styles.sheet}>
+            {/* Header */}
+            <View style={styles.header}>
+              <View style={styles.headerTitleRow}>
+                <View style={styles.headerIconBadge}>
+                  <Ionicons
+                    name="document-text-outline"
+                    size={19}
+                    color={PDF_MODAL_PALETTE.primary}
+                  />
+                </View>
+                <View style={styles.headerTitleCol}>
+                  <Text style={styles.headerTitle} numberOfLines={1}>
+                    تخصيص وتصدير PDF
+                  </Text>
+                  <Text style={styles.headerSubtitle} numberOfLines={1}>
+                    {fmtYmd(fromYmd)} ← {fmtYmd(toYmd)}
+                  </Text>
+                </View>
+              </View>
+
+              <Pressable
+                style={({ pressed }) => [
+                  styles.closeBtn,
+                  pressed && styles.closeBtnPressed,
+                ]}
+                disabled={exporting}
+                onPress={handleClose}
+                hitSlop={8}
+              >
+                <Ionicons
+                  name="close"
+                  size={18}
+                  color={PDF_MODAL_PALETTE.textPrimary}
+                />
+              </Pressable>
             </View>
-            <Pressable
-              style={mStyles.closeBtn}
-              disabled={exporting}
-              onPress={onClose}
-              hitSlop={8}
+
+            {/* Smooth Scroll Body */}
+            <ScrollView
+              style={styles.bodyScroll}
+              contentContainerStyle={styles.bodyContent}
+              keyboardShouldPersistTaps="handled"
+              keyboardDismissMode="on-drag"
+              nestedScrollEnabled
+              overScrollMode="never"
+              showsVerticalScrollIndicator={false}
             >
-              <Ionicons name="close" size={18} color={colors.textSecondary} />
-            </Pressable>
-          </View>
-
-          <ScrollView
-            style={mStyles.bodyScroll}
-            contentContainerStyle={mStyles.bodyContent}
-            keyboardShouldPersistTaps="handled"
-            showsVerticalScrollIndicator={false}
-          >
-            {/* Quick Presets */}
-            <View style={mStyles.chipsRow}>
-              <Pressable
-                style={mStyles.quickBtn}
-                onPress={() =>
-                  setOpts((p) => ({
-                    ...p,
-                    includeKpis: true,
-                    includeSteps: true,
-                    includeStepModels: true,
-                    includeFabrics: true,
-                    includeFabricColors: true,
-                    includeFabricModels: true,
-                    includeWorkshops: true,
-                    includeWorkshopModels: true,
-                    includeWorkshopLines: false,
-                  }))
-                }
-              >
-                <Text style={mStyles.quickBtnText}>تقرير شامل</Text>
-              </Pressable>
-
-              <Pressable
-                style={mStyles.quickBtn}
-                onPress={() =>
-                  setOpts((p) => ({
-                    ...p,
-                    includeKpis: true,
-                    includeSteps: true,
-                    includeStepModels: false,
-                    includeFabrics: true,
-                    includeFabricColors: false,
-                    includeFabricModels: false,
-                    includeWorkshops: true,
-                    includeWorkshopModels: false,
-                    includeWorkshopLines: false,
-                  }))
-                }
-              >
-                <Text style={mStyles.quickBtnText}>ملخص فقط</Text>
-              </Pressable>
-            </View>
-
-            {/* 1. Document Metadata */}
-            <View style={mStyles.groupCard}>
-              <Text style={mStyles.groupTitle}>معلومات الملف</Text>
-
-              <Text style={mStyles.fieldLabel}>عنوان التقرير</Text>
-              <TextInput
-                style={mStyles.input}
-                value={opts.title}
-                onChangeText={(v) => update("title", v)}
-                placeholder="تقرير الإنجاز"
-                placeholderTextColor={colors.textMuted}
-              />
-
-              <Text style={mStyles.fieldLabel}>ملاحظة إضافية (اختياري)</Text>
-              <TextInput
-                style={[mStyles.input, mStyles.textarea]}
-                value={opts.notes}
-                onChangeText={(v) => update("notes", v)}
-                placeholder="تظهر في أعلى الملف..."
-                placeholderTextColor={colors.textMuted}
-                multiline
-              />
-
-              <ToggleRow
-                label="إظهار ملخص الفلاتر"
-                value={opts.includeFiltersSummary}
-                onChange={(v) => update("includeFiltersSummary", v)}
-              />
-              <ToggleRow
-                label="إظهار الأرقام الرئيسية (KPIs)"
-                value={opts.includeKpis}
-                onChange={(v) => update("includeKpis", v)}
-              />
-            </View>
-
-            {/* 2. Steps */}
-            <View style={mStyles.groupCard}>
-              <ToggleRow
-                label={`قسم المراحل (${activeStepsList.length})`}
-                bold
-                value={opts.includeSteps}
-                onChange={(v) => update("includeSteps", v)}
-              />
-
-              {opts.includeSteps ? (
-                <View style={mStyles.subControls}>
-                  <ToggleRow
-                    label="تضمين الموديلات داخل كل مرحلة"
-                    value={opts.includeStepModels}
-                    onChange={(v) => update("includeStepModels", v)}
+              {/* Quick Presets */}
+              <View style={styles.presetsRow}>
+                <Pressable
+                  style={[
+                    styles.presetBtn,
+                    isFullPreset && styles.presetBtnActive,
+                  ]}
+                  onPress={() =>
+                    setOpts((p) => ({
+                      ...p,
+                      includeKpis: true,
+                      includeSteps: true,
+                      includeStepModels: true,
+                      includeFabrics: true,
+                      includeFabricColors: true,
+                      includeFabricModels: true,
+                      includeWorkshops: true,
+                      includeWorkshopModels: true,
+                      includeWorkshopLines: false,
+                    }))
+                  }
+                >
+                  <Ionicons
+                    name="layers-outline"
+                    size={15}
+                    color={
+                      isFullPreset
+                        ? PDF_MODAL_PALETTE.primary
+                        : PDF_MODAL_PALETTE.textSecondary
+                    }
                   />
+                  <Text
+                    style={[
+                      styles.presetBtnText,
+                      isFullPreset && styles.presetBtnTextActive,
+                    ]}
+                  >
+                    تقرير شامل
+                  </Text>
+                </Pressable>
 
-                  {activeStepsList.length > 0 ? (
-                    <ItemSelector
-                      label="المراحل"
-                      selectedCount={opts.selectedStepKeys.length}
-                      onSelectAll={() => update("selectedStepKeys", [])}
-                      items={activeStepsList.map((s) => ({
-                        key: s.step,
-                        label: s.label,
-                        active:
-                          opts.selectedStepKeys.length === 0 ||
-                          opts.selectedStepKeys.includes(s.step),
-                      }))}
-                      onToggle={(key) => {
-                        if (opts.selectedStepKeys.length === 0) {
-                          update(
-                            "selectedStepKeys",
-                            activeStepsList
-                              .map((x) => x.step)
-                              .filter((k) => k !== key),
-                          );
-                        } else {
-                          const next = toggleItem(
-                            opts.selectedStepKeys,
-                            key as OrderStepType,
-                          );
-                          update(
-                            "selectedStepKeys",
-                            next.length === activeStepsList.length ? [] : next,
-                          );
-                        }
-                      }}
-                    />
-                  ) : null}
+                <Pressable
+                  style={[
+                    styles.presetBtn,
+                    isSummaryPreset && styles.presetBtnActive,
+                  ]}
+                  onPress={() =>
+                    setOpts((p) => ({
+                      ...p,
+                      includeKpis: true,
+                      includeSteps: true,
+                      includeStepModels: false,
+                      includeFabrics: true,
+                      includeFabricColors: false,
+                      includeFabricModels: false,
+                      includeWorkshops: true,
+                      includeWorkshopModels: false,
+                      includeWorkshopLines: false,
+                    }))
+                  }
+                >
+                  <Ionicons
+                    name="list-outline"
+                    size={15}
+                    color={
+                      isSummaryPreset
+                        ? PDF_MODAL_PALETTE.primary
+                        : PDF_MODAL_PALETTE.textSecondary
+                    }
+                  />
+                  <Text
+                    style={[
+                      styles.presetBtnText,
+                      isSummaryPreset && styles.presetBtnTextActive,
+                    ]}
+                  >
+                    ملخص فقط
+                  </Text>
+                </Pressable>
+              </View>
+
+              {/* 1. Document Metadata */}
+              <View style={styles.groupCard}>
+                <View style={styles.groupHeaderRow}>
+                  <Ionicons
+                    name="information-circle-outline"
+                    size={17}
+                    color={PDF_MODAL_PALETTE.primary}
+                  />
+                  <Text style={styles.groupTitle}>معلومات الملف</Text>
                 </View>
-              ) : null}
-            </View>
 
-            {/* 3. Fabrics */}
-            <View style={mStyles.groupCard}>
-              <ToggleRow
-                label={`قسم الأقمشة${fabricsList.length > 0 ? ` (${fabricsList.length})` : ""}`}
-                bold
-                value={opts.includeFabrics}
-                onChange={(v) => update("includeFabrics", v)}
-              />
-
-              {opts.includeFabrics ? (
-                <View style={mStyles.subControls}>
-                  <ToggleRow
-                    label="تضمين التفصيل حسب اللون"
-                    value={opts.includeFabricColors}
-                    onChange={(v) => update("includeFabricColors", v)}
+                <View style={styles.fieldGroup}>
+                  <Text style={styles.fieldLabel}>عنوان التقرير</Text>
+                  <TextInput
+                    style={[
+                      styles.input,
+                      focusedField === "title" && styles.inputFocused,
+                    ]}
+                    textAlign="right"
+                    value={opts.title}
+                    onChangeText={(v) => update("title", v)}
+                    onFocus={() => setFocusedField("title")}
+                    onBlur={() =>
+                      setFocusedField((p) => (p === "title" ? null : p))
+                    }
+                    placeholder="تقرير الإنجاز"
+                    placeholderTextColor={PDF_MODAL_PALETTE.placeholder}
                   />
-                  <ToggleRow
-                    label="تضمين الموديلات لكل قماش"
-                    value={opts.includeFabricModels}
-                    onChange={(v) => update("includeFabricModels", v)}
-                  />
-
-                  {fabricsList.length > 0 ? (
-                    <ItemSelector
-                      label="الأقمشة"
-                      selectedCount={opts.selectedFabricKeys.length}
-                      onSelectAll={() => update("selectedFabricKeys", [])}
-                      items={fabricsList.map((f) => ({
-                        key: f.fabricKey,
-                        label: f.name,
-                        active:
-                          opts.selectedFabricKeys.length === 0 ||
-                          opts.selectedFabricKeys.includes(f.fabricKey),
-                      }))}
-                      onToggle={(key) => {
-                        if (opts.selectedFabricKeys.length === 0) {
-                          update(
-                            "selectedFabricKeys",
-                            fabricsList
-                              .map((x) => x.fabricKey)
-                              .filter((k) => k !== key),
-                          );
-                        } else {
-                          const next = toggleItem(opts.selectedFabricKeys, key);
-                          update(
-                            "selectedFabricKeys",
-                            next.length === fabricsList.length ? [] : next,
-                          );
-                        }
-                      }}
-                    />
-                  ) : null}
                 </View>
-              ) : null}
-            </View>
 
-            {/* 4. Workshops */}
-            <View style={mStyles.groupCard}>
-              <ToggleRow
-                label={`قسم المشاغل${workshopsList.length > 0 ? ` (${workshopsList.length})` : ""}`}
-                bold
-                value={opts.includeWorkshops}
-                onChange={(v) => update("includeWorkshops", v)}
-              />
-
-              {opts.includeWorkshops ? (
-                <View style={mStyles.subControls}>
-                  <ToggleRow
-                    label="تضمين أعمال كل مشغل حسب الموديل"
-                    value={opts.includeWorkshopModels}
-                    onChange={(v) => update("includeWorkshopModels", v)}
+                <View style={styles.fieldGroup}>
+                  <Text style={styles.fieldLabel}>ملاحظة إضافية (اختياري)</Text>
+                  <TextInput
+                    style={[
+                      styles.input,
+                      styles.textarea,
+                      focusedField === "notes" && styles.inputFocused,
+                    ]}
+                    textAlign="right"
+                    value={opts.notes}
+                    onChangeText={(v) => update("notes", v)}
+                    onFocus={() => setFocusedField("notes")}
+                    onBlur={() =>
+                      setFocusedField((p) => (p === "notes" ? null : p))
+                    }
+                    placeholder="تظهر في أعلى الملف..."
+                    placeholderTextColor={PDF_MODAL_PALETTE.placeholder}
+                    multiline
                   />
+                </View>
 
-                  {opts.includeWorkshopModels ? (
+                <ToggleRow
+                  label="إظهار ملخص الفلاتر"
+                  value={opts.includeFiltersSummary}
+                  onChange={(v) => update("includeFiltersSummary", v)}
+                />
+                <ToggleRow
+                  label="إظهار الأرقام الرئيسية (KPIs)"
+                  value={opts.includeKpis}
+                  onChange={(v) => update("includeKpis", v)}
+                />
+              </View>
+
+              {/* 2. Steps */}
+              <View style={styles.groupCard}>
+                <ToggleRow
+                  label="قسم المراحل"
+                  count={activeStepsList.length}
+                  bold
+                  value={opts.includeSteps}
+                  onChange={(v) => update("includeSteps", v)}
+                />
+
+                {opts.includeSteps ? (
+                  <View style={styles.subControls}>
                     <ToggleRow
-                      label="تضمين بنود التفصيل الدقيقة لكل موديل"
-                      value={opts.includeWorkshopLines}
-                      onChange={(v) => update("includeWorkshopLines", v)}
+                      label="تضمين الموديلات داخل كل مرحلة"
+                      value={opts.includeStepModels}
+                      onChange={(v) => update("includeStepModels", v)}
                     />
-                  ) : null}
 
-                  <Text style={mStyles.subLabel}>الأقسام المشمولة</Text>
-                  <View style={mStyles.chipsWrap}>
-                    {(
-                      [
-                        { key: "ALL", label: "الكل" },
-                        { key: "SEWING", label: "خياطة" },
-                        { key: "BUTTONHOLES", label: "عراوي" },
-                        { key: "ACCESSORIES", label: "إكسسوارات" },
-                      ] as const
-                    ).map((st) => {
-                      const active = opts.workshopStage === st.key;
-                      return (
-                        <Pressable
-                          key={st.key}
-                          style={[mStyles.chip, active && mStyles.chipActive]}
-                          onPress={() => update("workshopStage", st.key)}
-                        >
-                          <Text
-                            style={[
-                              mStyles.chipText,
-                              active && mStyles.chipTextActive,
-                            ]}
+                    {activeStepsList.length > 0 ? (
+                      <ItemSelector
+                        label="المراحل"
+                        selectedCount={opts.selectedStepKeys.length}
+                        onSelectAll={() => update("selectedStepKeys", [])}
+                        items={activeStepsList.map((s) => ({
+                          key: s.step,
+                          label: s.label,
+                          active:
+                            opts.selectedStepKeys.length === 0 ||
+                            opts.selectedStepKeys.includes(s.step),
+                        }))}
+                        onToggle={(key) => {
+                          if (opts.selectedStepKeys.length === 0) {
+                            update(
+                              "selectedStepKeys",
+                              activeStepsList
+                                .map((x) => x.step)
+                                .filter((k) => k !== key),
+                            );
+                          } else {
+                            const next = toggleItem(
+                              opts.selectedStepKeys,
+                              key as OrderStepType,
+                            );
+                            update(
+                              "selectedStepKeys",
+                              next.length === activeStepsList.length
+                                ? []
+                                : next,
+                            );
+                          }
+                        }}
+                      />
+                    ) : null}
+                  </View>
+                ) : null}
+              </View>
+
+              {/* 3. Fabrics */}
+              <View style={styles.groupCard}>
+                <ToggleRow
+                  label="قسم الأقمشة"
+                  count={
+                    fabricsList.length > 0 ? fabricsList.length : undefined
+                  }
+                  bold
+                  value={opts.includeFabrics}
+                  onChange={(v) => update("includeFabrics", v)}
+                />
+
+                {opts.includeFabrics ? (
+                  <View style={styles.subControls}>
+                    <ToggleRow
+                      label="تضمين التفصيل حسب اللون"
+                      value={opts.includeFabricColors}
+                      onChange={(v) => update("includeFabricColors", v)}
+                    />
+                    <ToggleRow
+                      label="تضمين الموديلات لكل قماش"
+                      value={opts.includeFabricModels}
+                      onChange={(v) => update("includeFabricModels", v)}
+                    />
+
+                    {fabricsList.length > 0 ? (
+                      <ItemSelector
+                        label="الأقمشة"
+                        selectedCount={opts.selectedFabricKeys.length}
+                        onSelectAll={() => update("selectedFabricKeys", [])}
+                        items={fabricsList.map((f) => ({
+                          key: f.fabricKey,
+                          label: f.name,
+                          active:
+                            opts.selectedFabricKeys.length === 0 ||
+                            opts.selectedFabricKeys.includes(f.fabricKey),
+                        }))}
+                        onToggle={(key) => {
+                          if (opts.selectedFabricKeys.length === 0) {
+                            update(
+                              "selectedFabricKeys",
+                              fabricsList
+                                .map((x) => x.fabricKey)
+                                .filter((k) => k !== key),
+                            );
+                          } else {
+                            const next = toggleItem(
+                              opts.selectedFabricKeys,
+                              key,
+                            );
+                            update(
+                              "selectedFabricKeys",
+                              next.length === fabricsList.length ? [] : next,
+                            );
+                          }
+                        }}
+                      />
+                    ) : null}
+                  </View>
+                ) : null}
+              </View>
+
+              {/* 4. Workshops */}
+              <View style={styles.groupCard}>
+                <ToggleRow
+                  label="قسم المشاغل"
+                  count={
+                    workshopsList.length > 0 ? workshopsList.length : undefined
+                  }
+                  bold
+                  value={opts.includeWorkshops}
+                  onChange={(v) => update("includeWorkshops", v)}
+                />
+
+                {opts.includeWorkshops ? (
+                  <View style={styles.subControls}>
+                    <ToggleRow
+                      label="تضمين أعمال كل مشغل حسب الموديل"
+                      value={opts.includeWorkshopModels}
+                      onChange={(v) => update("includeWorkshopModels", v)}
+                    />
+
+                    {opts.includeWorkshopModels ? (
+                      <ToggleRow
+                        label="تضمين بنود التفصيل الدقيقة لكل موديل"
+                        value={opts.includeWorkshopLines}
+                        onChange={(v) => update("includeWorkshopLines", v)}
+                      />
+                    ) : null}
+
+                    <Text style={styles.subLabel}>الأقسام المشمولة</Text>
+                    <View style={styles.chipsWrap}>
+                      {(
+                        [
+                          { key: "ALL", label: "الكل" },
+                          { key: "SEWING", label: "خياطة" },
+                          { key: "BUTTONHOLES", label: "عراوي" },
+                          { key: "ACCESSORIES", label: "إكسسوارات" },
+                        ] as const
+                      ).map((st) => {
+                        const active = opts.workshopStage === st.key;
+                        return (
+                          <Pressable
+                            key={st.key}
+                            style={[styles.chip, active && styles.chipActive]}
+                            onPress={() => update("workshopStage", st.key)}
                           >
-                            {st.label}
-                          </Text>
-                        </Pressable>
-                      );
-                    })}
+                            <Text
+                              style={[
+                                styles.chipText,
+                                active && styles.chipTextActive,
+                              ]}
+                            >
+                              {st.label}
+                            </Text>
+                          </Pressable>
+                        );
+                      })}
+                    </View>
+
+                    {workshopsList.length > 0 ? (
+                      <ItemSelector
+                        label="المشاغل"
+                        selectedCount={opts.selectedWorkshopIds.length}
+                        onSelectAll={() => update("selectedWorkshopIds", [])}
+                        items={workshopsList.map((w) => ({
+                          key: w.workshopId,
+                          label: w.name,
+                          active:
+                            opts.selectedWorkshopIds.length === 0 ||
+                            opts.selectedWorkshopIds.includes(w.workshopId),
+                        }))}
+                        onToggle={(key) => {
+                          if (opts.selectedWorkshopIds.length === 0) {
+                            update(
+                              "selectedWorkshopIds",
+                              workshopsList
+                                .map((x) => x.workshopId)
+                                .filter((k) => k !== key),
+                            );
+                          } else {
+                            const next = toggleItem(
+                              opts.selectedWorkshopIds,
+                              key,
+                            );
+                            update(
+                              "selectedWorkshopIds",
+                              next.length === workshopsList.length ? [] : next,
+                            );
+                          }
+                        }}
+                      />
+                    ) : null}
+                  </View>
+                ) : null}
+              </View>
+
+              {/* 5. Page Layout */}
+              <View style={styles.groupCard}>
+                <View style={styles.groupHeaderRow}>
+                  <Ionicons
+                    name="options-outline"
+                    size={17}
+                    color={PDF_MODAL_PALETTE.primary}
+                  />
+                  <Text style={styles.groupTitle}>تنسيق الصفحة</Text>
+                </View>
+
+                <View style={styles.layoutRow}>
+                  <View style={styles.layoutCol}>
+                    <Text style={styles.subLabel}>الاتجاه</Text>
+                    <View style={styles.segRow}>
+                      {(
+                        [
+                          { key: "portrait", label: "عمودي" },
+                          { key: "landscape", label: "أفقي" },
+                        ] as const
+                      ).map((o) => {
+                        const active = opts.orientation === o.key;
+                        return (
+                          <Pressable
+                            key={o.key}
+                            style={[
+                              styles.segBtn,
+                              active && styles.segBtnActive,
+                            ]}
+                            onPress={() => update("orientation", o.key)}
+                          >
+                            <Text
+                              style={[
+                                styles.segText,
+                                active && styles.segTextActive,
+                              ]}
+                            >
+                              {o.label}
+                            </Text>
+                          </Pressable>
+                        );
+                      })}
+                    </View>
                   </View>
 
-                  {workshopsList.length > 0 ? (
-                    <ItemSelector
-                      label="المشاغل"
-                      selectedCount={opts.selectedWorkshopIds.length}
-                      onSelectAll={() => update("selectedWorkshopIds", [])}
-                      items={workshopsList.map((w) => ({
-                        key: w.workshopId,
-                        label: w.name,
-                        active:
-                          opts.selectedWorkshopIds.length === 0 ||
-                          opts.selectedWorkshopIds.includes(w.workshopId),
-                      }))}
-                      onToggle={(key) => {
-                        if (opts.selectedWorkshopIds.length === 0) {
-                          update(
-                            "selectedWorkshopIds",
-                            workshopsList
-                              .map((x) => x.workshopId)
-                              .filter((k) => k !== key),
-                          );
-                        } else {
-                          const next = toggleItem(
-                            opts.selectedWorkshopIds,
-                            key,
-                          );
-                          update(
-                            "selectedWorkshopIds",
-                            next.length === workshopsList.length ? [] : next,
-                          );
-                        }
-                      }}
-                    />
-                  ) : null}
-                </View>
-              ) : null}
-            </View>
-
-            {/* 5. Page Layout */}
-            <View style={mStyles.groupCard}>
-              <Text style={mStyles.groupTitle}>تنسيق الصفحة</Text>
-              <View style={mStyles.layoutRow}>
-                <View style={mStyles.layoutCol}>
-                  <Text style={mStyles.subLabel}>الاتجاه</Text>
-                  <View style={mStyles.segRow}>
-                    {(
-                      [
-                        { key: "portrait", label: "عمودي" },
-                        { key: "landscape", label: "أفقي" },
-                      ] as const
-                    ).map((o) => {
-                      const active = opts.orientation === o.key;
-                      return (
-                        <Pressable
-                          key={o.key}
-                          style={[
-                            mStyles.segBtn,
-                            active && mStyles.segBtnActive,
-                          ]}
-                          onPress={() => update("orientation", o.key)}
-                        >
-                          <Text
+                  <View style={styles.layoutCol}>
+                    <Text style={styles.subLabel}>الكثافة</Text>
+                    <View style={styles.segRow}>
+                      {(
+                        [
+                          { key: "normal", label: "مريح" },
+                          { key: "compact", label: "مدمج" },
+                        ] as const
+                      ).map((d) => {
+                        const active = opts.density === d.key;
+                        return (
+                          <Pressable
+                            key={d.key}
                             style={[
-                              mStyles.segText,
-                              active && mStyles.segTextActive,
+                              styles.segBtn,
+                              active && styles.segBtnActive,
                             ]}
+                            onPress={() => update("density", d.key)}
                           >
-                            {o.label}
-                          </Text>
-                        </Pressable>
-                      );
-                    })}
-                  </View>
-                </View>
-
-                <View style={mStyles.layoutCol}>
-                  <Text style={mStyles.subLabel}>الكثافة</Text>
-                  <View style={mStyles.segRow}>
-                    {(
-                      [
-                        { key: "normal", label: "مريح" },
-                        { key: "compact", label: "مدمج" },
-                      ] as const
-                    ).map((d) => {
-                      const active = opts.density === d.key;
-                      return (
-                        <Pressable
-                          key={d.key}
-                          style={[
-                            mStyles.segBtn,
-                            active && mStyles.segBtnActive,
-                          ]}
-                          onPress={() => update("density", d.key)}
-                        >
-                          <Text
-                            style={[
-                              mStyles.segText,
-                              active && mStyles.segTextActive,
-                            ]}
-                          >
-                            {d.label}
-                          </Text>
-                        </Pressable>
-                      );
-                    })}
+                            <Text
+                              style={[
+                                styles.segText,
+                                active && styles.segTextActive,
+                              ]}
+                            >
+                              {d.label}
+                            </Text>
+                          </Pressable>
+                        );
+                      })}
+                    </View>
                   </View>
                 </View>
               </View>
-            </View>
-          </ScrollView>
+            </ScrollView>
 
-          {/* Footer CTA */}
-          <View style={mStyles.footer}>
-            <Pressable
-              style={[
-                mStyles.primaryBtn,
-                (!hasAnyContent || exporting) && mStyles.btnDisabled,
-              ]}
-              disabled={!hasAnyContent || exporting}
-              onPress={handleExport}
-            >
-              {exporting ? (
-                <ActivityIndicator color={colors.onPrimary} size="small" />
-              ) : (
-                <>
-                  <Ionicons
-                    name="download-outline"
-                    size={18}
-                    color={colors.onPrimary}
-                  />
-                  <Text style={mStyles.primaryBtnText}>إنشاء وتصدير PDF</Text>
-                </>
-              )}
-            </Pressable>
+            {/* Footer CTA */}
+            <View style={styles.footer}>
+              <Pressable
+                style={({ pressed }) => [
+                  styles.primaryBtn,
+                  (!hasAnyContent || exporting) && styles.btnDisabled,
+                  pressed &&
+                    hasAnyContent &&
+                    !exporting &&
+                    styles.primaryBtnPressed,
+                ]}
+                disabled={!hasAnyContent || exporting}
+                onPress={handleExport}
+              >
+                {exporting ? (
+                  <>
+                    <ActivityIndicator
+                      color={PDF_MODAL_PALETTE.white}
+                      size="small"
+                    />
+                    <Text style={styles.primaryBtnText}>
+                      جارٍ إنشاء الملف...
+                    </Text>
+                  </>
+                ) : (
+                  <>
+                    <Ionicons
+                      name="download-outline"
+                      size={19}
+                      color={PDF_MODAL_PALETTE.white}
+                    />
+                    <Text style={styles.primaryBtnText}>إنشاء وتصدير PDF</Text>
+                  </>
+                )}
+              </Pressable>
+            </View>
           </View>
-        </Pressable>
-      </Pressable>
+        </KeyboardAvoidingView>
+      </View>
     </Modal>
   );
 }
 
 function ToggleRow({
   label,
+  count,
   value,
   onChange,
   bold = false,
 }: {
   label: string;
+  count?: number;
   value: boolean;
   onChange: (v: boolean) => void;
   bold?: boolean;
 }) {
   return (
-    <Pressable style={mStyles.toggleRow} onPress={() => onChange(!value)}>
-      <Text style={[mStyles.toggleLabel, bold && mStyles.toggleLabelBold]}>
-        {label}
-      </Text>
+    <Pressable style={styles.toggleRow} onPress={() => onChange(!value)}>
+      <View style={styles.toggleLabelWrap}>
+        <Text style={[styles.toggleLabel, bold && styles.toggleLabelBold]}>
+          {label}
+        </Text>
+        {count !== undefined ? (
+          <View style={styles.countBadge}>
+            <Text style={styles.countBadgeText}>{count}</Text>
+          </View>
+        ) : null}
+      </View>
       <Switch
         value={value}
         onValueChange={onChange}
-        trackColor={{ false: colors.borderStrong, true: colors.primary }}
-        thumbColor="#FFFFFF"
+        trackColor={{
+          false: PDF_MODAL_PALETTE.switchOff,
+          true: PDF_MODAL_PALETTE.primary,
+        }}
+        thumbColor={PDF_MODAL_PALETTE.white}
       />
     </Pressable>
   );
@@ -692,27 +859,32 @@ function ItemSelector({
   onToggle: (key: string) => void;
 }) {
   return (
-    <View style={mStyles.pickerBlock}>
-      <View style={mStyles.pickerHead}>
-        <Text style={mStyles.subLabel}>
+    <View style={styles.pickerBlock}>
+      <View style={styles.pickerHead}>
+        <Text style={styles.subLabel}>
           {label} ({selectedCount === 0 ? "الكل" : selectedCount})
         </Text>
         {selectedCount > 0 ? (
-          <Pressable onPress={onSelectAll}>
-            <Text style={mStyles.clearLink}>تحديد الكل</Text>
+          <Pressable onPress={onSelectAll} hitSlop={6}>
+            <Text style={styles.clearLink}>تحديد الكل</Text>
           </Pressable>
         ) : null}
       </View>
-      <View style={mStyles.chipsWrap}>
+      <View style={styles.chipsWrap}>
         {items.map((it) => (
           <Pressable
             key={it.key}
-            style={[mStyles.chip, it.active && mStyles.chipActive]}
+            style={[styles.chip, it.active && styles.chipActive]}
             onPress={() => onToggle(it.key)}
           >
-            <Text
-              style={[mStyles.chipText, it.active && mStyles.chipTextActive]}
-            >
+            {it.active ? (
+              <Ionicons
+                name="checkmark"
+                size={13}
+                color={PDF_MODAL_PALETTE.white}
+              />
+            ) : null}
+            <Text style={[styles.chipText, it.active && styles.chipTextActive]}>
               {it.label}
             </Text>
           </Pressable>
@@ -721,211 +893,3 @@ function ItemSelector({
     </View>
   );
 }
-
-const mStyles = StyleSheet.create({
-  backdrop: {
-    flex: 1,
-    backgroundColor: "rgba(15, 23, 42, 0.45)",
-    justifyContent: "center",
-    padding: spacing.md,
-  },
-  sheet: {
-    width: "100%",
-    maxWidth: 420,
-    maxHeight: "90%",
-    alignSelf: "center",
-    backgroundColor: colors.surface,
-    borderRadius: radius.lg,
-    borderWidth: 1,
-    borderColor: colors.borderStrong,
-    overflow: "hidden",
-  },
-  header: {
-    flexDirection: ROW,
-    alignItems: "center",
-    justifyContent: "space-between",
-    paddingHorizontal: spacing.md,
-    paddingVertical: 12,
-    borderBottomWidth: 1,
-    borderBottomColor: colors.border,
-  },
-  headerTitleRow: {
-    flexDirection: ROW,
-    alignItems: "center",
-    gap: 8,
-  },
-  headerTitle: {
-    fontFamily: fonts.bold,
-    fontSize: 15.5,
-    color: colors.textPrimary,
-  },
-  closeBtn: {
-    width: 34,
-    height: 34,
-    borderRadius: 10,
-    backgroundColor: colors.softSurface,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  bodyScroll: { flexGrow: 0 },
-  bodyContent: { padding: spacing.md, gap: 12 },
-  chipsRow: { flexDirection: ROW, gap: 8 },
-  quickBtn: {
-    flex: 1,
-    paddingVertical: 7,
-    paddingHorizontal: 10,
-    borderRadius: radius.sm,
-    backgroundColor: colors.primaryTint,
-    borderWidth: 1,
-    borderColor: colors.borderStrong,
-    alignItems: "center",
-  },
-  quickBtnText: {
-    fontFamily: fonts.bold,
-    fontSize: 12,
-    color: colors.primary,
-  },
-  groupCard: {
-    backgroundColor: colors.softSurface,
-    borderRadius: radius.md,
-    borderWidth: 1,
-    borderColor: colors.border,
-    padding: 12,
-    gap: 8,
-  },
-  groupTitle: {
-    fontFamily: fonts.bold,
-    fontSize: 13.5,
-    color: colors.textPrimary,
-    alignSelf: ALIGN_START,
-  },
-  fieldLabel: {
-    fontFamily: fonts.medium,
-    fontSize: 12,
-    color: colors.textSecondary,
-    alignSelf: ALIGN_START,
-  },
-  input: {
-    backgroundColor: colors.surface,
-    borderRadius: radius.sm,
-    borderWidth: 1,
-    borderColor: colors.borderStrong,
-    paddingHorizontal: 10,
-    paddingVertical: 7,
-    fontFamily: fonts.regular,
-    fontSize: 13.5,
-    color: colors.textPrimary,
-  },
-  textarea: { minHeight: 56, textAlignVertical: "top" },
-  toggleRow: {
-    flexDirection: ROW,
-    alignItems: "center",
-    justifyContent: "space-between",
-    gap: 10,
-    paddingVertical: 2,
-  },
-  toggleLabel: {
-    flex: 1,
-    fontFamily: fonts.medium,
-    fontSize: 13,
-    color: colors.textSecondary,
-  },
-  toggleLabelBold: {
-    fontFamily: fonts.bold,
-    fontSize: 13.5,
-    color: colors.textPrimary,
-  },
-  subControls: {
-    borderTopWidth: 1,
-    borderTopColor: colors.border,
-    paddingTop: 8,
-    gap: 8,
-  },
-  pickerBlock: { gap: 6 },
-  pickerHead: {
-    flexDirection: ROW,
-    alignItems: "center",
-    justifyContent: "space-between",
-  },
-  subLabel: {
-    fontFamily: fonts.medium,
-    fontSize: 12,
-    color: colors.textMuted,
-    alignSelf: ALIGN_START,
-  },
-  clearLink: {
-    fontFamily: fonts.bold,
-    fontSize: 12,
-    color: colors.primary,
-  },
-  chipsWrap: { flexDirection: ROW, flexWrap: "wrap", gap: 6 },
-  chip: {
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-    borderRadius: radius.pill,
-    backgroundColor: colors.surface,
-    borderWidth: 1,
-    borderColor: colors.borderStrong,
-  },
-  chipActive: {
-    backgroundColor: colors.primary,
-    borderColor: colors.primary,
-  },
-  chipText: {
-    fontFamily: fonts.medium,
-    fontSize: 12,
-    color: colors.textSecondary,
-  },
-  chipTextActive: {
-    fontFamily: fonts.bold,
-    color: colors.onPrimary,
-  },
-  layoutRow: { flexDirection: ROW, gap: 10 },
-  layoutCol: { flex: 1, gap: 6 },
-  segRow: {
-    flexDirection: ROW,
-    backgroundColor: colors.surface,
-    borderRadius: radius.sm,
-    borderWidth: 1,
-    borderColor: colors.borderStrong,
-    padding: 3,
-    gap: 3,
-  },
-  segBtn: {
-    flex: 1,
-    paddingVertical: 6,
-    borderRadius: radius.sm - 2,
-    alignItems: "center",
-  },
-  segBtnActive: { backgroundColor: colors.primary },
-  segText: {
-    fontFamily: fonts.medium,
-    fontSize: 12,
-    color: colors.textSecondary,
-  },
-  segTextActive: {
-    fontFamily: fonts.bold,
-    color: colors.onPrimary,
-  },
-  footer: {
-    padding: spacing.md,
-    borderTopWidth: 1,
-    borderTopColor: colors.border,
-    backgroundColor: colors.surface,
-  },
-  primaryBtn: {
-    height: 46,
-    borderRadius: radius.sm,
-    backgroundColor: colors.primary,
-    flexDirection: ROW,
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 8,
-  },
-  primaryBtnText: {
-    fontFamily: fonts.bold,
-    fontSize: 14,
-    color: colors.onPrimary,
-  },
-  btnDisabled: { opacity: 0.5 },
-});
