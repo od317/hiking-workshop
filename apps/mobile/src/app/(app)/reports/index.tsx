@@ -16,6 +16,8 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { CollapsibleCard } from "@/components/collapsible-card";
 import { DatePickerModal } from "@/components/DatePickerModal";
 import { ScreenHeader } from "@/components/ScreenHeader";
+import { ReportPdfModal } from "@/components/ReportPdfModal";
+import { useAuthStore } from "@/store/auth.store";
 import {
   FabricsReportResponse,
   OrderStepType,
@@ -25,8 +27,8 @@ import {
 import { ApiError, apiFetch } from "@/lib/api-client";
 import { colorDot } from "@/lib/color-dot";
 import { styles } from "@/styles/reports.styles";
-import { colors } from "@/styles/theme";
-import { ReportPdfModal } from "@/components/ReportPdfModal";
+import { colors, rtl, spacing } from "@/styles/theme";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 type ReportTab = "STEPS" | "FABRICS" | "WORKSHOPS";
 type PresetKey =
@@ -97,7 +99,8 @@ export default function ReportsScreen() {
   const [fromDate, setFromDate] = useState<Date>(initial.from);
   const [toDate, setToDate] = useState<Date>(initial.to);
   const [activePicker, setActivePicker] = useState<"from" | "to" | null>(null);
-
+  const insets = useSafeAreaInsets();
+  const isAdmin = useAuthStore((s) => s.user?.role === "admin");
   const [tab, setTab] = useState<ReportTab>("STEPS");
   const [selectedSteps, setSelectedSteps] = useState<OrderStepType[]>([]);
   const [search, setSearch] = useState("");
@@ -237,13 +240,16 @@ export default function ReportsScreen() {
         title="تقرير الإنجاز"
         rightAction={
           <Pressable
-            style={styles.headerPdfBtn}
+            style={({ pressed }) => [
+              styles.headerPdfBtn,
+              pressed && styles.headerPdfBtnPressed,
+            ]}
             onPress={() => setPdfModalOpen(true)}
             hitSlop={6}
           >
             <Ionicons
               name="document-text-outline"
-              size={15}
+              size={16}
               color={colors.onPrimary}
             />
             <Text style={styles.headerPdfBtnText} numberOfLines={1}>
@@ -254,7 +260,10 @@ export default function ReportsScreen() {
       />
 
       <ScrollView
-        contentContainerStyle={styles.content}
+        contentContainerStyle={[
+          styles.content,
+          isAdmin && styles.contentWithFab,
+        ]}
         keyboardShouldPersistTaps="handled"
         refreshControl={
           <RefreshControl
@@ -916,6 +925,21 @@ export default function ReportsScreen() {
           </View>
         )}
       </ScrollView>
+
+      {isAdmin ? (
+        <Pressable
+          style={({ pressed }) => [
+            styles.adminFab,
+            { bottom: insets.bottom + spacing.xxl - 50 },
+            rtl.leftEdge(spacing.xl),
+            pressed && styles.adminFabPressed,
+          ]}
+          onPress={() => router.push("/(app)/employees")}
+          accessibilityLabel="إدارة الموظفين والنشاطات"
+        >
+          <Ionicons name="people" size={26} color={colors.onPrimary} />
+        </Pressable>
+      ) : null}
 
       <DatePickerModal
         visible={activePicker !== null}

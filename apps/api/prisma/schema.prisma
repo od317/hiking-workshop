@@ -82,6 +82,7 @@ model User {
   accessoryPrepReceiptsCreated AccessoryPrepReceipt[] @relation("AccessoryPrepReceiptCreatedBy")
   generalNotesCreated GeneralNote[] @relation("GeneralNoteCreatedBy")
   orderLineCheckItemsCreated OrderLineCheckItem[] @relation("OrderLineCheckItemCreatedBy")
+  activityLogs ActivityLog[]
 }
 
 model Setting {
@@ -997,4 +998,22 @@ model GeneralNote {
   deletedAt   DateTime?
 
   @@index([deletedAt, createdAt])
+}
+
+model ActivityLog {
+  id         String   @id @default(uuid()) @db.Uuid
+  userId     String   @db.Uuid
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  action     String   // CREATE | UPDATE | DELETE | STEP_CHANGE | STATUS_CHANGE
+  method     String   // POST | PATCH | PUT | DELETE
+  path       String
+  entityType String   // ORDER | ORDER_STEP | MATERIAL | CUTTING | WORKSHOP | ...
+  entityId   String?
+  summary    String   // Human-readable Arabic summary
+  meta       Json?    // Optional structured details (qty, orderNumber, step, etc.)
+  createdAt  DateTime @default(now())
+
+  @@index([userId, createdAt])
+  @@index([entityType, createdAt])
+  @@index([createdAt])
 }

@@ -44,6 +44,8 @@ export default function AppLayout() {
       <Stack.Screen name="reports/index" options={{ headerShown: false }} />
       <Stack.Screen name="reports/workshop" options={{ headerShown: false }} />
       <Stack.Screen name="reports/fabric" options={{ headerShown: false }} />
+      <Stack.Screen name="employees/index" options={{ headerShown: false }} />
+      <Stack.Screen name="employees/[id]" options={{ headerShown: false }} />
     </Stack>
   );
 }

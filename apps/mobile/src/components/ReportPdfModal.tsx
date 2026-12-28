@@ -280,22 +280,13 @@ export function ReportPdfModal({
           <View style={styles.sheet}>
             {/* Header */}
             <View style={styles.header}>
-              <View style={styles.headerTitleRow}>
-                <View style={styles.headerIconBadge}>
-                  <Ionicons
-                    name="document-text-outline"
-                    size={19}
-                    color={PDF_MODAL_PALETTE.primary}
-                  />
-                </View>
-                <View style={styles.headerTitleCol}>
-                  <Text style={styles.headerTitle} numberOfLines={1}>
-                    تخصيص وتصدير PDF
-                  </Text>
-                  <Text style={styles.headerSubtitle} numberOfLines={1}>
-                    {fmtYmd(fromYmd)} ← {fmtYmd(toYmd)}
-                  </Text>
-                </View>
+              <View style={styles.headerTitleCol}>
+                <Text style={styles.headerTitle} numberOfLines={1}>
+                  تخصيص وتصدير PDF
+                </Text>
+                <Text style={styles.headerSubtitle} numberOfLines={1}>
+                  {fmtYmd(fromYmd)} ← {fmtYmd(toYmd)}
+                </Text>
               </View>
 
               <Pressable
@@ -352,7 +343,7 @@ export function ReportPdfModal({
                     size={15}
                     color={
                       isFullPreset
-                        ? PDF_MODAL_PALETTE.primary
+                        ? PDF_MODAL_PALETTE.chipActiveText
                         : PDF_MODAL_PALETTE.textSecondary
                     }
                   />
@@ -391,7 +382,7 @@ export function ReportPdfModal({
                     size={15}
                     color={
                       isSummaryPreset
-                        ? PDF_MODAL_PALETTE.primary
+                        ? PDF_MODAL_PALETTE.chipActiveText
                         : PDF_MODAL_PALETTE.textSecondary
                     }
                   />
@@ -799,6 +790,18 @@ export function ReportPdfModal({
                   </>
                 )}
               </Pressable>
+
+              <Pressable
+                style={({ pressed }) => [
+                  styles.cancelBtn,
+                  pressed && styles.cancelBtnPressed,
+                  exporting && styles.btnDisabled,
+                ]}
+                disabled={exporting}
+                onPress={handleClose}
+              >
+                <Text style={styles.cancelBtnText}>إلغاء</Text>
+              </Pressable>
             </View>
           </View>
         </KeyboardAvoidingView>
@@ -880,8 +883,8 @@ function ItemSelector({
             {it.active ? (
               <Ionicons
                 name="checkmark"
-                size={13}
-                color={PDF_MODAL_PALETTE.white}
+                size={14}
+                color={PDF_MODAL_PALETTE.chipActiveText}
               />
             ) : null}
             <Text style={[styles.chipText, it.active && styles.chipTextActive]}>

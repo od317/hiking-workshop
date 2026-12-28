@@ -30,6 +30,8 @@ const workshops_module_1 = require("./workshops/workshops.module");
 const forms_module_1 = require("./forms/forms.module");
 const reports_module_1 = require("./reports/reports.module");
 const notes_module_1 = require("./notes/notes.module");
+const activity_log_interceptor_1 = require("./activity/activity-log.interceptor");
+const users_module_1 = require("./users/users.module");
 let AppModule = class AppModule {
 };
 exports.AppModule = AppModule;
@@ -71,9 +73,13 @@ exports.AppModule = AppModule = __decorate([
             forms_module_1.FormsModule,
             reports_module_1.ReportsModule,
             notes_module_1.NotesModule,
+            users_module_1.UsersModule,
         ],
         controllers: [health_controller_1.HealthController],
-        providers: [{ provide: core_1.APP_GUARD, useClass: throttler_1.ThrottlerGuard }],
+        providers: [
+            { provide: core_1.APP_GUARD, useClass: throttler_1.ThrottlerGuard },
+            { provide: core_1.APP_INTERCEPTOR, useClass: activity_log_interceptor_1.ActivityLogInterceptor },
+        ],
     })
 ], AppModule);
 //# sourceMappingURL=app.module.js.map
