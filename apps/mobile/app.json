@@ -1,6 +1,6 @@
 {
   "expo": {
-    "name": "mobile",
+    "name": "تمام",
     "slug": "mobile",
     "version": "1.0.0",
     "orientation": "portrait",
@@ -28,9 +28,9 @@
       [
         "expo-splash-screen",
         {
-          "backgroundColor": "#FFFFFF",
-          "image": "./assets/images/splash.png",
-          "imageWidth": 180
+          "backgroundColor": "#F8FAFC",
+          "image": "./assets/splash-empty.png",
+          "imageWidth": 1
         }
       ],
       "expo-secure-store",

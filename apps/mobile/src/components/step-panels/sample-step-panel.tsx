@@ -3,20 +3,16 @@ import {
   Alert,
   Image,
   Modal,
-  Platform,
   Pressable,
   Text,
   TextInput,
   View,
 } from "react-native";
-import DateTimePicker, {
-  DateTimePickerAndroid,
-  DateTimePickerEvent,
-} from "@react-native-community/datetimepicker";
 import { Ionicons } from "@expo/vector-icons";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { confirmDialog } from "@/components/confirm-modal";
+import { DatePickerModal } from "@/components/DatePickerModal";
 import { PhotoGallery } from "@/components/photo-gallery";
 import { StepActionsBar } from "@/components/step-actions-menu";
 import { Attachment, OrderDetail, OrderStep } from "@/lib/api";
@@ -549,37 +545,13 @@ export function SampleStepPanel({
   const [editNote, setEditNote] = useState("");
   const [editDecisionNote, setEditDecisionNote] = useState("");
 
-  // iOS date picker target
-  const [iosDateTarget, setIosDateTarget] = useState<"create" | "edit" | null>(
-    null,
-  );
+  // Date picker target
+  const [datePickerTarget, setDatePickerTarget] = useState<
+    "create" | "edit" | null
+  >(null);
 
   const openSampleDatePicker = (target: "create" | "edit") => {
-    const current = target === "create" ? sampleDate : editSampleDate;
-    if (Platform.OS === "android") {
-      DateTimePickerAndroid.open({
-        value: current,
-        mode: "date",
-        onChange: (event, selected) => {
-          if (event.type === "set" && selected) {
-            if (target === "create") setSampleDate(selected);
-            else setEditSampleDate(selected);
-          }
-        },
-      });
-      return;
-    }
-    setIosDateTarget(target);
-  };
-
-  const onIosDateChange = (event: DateTimePickerEvent, selected?: Date) => {
-    if (event.type === "dismissed" || !selected || !iosDateTarget) {
-      setIosDateTarget(null);
-      return;
-    }
-    if (iosDateTarget === "create") setSampleDate(selected);
-    else setEditSampleDate(selected);
-    setIosDateTarget(null);
+    setDatePickerTarget(target);
   };
 
   const invalidate = () => {
@@ -943,14 +915,21 @@ export function SampleStepPanel({
         </>
       )}
 
-      {Platform.OS === "ios" && iosDateTarget ? (
-        <DateTimePicker
-          value={iosDateTarget === "create" ? sampleDate : editSampleDate}
-          mode="date"
-          display="spinner"
-          onChange={onIosDateChange}
-        />
-      ) : null}
+      <DatePickerModal
+        visible={datePickerTarget !== null}
+        title={
+          datePickerTarget === "create"
+            ? "اختر تاريخ المسطرة"
+            : "تعديل تاريخ المسطرة"
+        }
+        value={datePickerTarget === "create" ? sampleDate : editSampleDate}
+        onClose={() => setDatePickerTarget(null)}
+        onSelect={(selected) => {
+          if (datePickerTarget === "create") setSampleDate(selected);
+          else if (datePickerTarget === "edit") setEditSampleDate(selected);
+          setDatePickerTarget(null);
+        }}
+      />
 
       {/* Full-screen Image Preview Modal */}
       <Modal

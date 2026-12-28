@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import {
   ActivityIndicator,
-  Platform,
+  I18nManager,
   Pressable,
   RefreshControl,
   ScrollView,
@@ -10,14 +10,11 @@ import {
   View,
 } from "react-native";
 import { useRouter } from "expo-router";
-import DateTimePicker, {
-  DateTimePickerAndroid,
-  DateTimePickerEvent,
-} from "@react-native-community/datetimepicker";
 import { Ionicons } from "@expo/vector-icons";
 import { useQuery } from "@tanstack/react-query";
 
 import { CollapsibleCard } from "@/components/collapsible-card";
+import { DatePickerModal } from "@/components/DatePickerModal";
 import { ScreenHeader } from "@/components/ScreenHeader";
 import {
   FabricsReportResponse,
@@ -97,7 +94,7 @@ export default function ReportsScreen() {
   const [preset, setPreset] = useState<PresetKey>("LAST_30");
   const [fromDate, setFromDate] = useState<Date>(initial.from);
   const [toDate, setToDate] = useState<Date>(initial.to);
-  const [iosPicker, setIosPicker] = useState<"from" | "to" | null>(null);
+  const [activePicker, setActivePicker] = useState<"from" | "to" | null>(null);
 
   const [tab, setTab] = useState<ReportTab>("STEPS");
   const [selectedSteps, setSelectedSteps] = useState<OrderStepType[]>([]);
@@ -160,29 +157,7 @@ export default function ReportsScreen() {
   };
 
   const openDatePicker = (target: "from" | "to") => {
-    const value = target === "from" ? fromDate : toDate;
-    if (Platform.OS === "android") {
-      DateTimePickerAndroid.open({
-        value,
-        mode: "date",
-        onChange: (event, selected) => {
-          if (event.type === "set" && selected) {
-            handlePickedDate(target, selected);
-          }
-        },
-      });
-      return;
-    }
-    setIosPicker(target);
-  };
-
-  const onIosPickerChange = (event: DateTimePickerEvent, selected?: Date) => {
-    if (event.type === "dismissed" || !selected || !iosPicker) {
-      setIosPicker(null);
-      return;
-    }
-    handlePickedDate(iosPicker, selected);
-    setIosPicker(null);
+    setActivePicker(target);
   };
 
   const toggleStep = (step: OrderStepType) => {
@@ -276,7 +251,11 @@ export default function ReportsScreen() {
               style={styles.dateBtn}
               onPress={() => openDatePicker("from")}
             >
-              <View>
+              <View
+                style={{
+                  alignItems: I18nManager.isRTL ? "flex-start" : "flex-end",
+                }}
+              >
                 <Text style={styles.dateLabel}>من تاريخ</Text>
                 <Text style={styles.dateValue}>{fmtDisplayDate(fromDate)}</Text>
               </View>
@@ -291,7 +270,11 @@ export default function ReportsScreen() {
               style={styles.dateBtn}
               onPress={() => openDatePicker("to")}
             >
-              <View>
+              <View
+                style={{
+                  alignItems: I18nManager.isRTL ? "flex-start" : "flex-end",
+                }}
+              >
                 <Text style={styles.dateLabel}>إلى تاريخ</Text>
                 <Text style={styles.dateValue}>{fmtDisplayDate(toDate)}</Text>
               </View>
@@ -303,14 +286,6 @@ export default function ReportsScreen() {
             </Pressable>
           </View>
 
-          {Platform.OS === "ios" && iosPicker ? (
-            <DateTimePicker
-              value={iosPicker === "from" ? fromDate : toDate}
-              mode="date"
-              display="spinner"
-              onChange={onIosPickerChange}
-            />
-          ) : null}
         </View>
 
         {/* 2. Top KPI Summary */}
@@ -884,6 +859,21 @@ export default function ReportsScreen() {
           </View>
         )}
       </ScrollView>
+
+      <DatePickerModal
+        visible={activePicker !== null}
+        title={
+          activePicker === "from" ? "اختر تاريخ البداية" : "اختر تاريخ النهاية"
+        }
+        value={activePicker === "from" ? fromDate : toDate}
+        rangeStart={fromDate}
+        rangeEnd={toDate}
+        onClose={() => setActivePicker(null)}
+        onSelect={(picked) => {
+          if (activePicker) handlePickedDate(activePicker, picked);
+          setActivePicker(null);
+        }}
+      />
     </View>
   );
 }

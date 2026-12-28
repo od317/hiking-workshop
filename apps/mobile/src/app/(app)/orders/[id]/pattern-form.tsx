@@ -13,10 +13,6 @@ import {
   View,
 } from "react-native";
 import { useLocalSearchParams, useRouter } from "expo-router";
-import DateTimePicker, {
-  DateTimePickerAndroid,
-  DateTimePickerEvent,
-} from "@react-native-community/datetimepicker";
 import { Ionicons } from "@expo/vector-icons";
 import * as ImagePicker from "expo-image-picker";
 import * as DocumentPicker from "expo-document-picker";
@@ -26,6 +22,7 @@ import { File as FSFile } from "expo-file-system";
 
 import { ScreenHeader } from "@/components/ScreenHeader";
 import { confirmDialog } from "@/components/confirm-modal";
+import { DatePickerModal } from "@/components/DatePickerModal";
 import { Attachment, OrderDetail, Pattern } from "@/lib/api";
 import { API_URL, ApiError, apiFetch, apiUpload } from "@/lib/api-client";
 import { styles } from "@/styles/pattern-form.styles";
@@ -39,10 +36,8 @@ const SUGGESTED_NOTES = [
   "زيادة خياطة 1.5 سم",
 ];
 
-type PickerTarget =
-  | { field: "receivedAt"; mode: "date" | "time" }
-  | { field: "stepDate"; mode: "date" }
-  | { field: "spreadingDate"; mode: "date" };
+type PickerField = "receivedAt" | "stepDate" | "spreadingDate";
+type ActivePicker = { field: PickerField; mode: "date" | "time" };
 
 interface PendingPatternFile {
   uri: string;
@@ -206,7 +201,7 @@ export default function PatternFormScreen() {
   const [stepDate, setStepDate] = useState<Date>(new Date());
   const [spreadingLocation, setSpreadingLocation] = useState("");
   const [spreadingDate, setSpreadingDate] = useState<Date | null>(null);
-  const [pickerTarget, setPickerTarget] = useState<PickerTarget | null>(null);
+  const [activePicker, setActivePicker] = useState<ActivePicker | null>(null);
 
   const [pendingUris, setPendingUris] = useState<string[]>([]);
   const [pendingFiles, setPendingFiles] = useState<PendingPatternFile[]>([]);
@@ -277,73 +272,20 @@ export default function PatternFormScreen() {
       }));
   }, [editing, existingFileNotes]);
 
-  const getFieldDate = (field: PickerTarget["field"]): Date => {
+  const getFieldDate = (field: PickerField): Date => {
     if (field === "stepDate") return stepDate;
     if (field === "spreadingDate") return spreadingDate ?? new Date();
     return receivedAt;
   };
 
-  const applyPickedValue = (target: PickerTarget, selected: Date) => {
-    if (target.field === "stepDate") {
-      const next = new Date(stepDate);
-      next.setFullYear(
-        selected.getFullYear(),
-        selected.getMonth(),
-        selected.getDate(),
-      );
-      setStepDate(next);
-      return;
-    }
-
-    if (target.field === "spreadingDate") {
-      const next = new Date(spreadingDate ?? new Date());
-      next.setFullYear(
-        selected.getFullYear(),
-        selected.getMonth(),
-        selected.getDate(),
-      );
-      setSpreadingDate(next);
-      return;
-    }
-
-    const next = new Date(receivedAt);
-    if (target.mode === "date") {
-      next.setFullYear(
-        selected.getFullYear(),
-        selected.getMonth(),
-        selected.getDate(),
-      );
+  const handlePickedDate = (field: PickerField, selected: Date) => {
+    if (field === "stepDate") {
+      setStepDate(selected);
+    } else if (field === "spreadingDate") {
+      setSpreadingDate(selected);
     } else {
-      next.setHours(selected.getHours(), selected.getMinutes(), 0, 0);
+      setReceivedAt(selected);
     }
-    setReceivedAt(next);
-  };
-
-  const openPicker = (target: PickerTarget) => {
-    const currentVal = getFieldDate(target.field);
-    if (Platform.OS === "android") {
-      DateTimePickerAndroid.open({
-        value: currentVal,
-        mode: target.mode,
-        is24Hour: true,
-        onChange: (event, selected) => {
-          if (event.type === "set" && selected) {
-            applyPickedValue(target, selected);
-          }
-        },
-      });
-      return;
-    }
-    setPickerTarget(target);
-  };
-
-  const onIosPickerChange = (event: DateTimePickerEvent, selected?: Date) => {
-    if (event.type === "dismissed" || !selected || !pickerTarget) {
-      setPickerTarget(null);
-      return;
-    }
-    applyPickedValue(pickerTarget, selected);
-    setPickerTarget(null);
   };
 
   const appendSuggestedNote = (suggestion: string) => {
@@ -655,7 +597,7 @@ export default function PatternFormScreen() {
 
           <Pressable
             style={styles.pickerBtn}
-            onPress={() => openPicker({ field: "stepDate", mode: "date" })}
+            onPress={() => setActivePicker({ field: "stepDate", mode: "date" })}
           >
             <Ionicons
               name="calendar-outline"
@@ -712,7 +654,9 @@ export default function PatternFormScreen() {
 
           <Pressable
             style={styles.pickerBtn}
-            onPress={() => openPicker({ field: "spreadingDate", mode: "date" })}
+            onPress={() =>
+              setActivePicker({ field: "spreadingDate", mode: "date" })
+            }
           >
             <Ionicons
               name="calendar-outline"
@@ -967,7 +911,7 @@ export default function PatternFormScreen() {
               <Pressable
                 style={styles.pickerBtn}
                 onPress={() =>
-                  openPicker({ field: "receivedAt", mode: "date" })
+                  setActivePicker({ field: "receivedAt", mode: "date" })
                 }
               >
                 <Ionicons
@@ -988,7 +932,7 @@ export default function PatternFormScreen() {
               <Pressable
                 style={styles.pickerBtn}
                 onPress={() =>
-                  openPicker({ field: "receivedAt", mode: "time" })
+                  setActivePicker({ field: "receivedAt", mode: "time" })
                 }
               >
                 <Ionicons
@@ -1003,15 +947,6 @@ export default function PatternFormScreen() {
             </View>
           </View>
 
-          {Platform.OS === "ios" && pickerTarget ? (
-            <DateTimePicker
-              value={getFieldDate(pickerTarget.field)}
-              mode={pickerTarget.mode}
-              is24Hour
-              display="spinner"
-              onChange={onIosPickerChange}
-            />
-          ) : null}
         </View>
 
         {/* 4. Notes */}
@@ -1083,6 +1018,29 @@ export default function PatternFormScreen() {
           </Pressable>
         </View>
       ) : null}
+
+      <DatePickerModal
+        visible={activePicker !== null}
+        mode={activePicker?.mode ?? "date"}
+        title={
+          activePicker?.mode === "time"
+            ? "اختر الوقت"
+            : activePicker?.field === "stepDate"
+              ? "اختر تاريخ المرحلة"
+              : activePicker?.field === "spreadingDate"
+                ? "اختر تاريخ مد الباترون"
+                : "اختر التاريخ"
+        }
+        value={activePicker ? getFieldDate(activePicker.field) : new Date()}
+        showTimeSummary={activePicker?.field === "receivedAt"}
+        onClose={() => setActivePicker(null)}
+        onSelect={(selected) => {
+          if (activePicker) {
+            handlePickedDate(activePicker.field, selected);
+          }
+          setActivePicker(null);
+        }}
+      />
     </KeyboardAvoidingView>
   );
 }
