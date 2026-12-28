@@ -1,5 +1,6 @@
 import { ReactNode, useEffect, useRef, useState } from "react";
 import {
+  I18nManager,
   Pressable,
   StyleProp,
   StyleSheet,
@@ -9,7 +10,12 @@ import {
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 
-import { colors } from "@/styles/theme";
+import { colors, fonts, radius, shadows } from "@/styles/theme";
+
+const ROW = I18nManager.isRTL ? ("row" as const) : ("row-reverse" as const);
+const ALIGN_START = I18nManager.isRTL
+  ? ("flex-start" as const)
+  : ("flex-end" as const);
 
 export interface CollapsibleCardProps {
   title: string;
@@ -166,28 +172,27 @@ export function CollapsibleCard({
   );
 }
 
-// Neutral hex colors are used here so it compiles regardless of theme.ts keys;
-// swap #FFFFFF / #E2E8F0 / #0F172A to your colors.* tokens if you prefer.
 const cardStyles = StyleSheet.create({
   card: {
-    backgroundColor: "#FFFFFF",
-    borderColor: "#E2E8F0",
+    backgroundColor: colors.surface,
+    borderColor: colors.borderStrong,
     borderWidth: 1,
-    borderRadius: 12,
+    borderRadius: radius.lg,
     overflow: "hidden",
+    ...shadows.card,
   },
   cardCompleted: {
     backgroundColor: colors.status.completed.bg,
     borderColor: colors.status.completed.border,
   },
   header: {
-    flexDirection: "row-reverse",
+    flexDirection: ROW,
     alignItems: "center",
     justifyContent: "space-between",
     gap: 10,
     paddingHorizontal: 12,
     paddingVertical: 12,
-    backgroundColor: "#FFFFFF",
+    backgroundColor: colors.surface,
   },
   headerCompactCompleted: {
     paddingVertical: 9,
@@ -198,36 +203,36 @@ const cardStyles = StyleSheet.create({
   },
   headerDivider: {
     borderBottomWidth: 1,
-    borderBottomColor: "#E2E8F0",
+    borderBottomColor: colors.border,
   },
   headerMain: {
     flex: 1,
     minWidth: 0,
     gap: 3,
-    alignItems: "flex-end",
+    alignItems: ALIGN_START,
   },
   completedTextRow: {
-    flexDirection: "row-reverse",
+    flexDirection: ROW,
     alignItems: "center",
     gap: 6,
     maxWidth: "100%",
   },
   titleRow: {
-    flexDirection: "row-reverse",
+    flexDirection: ROW,
     alignItems: "center",
     gap: 6,
     maxWidth: "100%",
   },
   title: {
+    fontFamily: fonts.bold,
     fontSize: 14,
-    fontWeight: "700",
-    color: "#0F172A",
+    color: colors.textPrimary,
   },
   titleCompleted: {
     color: colors.status.completed.text,
   },
   subRow: {
-    flexDirection: "row-reverse",
+    flexDirection: ROW,
     alignItems: "center",
     gap: 6,
     maxWidth: "100%",
@@ -238,9 +243,9 @@ const cardStyles = StyleSheet.create({
     borderRadius: 4,
   },
   sub: {
+    fontFamily: fonts.regular,
     fontSize: 12,
     color: colors.textMuted,
-
     flexShrink: 1,
   },
   subCompleted: {
@@ -248,7 +253,7 @@ const cardStyles = StyleSheet.create({
     opacity: 0.85,
   },
   trailing: {
-    flexDirection: "row-reverse",
+    flexDirection: ROW,
     alignItems: "center",
     gap: 6,
     flexShrink: 0,
@@ -256,18 +261,18 @@ const cardStyles = StyleSheet.create({
   completedPill: {
     paddingHorizontal: 8,
     paddingVertical: 2,
-    borderRadius: 999,
+    borderRadius: radius.pill,
     borderWidth: 1,
-    backgroundColor: "#FFFFFF",
+    backgroundColor: colors.surface,
     borderColor: colors.status.completed.border,
   },
   completedPillText: {
+    fontFamily: fonts.bold,
     fontSize: 11,
-    fontWeight: "700",
     color: colors.status.completed.text,
   },
   body: {
-    backgroundColor: "#FFFFFF",
+    backgroundColor: colors.surface,
     padding: 12,
     gap: 10,
   },

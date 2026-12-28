@@ -1,5 +1,13 @@
-import { StyleSheet } from "react-native";
-import { colors, fonts, radius, rtl, shadows, spacing } from "@/styles/theme";
+import { I18nManager, StyleSheet } from "react-native";
+import { colors, fonts, radius, shadows, spacing } from "@/styles/theme";
+
+const ROW = I18nManager.isRTL ? ("row" as const) : ("row-reverse" as const);
+const ALIGN_START = I18nManager.isRTL
+  ? ("flex-start" as const)
+  : ("flex-end" as const);
+const ALIGN_END = I18nManager.isRTL
+  ? ("flex-end" as const)
+  : ("flex-start" as const);
 
 export const styles = StyleSheet.create({
   container: {
@@ -23,7 +31,7 @@ export const styles = StyleSheet.create({
     ...shadows.card,
   },
   presetRow: {
-    flexDirection: rtl.row,
+    flexDirection: ROW,
     gap: 6,
   },
   presetChip: {
@@ -49,12 +57,12 @@ export const styles = StyleSheet.create({
   },
 
   dateRow: {
-    flexDirection: rtl.row,
+    flexDirection: ROW,
     gap: spacing.sm,
   },
   dateBtn: {
     flex: 1,
-    flexDirection: rtl.row,
+    flexDirection: ROW,
     alignItems: "center",
     justifyContent: "space-between",
     backgroundColor: colors.softSurface,
@@ -77,7 +85,7 @@ export const styles = StyleSheet.create({
 
   // ── KPI Strip ─────────────────────────────────────────────
   kpiGrid: {
-    flexDirection: rtl.row,
+    flexDirection: ROW,
     flexWrap: "wrap",
     gap: spacing.sm,
   },
@@ -112,7 +120,7 @@ export const styles = StyleSheet.create({
 
   // ── Main 3-Tab Switcher ───────────────────────────────────
   tabBar: {
-    flexDirection: rtl.row,
+    flexDirection: ROW,
     backgroundColor: colors.softSurface,
     borderRadius: radius.md,
     padding: 4,
@@ -122,7 +130,7 @@ export const styles = StyleSheet.create({
   },
   tabBtn: {
     flex: 1,
-    flexDirection: rtl.row,
+    flexDirection: ROW,
     alignItems: "center",
     justifyContent: "center",
     gap: 5,
@@ -146,7 +154,7 @@ export const styles = StyleSheet.create({
     gap: 6,
   },
   filterHeaderRow: {
-    flexDirection: rtl.row,
+    flexDirection: ROW,
     alignItems: "center",
     justifyContent: "space-between",
   },
@@ -161,7 +169,7 @@ export const styles = StyleSheet.create({
     color: colors.primary,
   },
   searchBox: {
-    flexDirection: rtl.row,
+    flexDirection: ROW,
     alignItems: "center",
     gap: 8,
     backgroundColor: colors.surface,
@@ -177,7 +185,6 @@ export const styles = StyleSheet.create({
     fontSize: 13.5,
     color: colors.textBody,
     paddingVertical: 2,
-    textAlign: "right",
   },
 
   // ── Stats & Rows inside CollapsibleCard ───────────────────
@@ -195,7 +202,7 @@ export const styles = StyleSheet.create({
     color: colors.primary,
   },
   miniStatsRow: {
-    flexDirection: rtl.row,
+    flexDirection: ROW,
     flexWrap: "wrap",
     gap: 6,
   },
@@ -223,7 +230,7 @@ export const styles = StyleSheet.create({
   },
 
   modelRow: {
-    flexDirection: rtl.row,
+    flexDirection: ROW,
     alignItems: "center",
     justifyContent: "space-between",
     gap: 8,
@@ -237,7 +244,7 @@ export const styles = StyleSheet.create({
   modelMain: {
     flex: 1,
     minWidth: 0,
-    alignItems: rtl.alignStart,
+    alignItems: ALIGN_START,
     gap: 2,
   },
   modelTitle: {
@@ -251,7 +258,7 @@ export const styles = StyleSheet.create({
     color: colors.textMuted,
   },
   modelMetrics: {
-    alignItems: rtl.alignEnd,
+    alignItems: ALIGN_END,
     gap: 2,
     flexShrink: 0,
   },
@@ -273,7 +280,7 @@ export const styles = StyleSheet.create({
   },
 
   colorRow: {
-    flexDirection: rtl.row,
+    flexDirection: ROW,
     alignItems: "center",
     justifyContent: "space-between",
     gap: 8,
@@ -285,7 +292,7 @@ export const styles = StyleSheet.create({
     borderColor: colors.border,
   },
   colorNameRow: {
-    flexDirection: rtl.row,
+    flexDirection: ROW,
     alignItems: "center",
     gap: 6,
     flexShrink: 1,
@@ -307,7 +314,7 @@ export const styles = StyleSheet.create({
   },
 
   detailBtn: {
-    flexDirection: rtl.row,
+    flexDirection: ROW,
     alignItems: "center",
     justifyContent: "center",
     gap: 6,
