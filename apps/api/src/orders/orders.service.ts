@@ -1233,4 +1233,74 @@ export class OrdersService {
       repeatLabel: `موديل مكرر للمرة ${repeatCount} عن الموديل رقم ${src.orderNumber}`,
     };
   }
+  async remove(id: string) {
+    const existing = await this.prisma.order.findFirst({
+      where: { id, deletedAt: null },
+      select: {
+        id: true,
+        orderNumber: true,
+        title: true,
+        sourceOrderId: true,
+      },
+    });
+    if (!existing) throw new NotFoundException('Order not found');
+
+    const now = new Date();
+
+    await this.prisma.$transaction(async (tx) => {
+      // Keep active repeat families intact if other orders reference this one
+      const activeChildren = await tx.order.findMany({
+        where: { sourceOrderId: id, deletedAt: null },
+        select: { id: true },
+        orderBy: { createdAt: 'asc' },
+      });
+
+      if (activeChildren.length > 0) {
+        if (existing.sourceOrderId) {
+          // Deleted a middle repeat -> point its children to its parent
+          await tx.order.updateMany({
+            where: { id: { in: activeChildren.map((c) => c.id) } },
+            data: {
+              sourceOrderId: existing.sourceOrderId,
+              version: { increment: 1 },
+            },
+          });
+        } else {
+          // Deleted the base model -> promote the oldest active repeat to root
+          const [newRoot, ...rest] = activeChildren;
+          await tx.order.update({
+            where: { id: newRoot.id },
+            data: {
+              sourceOrderId: null,
+              version: { increment: 1 },
+            },
+          });
+          if (rest.length > 0) {
+            await tx.order.updateMany({
+              where: { id: { in: rest.map((c) => c.id) } },
+              data: {
+                sourceOrderId: newRoot.id,
+                version: { increment: 1 },
+              },
+            });
+          }
+        }
+      }
+
+      await tx.order.update({
+        where: { id },
+        data: {
+          deletedAt: now,
+          version: { increment: 1 },
+        },
+      });
+    });
+
+    return {
+      deleted: true,
+      id: existing.id,
+      orderNumber: existing.orderNumber,
+      title: existing.title,
+    };
+  }
 }

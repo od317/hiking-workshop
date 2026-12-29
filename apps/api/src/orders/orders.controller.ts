@@ -13,6 +13,7 @@ import {
   Req,
   Res,
   StreamableFile,
+  UseGuards,
 } from '@nestjs/common';
 import { OrderStepType } from '@prisma/client';
 import { OrdersService } from './orders.service';
@@ -26,6 +27,7 @@ import { StepPdfService } from './step-pdf.service';
 import { ExportStepPdfDto } from './dto/export-step-pdf.dto';
 import { StepBackfillDto } from './dto/step-backfill.dto';
 import { StepBackfillService } from './step-backfill.service';
+import { AdminGuard } from '../auth/admin.guard';
 
 @Controller('orders')
 export class OrdersController {
@@ -183,5 +185,10 @@ export class OrdersController {
     @Param('backfillGroupId', ParseUUIDPipe) backfillGroupId: string,
   ) {
     return this.stepBackfill.undo(orderId, backfillGroupId);
+  }
+  @UseGuards(AdminGuard)
+  @Delete(':id')
+  remove(@Param('id', ParseUUIDPipe) id: string) {
+    return this.orders.remove(id);
   }
 }
