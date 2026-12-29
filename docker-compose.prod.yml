@@ -1,0 +1,57 @@
+services:
+  workshop-db:
+    image: postgres:16-alpine
+    container_name: workshop-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-workshop}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env.prod}
+      POSTGRES_DB: ${POSTGRES_DB:-workshop}
+    volumes:
+      - workshop_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "pg_isready -U ${POSTGRES_USER:-workshop} -d ${POSTGRES_DB:-workshop}",
+        ]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    networks:
+      - workshop_net
+
+  workshop-api:
+    build:
+      context: .
+      dockerfile: apps/api/Dockerfile
+    container_name: workshop-api
+    restart: unless-stopped
+    depends_on:
+      workshop-db:
+        condition: service_healthy
+    env_file:
+      - .env.prod
+    environment:
+      NODE_ENV: production
+      PORT: 3000
+      DATABASE_URL: postgresql://${POSTGRES_USER:-workshop}:${POSTGRES_PASSWORD}@workshop-db:5432/${POSTGRES_DB:-workshop}?schema=public
+    ports:
+      - "127.0.0.1:${API_HOST_PORT:-3010}:3000"
+    shm_size: "512m"
+    volumes:
+      - workshop_uploads:/app/apps/api/uploads
+    networks:
+      - workshop_net
+      - khayt_proxy
+
+volumes:
+  workshop_pgdata:
+  workshop_uploads:
+
+networks:
+  workshop_net:
+    driver: bridge
+  khayt_proxy:
+    external: true
+    name: khayt-backend_default

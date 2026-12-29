@@ -1816,9 +1816,7 @@ export class OrderPdfService {
                 photos.find((ph) => ph.width)?.width ??
                 null;
               const sizeVal =
-                p.size?.trim() ||
-                photos.find((ph) => ph.size)?.size ||
-                null;
+                p.size?.trim() || photos.find((ph) => ph.size)?.size || null;
               const spreadingLocVal =
                 p.spreadingLocation?.trim() ||
                 photos.find((ph) => ph.spreadingLocation)?.spreadingLocation ||
@@ -3702,7 +3700,12 @@ export class OrderPdfService {
 
     const browser = await puppeteer.launch({
       headless: true,
-      args: ['--no-sandbox', '--disable-setuid-sandbox'],
+      executablePath: process.env.PUPPETEER_EXECUTABLE_PATH || undefined,
+      args: [
+        '--no-sandbox',
+        '--disable-setuid-sandbox',
+        '--disable-dev-shm-usage',
+      ],
     });
 
     try {

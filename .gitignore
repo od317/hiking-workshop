@@ -13,6 +13,8 @@ dist/
 build/
 coverage/
 *.tsbuildinfo
+.env.prod
+.env.*.local
 
 # Runtime-uploaded files
 apps/api/uploads/
